@@ -23,7 +23,7 @@ Ogni partita dura al massimo cinque minuti. Il luogo si sceglie dal menu: piazza
 |---|---|
 | W A S D | muoversi |
 | Maiusc | correre |
-| Spazio | saltare; tenuto premuto, un balzo fino a quasi tre metri. La barra sotto il mirino dice quanta spinta resta: torna da sola in un paio di secondi a terra |
+| Spazio | saltare; tenuto premuto, un balzo fino a quasi tre metri. Un filo giallo sotto la vita dice quanta spinta resta: si vede solo mentre serve, e torna da sola in un paio di secondi a terra. Si sale su muretti, panchine e tetti |
 | Ctrl | abbassarsi; in corsa, scivolare; in salto, tirare su le gambe e scavalcare |
 | C | cannocchiale, finché si tiene; la rotella cambia l'ingrandimento |
 | V | volo libero attraverso i muri: si va dove si guarda, Spazio sale, Ctrl scende, Maiusc corre. Nessuno ti vede né ti colpisce |
@@ -51,6 +51,7 @@ Il controller Xbox basta collegarlo, anche a gioco aperto; muove anche i menu. P
 | Mouse | leva destra | guardarsi intorno |
 | C | Y | visuale: da dietro, da lontano, dal cofano, dal posto di guida |
 | F | X | fari |
+| N | croce in su | un altro suono del motore: rombo leggero, registrato, boxer, sei cilindri |
 | R | B | torna in strada: se ci si incastra o ci si ribalta |
 | M | View | la mappa grande, finché si tiene |
 | Esc | Menu | pausa |

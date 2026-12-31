@@ -3,6 +3,19 @@
 Le scrive il gioco; le passa l'autore. Coordinate in pianta: est, nord, in
 metri dall'origine della mappa. Qui non si corregge niente.
 
+## `Rimini3D`, commit `3bf619d` (31/12/2026)
+
+Provata con sei prove sulla città vera, tetti compresi: lasciati cadere su 198
+tetti e fatti camminare, 195 finiscono bene.
+
+1. **Mancano muri fra due case attaccate di altezza diversa**: dal tetto più
+   basso si entra in quella più alta, perché lì non c'è né un ostacolo né una
+   faccia disegnata. Trovati a est -174,8 nord -102,8; est -153,6 nord 72,7;
+   est 10,3 nord -65,6. Il gioco ferma su ciò che è disegnato, ma lì non c'è
+   niente.
+2. **Comignoli e canne di `sui_tetti.json` non sono fra gli ostacoli**: il gioco
+   si ferma sulla loro forma disegnata.
+
 ## `Rimini3D`, commit `f3de423` (31/12/2026)
 
 Si legge e si gioca: cinque prove sulla città vera, 39 km in auto. Valgono
@@ -27,8 +40,8 @@ strade seguite da `strade` in `luoghi.json`.
    bordo. Senza una regola il gradino sfarfalla. Lo stesso, in piccolo, in
    molti altri posti: `plaster` e `slabs` fra 0,1 e 3 mm ai piedi delle case,
    `porphyry` e `slabs` a 2 mm in piazza Cavour, `grating` e `plaster` a 4 mm
-   nel borgo. Servono almeno 5 mm, o un ritaglio. Il gioco per ora decide lui
-   chi sta sopra (`over` in `city.rs`).
+   nel borgo. Servono almeno 5 mm, o un ritaglio. Il gioco per ora alza di
+   qualche millimetro ciò che rifinisce, dove coincide (`layers.rs`).
 4. **Siepi e arbusti fermano chi cammina** (ostacoli di `foliage`, 528): per
    il gioco non devono. Qui già si attraversano.
 5. **Richiesta dell'autore**: panchine, vasi e piante piccole da rompere o

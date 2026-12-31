@@ -33,6 +33,7 @@ La memoria del lavoro. **Ciò che resta sta nelle
 
 - [x] La mappa in Bevy, un'arma in mano, bersagli, segni per materia, suoni, prova a tempo
 - [x] Scavalcare: in salto Ctrl tira su le gambe; con il balzo si passano due metri e mezzo (`body`)
+- [x] Si sta su tetti, muri, panchine: là reggono i triangoli disegnati (`World::stance`), e fermano anche muri e comignoli disegnati (`past_drawn_walls`)
 - [x] Volo libero (V), cannocchiale (C e rotella)
 - [x] Menu e impostazioni: mouse, campo visivo, volume, grafica; salvate in un file dell'utente (`ports::Drawer`)
 - [x] La notte, con le luci della mappa; il giorno si sceglie dal menu
@@ -41,6 +42,7 @@ La memoria del lavoro. **Ciò che resta sta nelle
 
 ## 3. Prestazioni e luce
 
+- [x] Superfici alla stessa quota: chi rifinisce si alza di un pelo dove coincide (`layers`), senza spinte di profondità
 - [x] Dettagli piccoli (persiane, ringhiere) disegnati solo da vicino
 
 ## 4. Giocare contro qualcuno
@@ -61,3 +63,5 @@ La memoria del lavoro. **Ciò che resta sta nelle
 ## 6. Le altre modalità
 
 - [x] Guida libera (`car`, `drive`, `streets`): un'auto, tutta la città, tastiera e controller Xbox, quattro visuali
+- [x] Guida rifatta sul modello di GTA: mani che ci mettono il loro tempo, presa che non finisce, controsterzo da solo, cambio che sale presto se si va piano; i test in `car.rs` dicono di quanto
+- [x] Quattro voci per il motore, da suoni liberi, che si cambiano guidando (`engine`, `scripts/suoni_motore.py`)

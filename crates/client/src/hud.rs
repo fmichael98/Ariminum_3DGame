@@ -62,6 +62,10 @@ struct Mark;
 #[derive(Component, Debug)]
 struct Spring;
 
+/// What the bar of the push lies on: empty, one still sees where it is.
+#[derive(Component, Debug)]
+struct Bed;
+
 /// A round of the magazine: which one.
 #[derive(Component, Debug)]
 struct Round(u16);
@@ -176,6 +180,8 @@ fn spawn(
             if !driving {
                 screen
                     .spawn((
+                        Bed,
+                        GlobalZIndex(1),
                         Node {
                             position_type: PositionType::Absolute,
                             left: px(SPRING_AT.x),
@@ -499,6 +505,7 @@ fn spring(
     time: Res<Time>,
     mut whole_for: Local<f32>,
     level: Option<Single<(&mut Node, &mut BackgroundColor), With<Spring>>>,
+    bed: Option<Single<&mut BackgroundColor, (With<Bed>, Without<Spring>)>>,
 ) {
     let Some(level) = level else { return };
     let (mut node, mut colour) = level.into_inner();
@@ -513,7 +520,10 @@ fn spring(
         node.width = width;
     }
     let seen = (1.0 - *whole_for / SPRING_STAYS).clamp(0.0, 1.0);
-    colour.set_if_neq(BackgroundColor(palette::AMBER.with_alpha(0.85 * seen)));
+    colour.set_if_neq(BackgroundColor(palette::AMBER.with_alpha(0.9 * seen)));
+    if let Some(mut bed) = bed {
+        bed.set_if_neq(BackgroundColor(Color::BLACK.with_alpha(0.45 * seen)));
+    }
 }
 
 /// The cross opens as much as shots may stray, and goes when one aims.

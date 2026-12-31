@@ -92,8 +92,9 @@ con i tuoi occhi** (`docs/STRUMENTI.md`).
 - **La città si dipinge su una tela** (`canvas.rs`) che può essere più piccola
   dello schermo; le scritte no. Chi aggiunge una telecamera o legge le misure
   della finestra ci pensi.
-- **Due superfici alla stessa quota sfarfallano**: chi vince lo dice `over` in
-  `city.rs`. La mappa ne ha migliaia.
+- **Due superfici alla stessa quota sfarfallano**: chi vince lo dice `rank` in
+  `city.rs`, e `layers.rs` la alza di un pelo. Mai con `depth_bias`: sui
+  triangoli grandi e vicini vale centimetri, e fa emergere ciò che sta sotto.
 - **I suoni, senza audio, si guardano**: uno spettro e la forma dell'onda, poi un
   orecchio vero. Due motori giusti sulla carta erano un'onda quadra.
 - **Il prato all'orizzonte** sono triangoli di chilometri: `game-map` li

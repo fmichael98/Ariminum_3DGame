@@ -60,6 +60,10 @@ sono già lì: attacchi corti, senza il ferro che risuona, in fila come i gesti.
 
 ## Rifare l'auto
 
+`assets/suoni/motore/` lo costruisce `scripts/suoni_motore.py`, da suoni liberi di
+tre repo (nel file c'è quali); con `--prova CARTELLA` scrive un'accelerazione
+per voce, da ascoltare senza il gioco.
+
 `assets/veicoli/rav4.glb` lo prepara `scripts/auto.py`, sempre con Blender, da
 un modello libero (CC BY 4.0, autore nella pagina Crediti): toglie i fregi,
 mette una targa inventata, separa le ruote, dà nome a fari e stop, rende
