@@ -22,3 +22,14 @@ qualcuno, persona o modello.
 - La mappa, come si prende e quale commit si è usato: [`docs/MAPPA.md`](docs/MAPPA.md)
 - Difetti della mappa da passare a chi la costruisce: [`SEGNALAZIONI-MAPPA.md`](SEGNALAZIONI-MAPPA.md)
 - Le regole del codice: [`CLAUDE.md`](CLAUDE.md); per gli agenti: [`AGENTS.md`](AGENTS.md)
+
+## La licenza
+
+- **Il programma**, i disegni e i suoni fatti da noi sono [GNU GPL](LICENSE)
+  versione 3 o successiva: si possono usare, studiare, cambiare e ridistribuire,
+  a patto di farlo con la stessa licenza e di dare anche i sorgenti.
+- **Ciò che non è nostro** tiene la licenza di chi l'ha fatto: l'auto è CC BY 4.0,
+  suoni e figure CC0, i caratteri OFL. L'elenco è in
+  [`docs/CREDITI.md`](docs/CREDITI.md).
+- **La mappa** non è in questa repo e ha le sue: vedi
+  [Rimini3D](https://github.com/fmichael98/Rimini3D).
