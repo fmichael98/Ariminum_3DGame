@@ -53,6 +53,11 @@ scripts/armi.py assets/armi                              # cuoce i fogli: un qua
 Le misure (mirino, bocca, impugnatura) devono restare quelle di
 `models::measure`, o si mira storto.
 
+## Rifare i suoni delle mani sulle armi
+
+`scripts/suoni_armi.py assets/suoni` li monta dai colpi di Kenney (CC0) che
+sono già lì: attacchi corti, senza il ferro che risuona, in fila come i gesti.
+
 ## Rifare l'auto
 
 `assets/veicoli/rav4.glb` lo prepara `scripts/auto.py`, sempre con Blender, da

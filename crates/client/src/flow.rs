@@ -244,7 +244,29 @@ impl Plugin for FlowPlugin {
             .init_resource::<Paused>()
             .add_message::<Happened>()
             .configure_sets(Update, (Step::Input, Step::View, Step::Effects).chain())
-            .add_systems(FixedUpdate, tick.run_if(in_state(Screen::Playing)));
+            .add_systems(FixedUpdate, tick.run_if(in_state(Screen::Playing)))
+            .add_systems(Update, hold_the_time.before(Step::View));
+    }
+}
+
+/// While the game waits its time stands still: everything that moves by it,
+/// people, guns, dust, stands still too, and nothing has to know.
+fn hold_the_time(
+    paused: Res<Paused>,
+    screen: Res<State<Screen>>,
+    mut asked: ResMut<Asked>,
+    mut time: ResMut<Time<Virtual>>,
+) {
+    let waits = paused.0 && *screen.get() == Screen::Playing;
+    if waits {
+        *asked = Asked::default();
+    }
+    if waits != time.is_paused() {
+        if waits {
+            time.pause();
+        } else {
+            time.unpause();
+        }
     }
 }
 

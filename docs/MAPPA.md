@@ -5,7 +5,8 @@ Il gioco legge il **pacchetto** della mappa, formato **1**. Il contratto è in
 pubblica `fmichael98/Rimini3D`, ramo `main` (fino al 31/12/2026 la mappa stava in
 `fmichael98/rimini`, ramo `insieme`).
 
-**Ultima mappa provata: commit `f3de423` di `Rimini3D`, 31/12/2026.** Lo stesso commit è in
+**Ultima mappa provata: commit `3bf619d` di `Rimini3D`, 31/12/2026** (nel
+pacchetto si legge `d002fdd`: è la stessa mappa, costruita dal ramo di lavoro). Lo stesso commit è in
 `mappa-commit.txt`, che legge il flusso di Windows.
 
 ## Farsi il pacchetto

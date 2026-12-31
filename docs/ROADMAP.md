@@ -15,6 +15,11 @@ La memoria del lavoro. **Ciò che resta sta nelle
 - [x] Motore rifatto: scoppi in un tubo, cinque regimi
 - [x] Siepi e arbusti attraversabili a piedi e in auto
 - [x] Superfici alla stessa quota: una regola dice chi sta sopra
+- [x] Armi: ottica aperta, caricatore da 60, mano sinistra che sembra una sinistra, metà tremolio, pistola precisa dal fianco
+- [x] Suoni di vuoto, caricatore e cambio arma da registrazioni CC0 (`scripts/suoni_armi.py`)
+- [x] Nessuno rientra alle spalle di chi gioca (`TOO_NEAR`, `AT_THE_BACK`)
+- [x] In pausa si ferma il tempo, e con lui tutto (`flow::hold_the_time`)
+- [x] Balzo più lungo, con una riserva che si ricarica a terra e una barra
 - [x] Tabellone: kills e deaths. Minimappa chiara di giorno
 
 ## 1. Le fondamenta

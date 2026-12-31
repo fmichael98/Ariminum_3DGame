@@ -43,10 +43,12 @@ const AIR_GRIP: f32 = 11.0;
 /// Speed upwards of a jump, and gravity: about 85 cm high.
 const JUMP: f32 = 4.7;
 const GRAVITY: f32 = 13.0;
-/// Holding the jump pushes upwards this hard, for this long: a leap twice
-/// as high, over a parapet or onto a low wall.
-const BOOST: f32 = 16.5;
-const BOOST_TIME: Ticks = Ticks::from_centis(20);
+/// Holding the jump pushes upwards this hard, as long as there is some push
+/// left: with all of it, a leap three times as high.
+const BOOST: f32 = 17.0;
+const BOOST_TIME: Ticks = Ticks::from_centis(30);
+/// On the ground it comes back, a step of push for every so many steps.
+const BOOST_BACK: u16 = 4;
 /// How quickly one gets down and up, in metres per second.
 const BEND: f32 = 4.5;
 /// How quickly the eyes catch up with the feet after a step (per second).
@@ -139,8 +141,11 @@ pub struct Body {
     /// Metres walked since the last footstep.
     stride: f32,
     crouch_held: bool,
-    /// What is left of the push of this jump.
+    /// What is left of the push, and the steps on the ground since a part of
+    /// it last came back.
     boost: Ticks,
+    rested: u16,
+    boosting: bool,
 }
 
 impl Body {
@@ -160,7 +165,9 @@ impl Body {
             pitch: 0.0,
             stride: 0.0,
             crouch_held: false,
-            boost: Ticks(0),
+            boost: BOOST_TIME,
+            rested: 0,
+            boosting: false,
         }
     }
 
@@ -254,20 +261,9 @@ impl Body {
             self.airborne = true;
             self.rise = JUMP;
             self.gait = Gait::Upright;
-            self.boost = BOOST_TIME;
             heard.push(Stirred::Jumped);
         }
-        if self.airborne && moves.boost && self.rise > 0.0 {
-            if let Some(left) = self.boost.less_one() {
-                if self.boost == BOOST_TIME {
-                    heard.push(Stirred::Boosted);
-                }
-                self.boost = left;
-                self.rise += BOOST * DT;
-            }
-        } else if !self.airborne {
-            self.boost = Ticks(0);
-        }
+        self.leap(moves, heard);
         self.travel(world);
         if self.airborne {
             self.fall(world, heard);
@@ -281,11 +277,40 @@ impl Body {
         self.crouch_held = moves.crouch;
     }
 
+    /// The push that follows a jump while it is held, and how it comes back.
+    fn leap(&mut self, moves: &Moves, heard: &mut Vec<Stirred>) {
+        let pushes = self.airborne && moves.boost && self.rise > 0.0;
+        if pushes && self.boost.0 > 0 {
+            if !self.boosting {
+                heard.push(Stirred::Boosted);
+            }
+            self.boosting = true;
+            self.boost = Ticks(self.boost.0 - 1);
+            self.rise += BOOST * DT;
+            return;
+        }
+        self.boosting = false;
+        if self.airborne || self.boost >= BOOST_TIME {
+            self.rested = 0;
+            return;
+        }
+        self.rested += 1;
+        if self.rested >= BOOST_BACK {
+            self.rested = 0;
+            self.boost = Ticks(self.boost.0 + 1);
+        }
+    }
+
+    /// How much of the push of a jump there is, from 0 to 1.
+    pub fn spring(&self) -> f32 {
+        self.boost.0 as f32 / BOOST_TIME.0 as f32
+    }
+
     /// Becomes a ghost, or a body again: then it falls from where it is.
     fn change_nature(&mut self, world: &World) {
         self.velocity = Vec2::ZERO;
         (self.rise, self.lag, self.tall) = (0.0, 0.0, TALL);
-        (self.airborne, self.boost) = (true, Ticks(0));
+        (self.airborne, self.boosting) = (true, false);
         if self.is_ghost() {
             self.gait = Gait::Upright;
             // Not under the ground, or it would fall for ever.
@@ -556,8 +581,8 @@ mod tests {
         };
         let fence = fixtures::FENCE_AT;
         let start = fence - Vec2::new(0.0, 3.0);
-        assert!(!over(true, false, start, fence), "too high for the arms");
-        assert!(!over(false, true, start, fence));
+        assert!(over(true, false, start, fence), "the whole push");
+        assert!(!over(false, true, start, fence), "without it, no");
         assert!(over(true, true, start, fence));
         // A railing: the knees are enough, without the push.
         let low = fixtures::PARAPET_AT;
@@ -587,7 +612,7 @@ mod tests {
     }
 
     #[test]
-    fn a_held_jump_goes_twice_as_high() {
+    fn a_held_jump_goes_much_higher_and_then_one_has_to_rest() {
         let world = fixtures::world();
         let top = |boost: bool| {
             let mut body = Body::standing(&world, Vec2::new(-6.0, -6.0), 0.0);
@@ -610,7 +635,36 @@ mod tests {
         };
         let (plain, held) = (top(false), top(true));
         assert!((0.75..0.95).contains(&plain), "{plain}");
-        assert!((1.8..2.3).contains(&held), "{held}");
+        assert!((2.5..3.1).contains(&held), "{held}");
+        // Spent, it is a plain jump; after a few seconds it is whole again.
+        let mut body = Body::standing(&world, Vec2::new(-6.0, -6.0), 0.0);
+        assert_eq!(body.spring(), 1.0);
+        let leap = |body: &mut Body| {
+            let ground = body.feet();
+            let mut moves = Moves {
+                jump: true,
+                boost: true,
+                ..Moves::default()
+            };
+            let mut highest = 0.0_f32;
+            loop {
+                body.step(&world, &moves, false, &mut Vec::new());
+                moves.jump = false;
+                highest = highest.max(body.feet() - ground);
+                if !body.is_airborne() {
+                    return highest;
+                }
+            }
+        };
+        let first = leap(&mut body);
+        assert!(body.spring() < 0.1);
+        let second = leap(&mut body);
+        assert!(
+            second < first * 0.5 && second > 0.75,
+            "{first}, then {second}"
+        );
+        run(&world, &mut body, Moves::default(), 2.0);
+        assert_eq!(body.spring(), 1.0);
     }
 
     #[test]

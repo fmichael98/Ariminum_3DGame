@@ -401,12 +401,12 @@ fn hold_the_gun(
     // A side to side for every two steps, an up and down for each: round,
     // without the jolt of a bounce.
     let swing = Vec2::new(alive.swing.sin(), -(alive.swing * 2.0).cos() * 0.5) * alive.pace;
-    place += Vec3::new(swing.x * 0.009, swing.y * 0.006, 0.0) * loose;
-    place += Vec3::new(alive.sway.x * 0.35, -alive.sway.y * 0.35, 0.0) * loose;
-    place.z += alive.kick * if aim > 0.5 { 0.022 } else { 0.035 };
+    place += Vec3::new(swing.x * 0.0042, swing.y * 0.0026, 0.0) * loose;
+    place += Vec3::new(alive.sway.x * 0.2, -alive.sway.y * 0.2, 0.0) * loose;
+    place.z += alive.kick * if aim > 0.5 { 0.012 } else { 0.022 };
 
-    let mut turn = Quat::from_rotation_y(alive.sway.x * 1.2 * loose)
-        * Quat::from_rotation_x(alive.sway.y * loose + alive.kick * 0.035 * loose);
+    let mut turn = Quat::from_rotation_y(alive.sway.x * 0.7 * loose)
+        * Quat::from_rotation_x(alive.sway.y * 0.6 * loose + alive.kick * 0.018 * loose);
 
     // Running, the gun crosses the chest.
     let low = alive.lowered;

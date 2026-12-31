@@ -1,5 +1,8 @@
 Passi, colpi su materiali e corpi: "Impact Sounds" di Kenney (www.kenney.nl),
 Creative Commons Zero (CC0). Convertiti in WAV a un canale con ffmpeg.
 
-Gli altri suoni (spari, caricatore, campana...) li fa il gioco dai numeri:
+Vuoto, caricatore e cambio d'arma sono montati da quelli stessi colpi con
+scripts/suoni_armi.py.
+
+Gli altri suoni (spari, campana...) li fa il gioco dai numeri:
 crates/client/src/sound.rs. Un file con il loro nome qui dentro li sostituisce.

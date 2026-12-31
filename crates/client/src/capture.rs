@@ -72,7 +72,7 @@ fn act(config: Res<ClientConfig>, session: Res<Session>, mut asked: ResMut<Asked
             held.aim = true;
             held.trigger = session.0.arms().aim() >= 1.0;
         }
-        Script::Burst => held.trigger = session.0.arms().rounds() > 18,
+        Script::Burst => held.trigger = session.0.arms().rounds() > Gun::Corso.spec().magazine - 12,
         Script::Pistol => {
             held.aim = true;
             asked.pressed.hands.take = Some(Gun::Pigna);

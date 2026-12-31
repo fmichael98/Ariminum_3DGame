@@ -72,7 +72,7 @@ impl Gun {
             Self::Corso => Spec {
                 trigger: Trigger::Automatic,
                 interval: Ticks(5), // 720 a minute
-                magazine: 30,
+                magazine: 60,
                 reload: Ticks::from_centis(210),
                 raise: Ticks::from_centis(55),
                 aim_seconds: 0.22,
@@ -95,8 +95,9 @@ impl Gun {
                 head: 2.3,
                 falloff: (15.0, 50.0),
                 far_damage: 0.45,
-                hip_spread: 0.022,
-                bloom: 0.008,
+                // One points it as one points a finger.
+                hip_spread: 0.009,
+                bloom: 0.005,
                 kick: Vec2::new(0.0040, 0.0160),
             },
         }
@@ -383,12 +384,12 @@ mod tests {
         let mut arms = Arms::new(1);
         let first = hold(&mut arms, FIRE, STILL, TICK_RATE);
         assert_eq!(shots(&first).len(), 12); // 720 a minute
-        let rest = hold(&mut arms, FIRE, STILL, 100);
-        assert_eq!(shots(&rest).len(), 18);
+        let rest = hold(&mut arms, FIRE, STILL, 250);
+        assert_eq!(shots(&rest).len(), Gun::Corso.spec().magazine as usize - 12);
         assert!(rest.contains(&Report::ReloadStarted));
         let after = hold(&mut arms, Hands::default(), STILL, 150);
         assert_eq!(after, [Report::Reloaded]);
-        assert_eq!(arms.rounds(), 30);
+        assert_eq!(arms.rounds(), Gun::Corso.spec().magazine);
         // A full magazine is not changed.
         let reload = Hands {
             reload: true,

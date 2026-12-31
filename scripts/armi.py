@@ -569,30 +569,24 @@ def corso():
     parts.append(bevel(brake, 0.0004, 1, 45))
     # La slitta per tutta la lunghezza.
     parts += rail(0.066, -0.452, 0.0605)
-    # Il mirino: attacco, tubo con le ghiere, torrette, paraluce.
-    sight, zc = 0.103, -0.055
-    mount = side([(zc + 0.026, 0.0655), (zc + 0.026, 0.074), (zc + 0.018, 0.083), (zc - 0.018, 0.083), (zc - 0.026, 0.074), (zc - 0.026, 0.0655)], -0.0135, 0.0135, "acciaio", 0.0018)
-    cut(mount, box((0, 0.0755, zc), (0.05, 0.006, 0.02), "acciaio", 0.002))
-    parts.append(mount)
-    parts.append(box((0, 0.0635, zc), (0.027, 0.0065, 0.05), "acciaio", 0.0014))
-    for z in (zc + 0.015, zc - 0.015):
-        parts.append(lathe([(0.013, 0.0052), (0.0205, 0.0052), (0.0215, 0.0042)], 0.0655, z, "brunito", 6, 0.0006, True, axis="x"))
-        parts.append(lathe([(-0.0165, 0.004), (-0.013, 0.004)], 0.0655, z, "brunito", 16, 0.0005, axis="x"))
-    body = [(0.034, 0.0222), (0.036, 0.0245), (0.026, 0.0252), (0.0245, 0.0238), (0.013, 0.0238), (0.012, 0.0250), (-0.012, 0.0250),
-            (-0.013, 0.0238), (-0.024, 0.0238), (-0.0255, 0.0256), (-0.040, 0.0262), (-0.042, 0.0245)]
-    tube = lathe([(zc + z, r) for z, r in [(0.036, 0.0232)] + body[1:-1] + [(-0.042, 0.0246)]], 0, sight, "polimero", 56)
-    cut(tube, lathe([(zc + 0.05, 0.0212), (zc - 0.06, 0.0212)], 0, sight, "gomma", 56))
-    parts.append(bevel(tube, 0.0005, 1, 50))
-    for i in range(28):
-        a = math.tau * i / 28
-        for z, r in ((0.031, 0.0251), (-0.0325, 0.0259)):
-            at = (math.cos(a) * r, sight + math.sin(a) * r, zc + z)
-            grip = lathe([(at[2] + 0.004, 0.0009), (at[2] - 0.004, 0.0009)], at[0], at[1], "polimero", 6, 0, True)
-            parts.append(grip)
-    for way, at in (("x", (sight, zc)), ("y", (0, zc))):
-        base = 0.0225 if way == "x" else sight + 0.0225
-        parts.append(lathe([(base, 0.0088), (base + 0.004, 0.0088), (base + 0.005, 0.0078)], *at, "polimero", 32, axis=way))
-        parts.append(lathe([(base + 0.004, 0.0074), (base + 0.011, 0.0074), (base + 0.0118, 0.0066)], *at, "brunito", 18, 0.0005, True, axis=way))
+    # Il mirino: una finestrella di vetro aperta, su una base bassa. Niente
+    # tubo: attorno si continua a vedere la strada.
+    sight, zc = 0.094, -0.058
+    base = side([(zc + 0.024, 0.0655), (zc + 0.024, 0.0735), (zc + 0.020, 0.0765), (zc - 0.010, 0.0775), (zc - 0.022, 0.0775), (zc - 0.024, 0.0745), (zc - 0.024, 0.0655)], -0.0138, 0.0138, "polimero", 0.0016)
+    cut(base, box((0, 0.0785, zc + 0.004), (0.017, 0.004, 0.022), "polimero", 0.001))
+    parts.append(bevel(base, 0.0004, 1, 50))
+    parts.append(box((0, 0.0632, zc), (0.0275, 0.006, 0.042), "acciaio", 0.0013))
+    # Da qui parte il punto rosso.
+    parts.append(lathe([(zc + 0.009, 0.0024), (zc + 0.001, 0.0024), (zc - 0.001, 0.0018)], 0, 0.0785, "lucido", 16, 0.0003))
+    frame = along(octagon(0.0345, 0.0325, 0.0062, sight), zc - 0.0145, zc - 0.0205, "acciaio", 0.0011)
+    cut(frame, along(octagon(0.0300, 0.0275, 0.0048, sight), zc - 0.01, zc - 0.025, "acciaio", 0))
+    parts.append(bevel(frame, 0.0004, 1, 45))
+    for x in (-1, 1):
+        # Le guance che tengono il telaio.
+        parts.append(side([(zc - 0.0150, 0.0745), (zc - 0.0150, 0.0905), (zc - 0.0100, 0.0835), (zc + 0.0060, 0.0775), (zc + 0.0060, 0.0745)], x * 0.0149 - 0.0011, x * 0.0149 + 0.0011, "acciaio", 0.0007))
+        parts.append(screw(x * 0.0138, 0.0700, zc + 0.017, 0.0024, 0.0009))
+    parts.append(lathe([(0.0136, 0.0052), (0.0172, 0.0052), (0.0180, 0.0044)], 0.0710, zc - 0.002, "brunito", 20, 0.0005, True, axis="x"))
+    parts.append(lathe([(-0.0215, 0.0040), (-0.0136, 0.0040)], 0.0640, zc - 0.006, "brunito", 6, 0.0005, True, axis="x"))
     # La torcia a sinistra: corpo, testa a merli, lente, attacco.
     x, y = -0.0405, 0.036
     lamp = [(-0.345, 0.0085), (-0.347, 0.0098), (-0.358, 0.0098), (-0.359, 0.0088), (-0.361, 0.0098), (-0.398, 0.0098), (-0.402, 0.0112), (-0.408, 0.0136), (-0.430, 0.0138)]
@@ -608,7 +602,8 @@ def corso():
     parts += right_on_grip((0.0, -0.066, 0.079), 0.0155, 0.0235, (0.145, -0.235, 0.44))
     parts += left_under(-0.335)
 
-    # Caricatore: curvo, con le nervature e una finestrella coi colpi.
+    # Caricatore da sessanta: stretto dove entra, largo il doppio sotto (quattro
+    # file di colpi), curvo, con le nervature.
     def curve(t):
         a = 0.30 * t
         return -0.083 - 0.047 * t * t - 0.004 * t, -0.034 - 0.192 * t, a
@@ -621,8 +616,9 @@ def corso():
             ahead.append((z - half * math.cos(a), y - half * math.sin(a) * 0.35))
             behind.append((z + half * math.cos(a), y + half * math.sin(a) * 0.35))
         return ahead + behind[::-1]
-    magazine = side(outline(0), -0.0128, 0.0128, "polimero", 0.002, 2)
-    for x in (-0.0131, 0.0131):
+    mag = [side(outline(0, 0.0, 0.30), -0.0128, 0.0128, "polimero", 0.0015, 2)]
+    magazine = side(outline(0.0008, 0.235, 1.06), -0.0212, 0.0212, "polimero", 0.0034, 3)
+    for x in (-0.0215, 0.0215):
         for k in range(2):
             z0 = -0.012 + k * 0.024
             lane = []
@@ -631,13 +627,13 @@ def corso():
                 lane.append((z + z0 - 0.0065, y))
             lane += [(z + 0.013, y) for z, y in lane[::-1]]
             cut(magazine, side(lane, x - 0.0011, x + 0.0011, "polimero", 0))
-    mag = [bevel(magazine, 0.0004, 1, 50)]
+    mag.append(bevel(magazine, 0.0004, 1, 50))
     for i in range(4):
-        t = 0.30 + i * 0.17
+        t = 0.34 + i * 0.175
         z, y, a = curve(t)
-        mag.append(box((0, y, z), (0.0272, 0.0042, 0.0655), "polimero", 0.001, 0.3 * a))
-    z, y, a = curve(1.0)
-    mag.append(box((0, y - 0.004, z), (0.0305, 0.013, 0.074), "gomma", 0.0028, a * 0.35))
+        mag.append(box((0, y, z), (0.0440, 0.0042, 0.0672), "polimero", 0.001, 0.3 * a))
+    z, y, a = curve(1.06)
+    mag.append(box((0, y - 0.004, z), (0.0465, 0.013, 0.076), "gomma", 0.0028, a * 0.35))
     for i, (x, dy) in enumerate(((0.004, 0.004), (-0.004, -0.0015))):
         shell = [(-0.061, 0.0004), (-0.0612, 0.0046), (-0.0625, 0.0046), (-0.0632, 0.0038), (-0.0642, 0.0047), (-0.092, 0.0044), (-0.096, 0.0032), (-0.101, 0.0032)]
         mag.append(lathe(shell, x, -0.0345 + dy + 0.004, "ottone", 24))
@@ -985,7 +981,7 @@ def lighten(path):
 
 
 VIEWS = {
-    "corso": [((0.95, 0.12, -0.17), (0, -0.02, -0.17), 34), ((-0.10, 0.17, 0.33), (0.01, 0.0, -0.35), 24), ((-0.55, 0.12, -0.45), (0, 0, -0.2), 30), ((0.30, -0.28, -0.55), (0, -0.02, -0.25), 34)],
+    "corso": [((0.0, 0.094, 0.17), (0, 0.094, -0.5), 24), ((0.95, 0.12, -0.17), (0, -0.02, -0.17), 34), ((-0.10, 0.17, 0.33), (0.01, 0.0, -0.35), 24), ((-0.55, 0.12, -0.45), (0, 0, -0.2), 30), ((0.30, -0.28, -0.55), (0, -0.02, -0.25), 34)],
     "pigna": [((0.42, 0.05, -0.06), (0, -0.035, -0.05), 34), ((-0.10, 0.13, 0.32), (0.0, -0.01, -0.15), 30), ((-0.3, 0.05, -0.2), (0, -0.03, -0.02), 30)],
 }
 
