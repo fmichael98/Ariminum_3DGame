@@ -65,3 +65,4 @@ La memoria del lavoro. **Ciò che resta sta nelle
 - [x] Guida libera (`car`, `drive`, `streets`): un'auto, tutta la città, tastiera e controller Xbox, quattro visuali
 - [x] Guida rifatta sul modello di GTA: mani che ci mettono il loro tempo, presa che non finisce, controsterzo da solo, cambio che sale presto se si va piano; i test in `car.rs` dicono di quanto
 - [x] Quattro voci per il motore, da suoni liberi, che si cambiano guidando (`engine`, `scripts/suoni_motore.py`)
+- [x] Sterzo che risponde subito e frenata dritta: i freni si dividono per il peso, le ruote dietro tengono anche col muso giù, zona morta sulla leva, ruote che si vedono girate

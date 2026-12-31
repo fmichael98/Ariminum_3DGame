@@ -3,6 +3,11 @@
 Le scrive il gioco; le passa l'autore. Coordinate in pianta: est, nord, in
 metri dall'origine della mappa. Qui non si corregge niente.
 
+## `Rimini3D`, commit `857032a` (31/12/2026)
+
+Piazza sull'Acqua si gioca e si vede bene. Niente di nuovo; valgono ancora i
+punti qui sotto, muri mancanti compresi (stessi tre posti).
+
 ## `Rimini3D`, commit `3bf619d` (31/12/2026)
 
 Provata con sei prove sulla città vera, tetti compresi: lasciati cadere su 198

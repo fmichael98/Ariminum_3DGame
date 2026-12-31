@@ -30,9 +30,16 @@ pub struct Driving {
     pub look: Vec2,
 }
 
-/// A stick is finer around its middle than at its end.
+/// The same for the one that steers: less, or the first touch is lost; but
+/// with nothing at all a worn one pulls the car to a side by itself. And from
+/// here on it is all the way over: few sticks get to the very end.
+const STEER_REST: f32 = 0.12;
+const STEER_WHOLE: f32 = 0.92;
+
+/// How much a stick steers: a little finer around its middle.
 fn fine(pushed: f32) -> f32 {
-    pushed.signum() * pushed.abs().powf(1.25)
+    let far = (pushed.abs() - STEER_REST) / (STEER_WHOLE - STEER_REST);
+    pushed.signum() * far.clamp(0.0, 1.0).powf(1.15)
 }
 
 /// A stick at rest is never quite in the middle: what is left there is not a
@@ -148,6 +155,12 @@ mod tests {
     #[test]
     fn the_stick_is_finer_in_the_middle_and_whole_at_the_end() {
         assert_eq!((fine(0.0), fine(1.0), fine(-1.0)), (0.0, 1.0, -1.0));
-        assert!(fine(0.5) < 0.45 && fine(-0.5) > -0.45);
+        assert!(fine(0.5) < 0.47 && fine(-0.5) > -0.47);
+        assert_eq!(fine(0.94), 1.0, "a stick that does not get to its end");
+    }
+
+    #[test]
+    fn a_worn_stick_does_not_steer() {
+        assert_eq!((fine(0.1), fine(-0.11)), (0.0, 0.0));
     }
 }
