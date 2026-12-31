@@ -4,6 +4,9 @@
 //! depends on the weight it carries and on the ground, spent between going,
 //! braking and turning. Up and down every wheel has a spring that follows
 //! the ground, so that kerbs, steps, slopes and jumps come by themselves.
+//! On top of it there are the helps of an arcade game, or it is hard work on
+//! a keyboard: hands that take their time, a wheel that never asks the tyres
+//! for more than they have, and that turns into a slide by itself.
 //! Measures are those of a compact off-roader of the early 2000s, the same as
 //! `assets/veicoli/rav4.glb`.
 
@@ -55,24 +58,52 @@ const PUSH: f32 = 10_500.0;
 const DRAG: f32 = 0.52;
 /// Rolling, and the engine that holds back when nobody accelerates.
 const ROLLING: f32 = 180.0;
-const HOLDING: f32 = 650.0;
+const HOLDING: f32 = 1300.0;
+/// The brakes, over the weight.
+const BRAKES: f32 = 1.3;
 /// Leaves and twigs: the part of the speed they take off every second.
 const LEAVES: f32 = 0.55;
 /// How fast it goes backwards at the most.
 const BACKWARDS: f32 = 19.0;
-/// The most the front wheels turn, and how fast the hands turn them.
+/// The most the front wheels turn.
 const LOCK: f32 = 0.68;
-const HANDS: f32 = 3.6;
-const HANDS_BACK: f32 = 6.0;
+/// How long the hands take to turn the wheel all the way, slowly and fast,
+/// and to bring it back, in seconds.
+const HANDS: [f32; 2] = [0.20, 0.34];
+const HANDS_BACK: f32 = 0.13;
+/// How hard it goes round with the wheel all over, over the weight: in the
+/// streets, and at the speeds of a ring road.
+const ROUND: [f32; 2] = [1.62, 1.12];
+/// Between which speeds it goes from one to the other, in metres per second.
+const ROUND_AT: [f32; 2] = [15.0, 45.0];
+/// Sliding sideways more than this behind, the front wheels turn into the
+/// slide by this part of it, and never farther than this.
+const SLIDE_FROM: f32 = 0.12;
+const INTO_SLIDE: f32 = 0.85;
+const FARTHEST: f32 = 0.55;
+/// How quickly it comes to turn as the wheel asks, besides what the tyres do.
+const OBEYS: f32 = 3.2;
 /// The shape of the grip of a tyre against how much it slides sideways.
 const STIFF: f32 = 9.0;
 const SHAPE: f32 = 1.45;
 /// How much better than real ones these tyres hold sideways, in front and
 /// behind: in streets five metres wide who plays has no fear and no time. A
-/// little more behind, or it would spin.
-const HOLD: [f32; 2] = [1.42, 1.55];
-/// How far they slide sideways where they hold the most, in radians.
-const BEST_SLIP: f32 = 0.16;
+/// little more behind, or it would spin; well over [`ROUND`], so that in a
+/// bend there is always some left.
+const HOLD: [f32; 2] = [2.0, 2.2];
+/// The same going and braking.
+const BITE: f32 = 1.4;
+/// How far the front tyres slide sideways to go round like that.
+const LEAD: f32 = 0.075;
+/// Pushed hard from low speed in a bend the tail comes out a little: the
+/// part of its hold that goes, and up to which speed.
+const LOOSE: f32 = 0.12;
+const LOOSE_UP_TO: f32 = 16.0;
+/// How much the body leans and dips, over what the weight says: less in a
+/// bend, where these tyres hold more than real ones and it must not stand on
+/// two wheels; more braking and starting, where it shows the weight.
+const LEANS: f32 = 0.5;
+const DIPS: f32 = 1.75;
 /// Springs: stiffness and damping of one wheel over the mass it carries.
 const SPRING: f32 = 95.0;
 const DAMPER: f32 = 7.0;
@@ -86,6 +117,15 @@ const EDGE: f32 = 0.3;
 const BOUNCE: f32 = 0.12;
 /// The gears: metres per second at the end of each.
 const GEARS: [f32; 5] = [13.0, 23.0, 34.0, 46.0, 66.0];
+/// How long a change of gear takes, and what of the push is left meanwhile.
+const CHANGE: f32 = 0.16;
+const MEANWHILE: f32 = 0.2;
+/// Where in a gear one goes up, and where in the one below one goes down:
+/// taking it easy, and in a hurry.
+const UP: [f32; 2] = [0.62, 0.95];
+const DOWN: [f32; 2] = [0.42, 0.78];
+/// How quickly the gearbox understands which of the two it is, per second.
+const UNDERSTANDS: f32 = 1.6;
 
 /// What hands and feet ask of the car.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -151,8 +191,15 @@ pub struct Car {
     roll: f32,
     pitching: f32,
     rolling: f32,
+    /// How far the wheel in the hands is turned to the right, from −1 to 1.
+    helm: f32,
     /// How far the front wheels are turned to the right.
     steer: f32,
+    /// The gear, from 0, and how long it is still being changed.
+    gear: usize,
+    changing: f32,
+    /// How much of a hurry whoever drives has been in lately, from 0 to 1.
+    hurry: f32,
     wheels: [Wheel; 4],
     /// The last push and its side, over the mass: ahead and to the right.
     pushed: Vec2,
@@ -187,7 +234,11 @@ impl Car {
             roll: 0.0,
             pitching: 0.0,
             rolling: 0.0,
+            helm: 0.0,
             steer: 0.0,
+            gear: 0,
+            changing: 0.0,
+            hurry: 0.0,
             wheels: [Wheel::default(); 4],
             pushed: Vec2::ZERO,
             sliding: 0.0,
@@ -283,13 +334,34 @@ impl Car {
 
     /// The gear, from 1, and how far up its revs are, from 0 to 1.
     pub fn gear(&self) -> (usize, f32) {
-        let speed = self.speed();
-        if speed < 0.0 {
-            return (1, (-speed / GEARS[0]).min(1.0));
+        let end = GEARS.get(self.gear).copied().unwrap_or(GEARS[0]);
+        (self.gear + 1, (self.speed().abs() / end).min(1.0))
+    }
+
+    /// Whether the gear is being changed: the engine does not push.
+    pub fn is_changing(&self) -> bool {
+        self.changing > 0.0
+    }
+
+    /// In a hurry it goes up at the end of a gear; taking it easy much sooner,
+    /// or it would scream along at the pace of a town.
+    fn change_gear(&mut self) {
+        self.hurry += (self.gas - self.hurry) * UNDERSTANDS * DT;
+        self.changing = (self.changing - DT).max(0.0);
+        if self.is_changing() {
+            return;
         }
-        let gear = GEARS.iter().position(|end| speed < end * 0.94);
-        let gear = gear.unwrap_or(GEARS.len() - 1);
-        (gear + 1, (speed / GEARS[gear]).min(1.0))
+        let speed = self.speed().max(0.0);
+        let up = lerp(UP[0], UP[1], self.hurry) * GEARS[self.gear];
+        let down = lerp(DOWN[0], DOWN[1], self.hurry);
+        let over = speed > up && self.gear + 1 < GEARS.len();
+        let under = self.gear > 0 && speed < GEARS[self.gear - 1] * down;
+        if over {
+            self.gear += 1;
+            self.changing = CHANGE;
+        } else if under {
+            self.gear -= 1;
+        }
     }
 
     /// Where a wheel is on the plan.
@@ -341,6 +413,7 @@ impl Car {
         self.feel_the_ground(world);
         let part = DT / f32::from(PARTS);
         self.sliding *= 0.8;
+        self.change_gear();
         let (stature, walkable) = (self.stature(), world.walkable());
         self.in_leaves = Self::edge().any(|from| walkable.is_in_leaves(self.point(from), stature));
         if self.in_leaves {
@@ -371,18 +444,48 @@ impl Car {
         }
     }
 
-    /// The faster it goes, the less the hands dare: at any speed the wheel
-    /// all the way round is the most the tyres can do, and no more.
+    /// How hard the wheel all over asks it to go round, in m/s².
+    fn roundest(speed: f32) -> f32 {
+        let [from, to] = ROUND_AT;
+        let part = ((speed - from) / (to - from)).clamp(0.0, 1.0);
+        lerp(ROUND[0], ROUND[1], part) * GRAVITY
+    }
+
+    /// How fast it should turn to the right, for how the wheel is.
+    fn wanted_spin(&self) -> f32 {
+        let go = self.speed();
+        let most = (Self::roundest(go.abs()) * WHEELBASE / (go * go).max(1.0)).min(LOCK);
+        go * self.helm * most / WHEELBASE
+    }
+
+    /// The hands take their time, on a keyboard too; the wheel all over is as
+    /// much as the tyres do well, at any speed.
     fn turn_the_wheel(&mut self, asked: f32, part: f32) {
-        let speed = self.velocity.length().max(1.0);
-        let round = HOLD[0] * GRAVITY * WHEELBASE / (speed * speed);
-        let most = (round + BEST_SLIP * 0.6).min(LOCK);
-        let wanted = asked * most;
-        let back = wanted * self.steer < 0.0 || wanted.abs() < self.steer.abs();
-        // Fast, the hands are gentle: a tap of a key is a change of lane.
-        let calm = (14.0 / speed).clamp(0.3, 1.0);
-        let rate = calm * if back { HANDS_BACK } else { HANDS };
-        self.steer += (wanted - self.steer).clamp(-rate * part, rate * part);
+        let speed = self.velocity.length();
+        let back = asked * self.helm < 0.0 || asked.abs() < self.helm.abs();
+        let time = if back {
+            HANDS_BACK
+        } else {
+            lerp(HANDS[0], HANDS[1], (speed / 35.0).min(1.0))
+        };
+        self.helm += (asked - self.helm).clamp(-part / time, part / time);
+        let round = atan2(Self::roundest(speed) * WHEELBASE, speed * speed);
+        let most = (round + LEAD * (speed / 16.0).min(1.0)).min(LOCK);
+        self.steer = (self.helm * most + self.slide_angle()).clamp(-LOCK, LOCK);
+    }
+
+    /// When the tail comes out, the front wheels look where the car goes.
+    fn slide_angle(&self) -> f32 {
+        let ahead = facing(self.yaw);
+        let go = self.velocity.dot(ahead);
+        // Slowly the tail always goes in: it is no slide.
+        if go < 7.0 {
+            return 0.0;
+        }
+        let side = self.velocity.dot(right_of(ahead)) + self.spin * WHEELBASE / 2.0;
+        let slide = atan2(side, go);
+        let over = (slide.abs() - SLIDE_FROM).max(0.0) * INTO_SLIDE;
+        slide.signum() * over.min(FARTHEST) * ((go - 7.0) / 5.0).min(1.0)
     }
 
     /// The grip of the ground under an axle, for its weight.
@@ -415,15 +518,20 @@ impl Car {
         self.gas = if self.braking { 0.0 } else { gas.abs() };
         let (mut drive, mut brake) = (0.0, 0.0);
         if self.braking {
-            brake = gas.abs() * 1.05 * GRAVITY;
+            brake = gas.abs() * BRAKES * GRAVITY;
         } else if gas > 0.0 {
             drive = gas * (POWER / go.max(1.0)).min(PUSH) / MASS;
+            if self.is_changing() {
+                drive *= MEANWHILE;
+            }
         } else if gas < 0.0 && go > -BACKWARDS {
             drive = gas * PUSH * 0.75 / MASS;
         } else {
             brake = HOLDING / MASS * (go.abs() / 4.0).min(1.0);
         }
         let (sin, cos) = sin_cos(self.steer);
+        let slow = (1.0 - go.abs() / LOOSE_UP_TO).max(0.0);
+        let loose = LOOSE * gas.max(0.0) * slow * self.helm.abs();
         let mut push = Vec2::ZERO;
         let mut torque = 0.0;
         for (axle, wheels) in [[0, 1], [2, 3]].into_iter().enumerate() {
@@ -441,11 +549,16 @@ impl Car {
             let hold = if locked { grip * 0.75 } else { brake / 2.0 };
             // A brake stops, it does not push back.
             let still = (along.abs() * 0.5 / part).min(hold);
-            let long = (drive / 2.0 - along.signum() * still).clamp(-grip, grip);
+            let long = (drive / 2.0 - along.signum() * still).clamp(-grip * BITE, grip * BITE);
             // What is left of the grip goes sideways.
-            let spare = (grip * grip - long * long).max(0.0);
+            let spent = long / BITE;
+            let spare = (grip * grip - spent * spent).max(0.0);
             let spare = spare.sqrt().max(grip * 0.45) * HOLD[axle];
-            let spare = if locked { spare * 0.6 } else { spare };
+            let spare = match (front, locked) {
+                (true, _) => spare,
+                (false, true) => spare * 0.5,
+                (false, false) => spare * (1.0 - loose),
+            };
             let angle = atan2(across, along.abs() + 0.5);
             let (hold, _) = sin_cos(SHAPE * atan2(STIFF * angle, 1.0));
             // Never more than what stops the sliding in this instant.
@@ -478,6 +591,12 @@ impl Car {
         push -= Vec2::new(go, slip).normalize_or_zero() * air;
         self.pushed = push;
         self.velocity += (ahead * push.x + aside * push.y + self.downhill()) * part;
+        let down = self.wheels.iter().filter(|wheel| wheel.is_down()).count();
+        if down >= 3 && !pedals.hand_brake {
+            // Not more than a car that slides can be asked.
+            let late = (-self.wanted_spin() - self.spin).clamp(-0.8, 0.8);
+            self.spin += late * OBEYS * part;
+        }
         // A little is lost turning on the spot.
         self.spin = (self.spin + torque / YAW_INERTIA * part) * (1.0 - 0.35 * part);
         self.at += self.velocity * part;
@@ -568,10 +687,8 @@ impl Car {
             lean -= force / 4.0 * place.y;
         }
         // The weight is above the ground the tyres push on.
-        nose += self.pushed.x * WEIGHT_AT;
-        // Sideways less than that: the tyres hold more than real ones, and it
-        // must not stand on two wheels for it.
-        lean -= self.pushed.y * WEIGHT_AT * 0.6;
+        nose += self.pushed.x * WEIGHT_AT * DIPS;
+        lean -= self.pushed.y * WEIGHT_AT * LEANS;
         self.rise += lift * part;
         self.pitching += nose / PITCH_INERTIA * part;
         self.rolling += lean / ROLL_INERTIA * part;
@@ -795,7 +912,7 @@ mod tests {
     }
 
     #[test]
-    fn the_hand_brake_turns_it_round() {
+    fn the_hand_brake_turns_it_round_and_let_go_it_drives_on() {
         let world = fixtures::plain();
         let mut car = Car::parked(&world, Vec2::ZERO, 0.0);
         until(&world, &mut car, gas(1.0), |car| car.speed() >= 60.0 * KMH);
@@ -804,15 +921,89 @@ mod tests {
             ..steer(0.0, 1.0)
         };
         let (mut slid, mut turned) = (0.0_f32, 0.0);
-        for _ in 0..2 * TICK_RATE {
-            let before = car.yaw();
-            car.step(&world, &pedals, &mut Vec::new());
-            turned -= wrap_angle(car.yaw() - before);
-            slid = slid.max(car.sliding());
-        }
-        // From a right angle to right round, to the right.
-        assert!((1.4..3.6).contains(&turned), "{turned}");
+        let mut go = |car: &mut Car, pedals: &Pedals, steps: u32| {
+            for _ in 0..steps {
+                let before = car.yaw();
+                car.step(&world, pedals, &mut Vec::new());
+                turned -= wrap_angle(car.yaw() - before);
+                slid = slid.max(car.sliding());
+            }
+            turned
+        };
+        // The corner of a street, to the right.
+        let corner = go(&mut car, &pedals, TICK_RATE * 7 / 10);
+        assert!((0.7..1.7).contains(&corner), "{corner}");
+        let after = go(&mut car, &gas(1.0), TICK_RATE);
+        assert!((1.0..2.0).contains(&after), "{after}");
         assert!(slid > 0.5);
+        let aside = car.velocity().dot(right_of(facing(car.yaw())));
+        assert!(aside.abs() < 0.5 && car.speed() > 30.0 * KMH, "{aside}");
+    }
+
+    /// How fast it turns to the right.
+    fn turning(car: &Car) -> f32 {
+        -car.spin
+    }
+
+    #[test]
+    fn a_key_is_not_a_jerk_and_let_go_it_goes_straight() {
+        let world = fixtures::plain();
+        for speed in [30.0, 60.0, 90.0, 130.0] {
+            let mut car = Car::parked(&world, Vec2::new(0.0, -1500.0), 0.0);
+            until(&world, &mut car, gas(1.0), |car| car.speed() >= speed * KMH);
+            drive(&world, &mut car, steer(0.3, 1.0), 0.1);
+            let early = turning(&car);
+            drive(&world, &mut car, steer(0.3, 1.0), 0.6);
+            let late = turning(&car);
+            assert!(early < late * 0.4, "{speed} km/h: {early} of {late}");
+            drive(&world, &mut car, steer(0.3, 0.0), 0.4);
+            assert!(
+                turning(&car).abs() < late * 0.12,
+                "{speed} km/h: it goes on"
+            );
+        }
+    }
+
+    #[test]
+    fn from_side_to_side_it_does_not_swing_out() {
+        let world = fixtures::plain();
+        let mut car = Car::parked(&world, Vec2::new(0.0, -1500.0), 0.0);
+        until(&world, &mut car, gas(1.0), |car| car.speed() >= 80.0 * KMH);
+        let mut worst = 0.0_f32;
+        for step in 0..5 * TICK_RATE {
+            let side = if step / 40 % 2 == 0 { 1.0 } else { -1.0 };
+            car.step(&world, &steer(0.5, side), &mut Vec::new());
+            let aside = car.velocity().dot(right_of(facing(car.yaw())));
+            worst = worst.max(atan2(aside.abs(), car.speed()));
+        }
+        assert!(worst < 0.12, "{worst} rad sideways");
+        assert!(car.speed() > 80.0 * KMH);
+    }
+
+    #[test]
+    fn it_changes_gear_once_and_not_back_and_forth() {
+        let world = fixtures::plain();
+        let mut car = Car::parked(&world, Vec2::new(0.0, -1500.0), 0.0);
+        let (mut changes, mut before) = (0, car.gear().0);
+        for _ in 0..12 * TICK_RATE {
+            car.step(&world, &gas(1.0), &mut Vec::new());
+            changes += usize::from(car.gear().0 != before);
+            before = car.gear().0;
+        }
+        assert_eq!((changes, before), (4, 5));
+        // At the pace of a town it does not stay in first.
+        let mut calm = Car::parked(&world, Vec2::new(0.0, -1500.0), 0.0);
+        for _ in 0..20 * TICK_RATE {
+            let foot = if calm.speed() < 40.0 * KMH { 0.4 } else { 0.0 };
+            calm.step(&world, &gas(foot), &mut Vec::new());
+        }
+        assert!(
+            calm.gear().0 >= 2 && calm.gear().1 < 0.7,
+            "{:?}",
+            calm.gear()
+        );
+        until(&world, &mut car, gas(-1.0), |car| car.speed() < 1.0);
+        assert_eq!(car.gear().0, 1);
     }
 
     #[test]

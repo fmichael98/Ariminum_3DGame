@@ -7,6 +7,7 @@
 //! [`settings`]; [`pace`] is how much of the screen is worth drawing.
 
 pub mod chart;
+pub mod layers;
 pub mod pace;
 pub mod ports;
 pub mod scenery;

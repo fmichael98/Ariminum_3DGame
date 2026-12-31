@@ -6,7 +6,7 @@ use game_app::domain::range::{Phase, Score};
 use game_app::domain::skirmish::{Format, Rules};
 use game_app::domain::weapon::Gun;
 use game_app::ports::Stage;
-use game_app::settings::{EVERYWHERE, Hour, Pixels, Play, Quality};
+use game_app::settings::{EVERYWHERE, Hour, Motor, Pixels, Play, Quality};
 
 /// The name of the game: the city as the Romans called it.
 pub const TITLE: &str = "ARIMINUM";
@@ -29,7 +29,7 @@ pub const PAUSED: &str = "PAUSA";
 /// Title of the page with the sources.
 pub const CREDITS: &str = "CREDITI";
 /// What is not of the map and not ours.
-pub const OUR_CREDITS: &str = "Figure e animazioni: Quaternius, Universal Animation Library (CC0)\nAuto: «Toyota RAV4 5door 2000» di Nieve5677, sketchfab.com/iori308408 (CC BY 4.0), alleggerita e modificata\nPassi e colpi: Kenney, Impact Sounds (CC0)\nCaratteri: Barlow, The Barlow Project Authors (SIL Open Font License)\nMotore: Bevy (MIT / Apache 2.0)\nArmi, spari, motore dell'auto, luci e regole sono fatti per questo gioco. Fatti e persone sono inventati.";
+pub const OUR_CREDITS: &str = "Figure e animazioni: Quaternius, Universal Animation Library (CC0)\nAuto: «Toyota RAV4 5door 2000» di Nieve5677, sketchfab.com/iori308408 (CC BY 4.0), alleggerita e modificata\nPassi e colpi: Kenney, Impact Sounds (CC0)\nCaratteri: Barlow, The Barlow Project Authors (SIL Open Font License)\nMotore: Bevy (MIT / Apache 2.0)\nSuoni del motore: Stunt Rally, di CryHam (CC BY 4.0); Iwan «qubodup» Gabovitch (GPL); scarichi di engine-sim, di Ange Yaghi (MIT); rielaborati\nArmi, spari, luci e regole sono fatti per questo gioco. Fatti e persone sono inventati.";
 /// The keys everybody has, shown at the start: the key, and what it does.
 pub const KEYS: [(&str, &str); 14] = [
     ("W A S D", "muovi"),
@@ -48,7 +48,7 @@ pub const KEYS: [(&str, &str); 14] = [
     ("Esc", "pausa"),
 ];
 /// Those of the car, on the keyboard and on an Xbox pad.
-pub const DRIVE_KEYS: [(&str, &str); 11] = [
+pub const DRIVE_KEYS: [(&str, &str); 12] = [
     ("W  ·  RT", "gas"),
     ("S  ·  LT", "freno, retromarcia"),
     ("A D  ·  LS", "sterzo"),
@@ -56,6 +56,7 @@ pub const DRIVE_KEYS: [(&str, &str); 11] = [
     ("Mouse  ·  RS", "guardati intorno"),
     ("C  ·  Y", "visuale"),
     ("F  ·  X", "fari"),
+    ("N  ·  croce su", "suono del motore"),
     ("R  ·  B", "torna in strada"),
     ("M  ·  View", "mappa (tieni premuto)"),
     ("F3", "numeri"),
@@ -109,6 +110,8 @@ pub mod menu {
     pub const VIEW: &str = "Campo visivo";
     /// Loudness.
     pub const VOLUME: &str = "Volume";
+    /// The voice of the engine.
+    pub const MOTOR: &str = "Suono del motore";
     /// Rendering quality.
     pub const QUALITY: &str = "Grafica";
     /// How many pixels are drawn.
@@ -185,6 +188,21 @@ pub fn pixels(pixels: Pixels) -> String {
         Pixels::Auto => "Automatica".to_owned(),
         Pixels::Part(part) => format!("{part}%"),
     }
+}
+
+/// The voice of the engine.
+pub fn motor(motor: Motor) -> &'static str {
+    match motor {
+        Motor::Rumble => "Rombo leggero",
+        Motor::Recorded => "Registrato",
+        Motor::Boxer => "Boxer",
+        Motor::Six => "Sei cilindri",
+    }
+}
+
+/// What is said while one changes it.
+pub fn motor_now(motor: Motor) -> String {
+    format!("Motore: {}", self::motor(motor).to_lowercase())
 }
 
 /// The quality of the picture.

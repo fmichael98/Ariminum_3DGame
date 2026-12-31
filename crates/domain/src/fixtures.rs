@@ -24,6 +24,13 @@ pub const FENCE_AT: Vec2 = Vec2::new(-20.0, -4.0);
 pub const HEDGE_AT: Vec2 = Vec2::new(22.0, -20.0);
 /// In the middle of a road drawn 12 cm lower.
 pub const ROAD_AT: Vec2 = Vec2::new(0.0, -20.0);
+/// The middle of a block of stone, two metres by four and [`BLOCK_TOP`] high,
+/// that is drawn and stops who walks, but is no floor of the map.
+pub const BLOCK_AT: Vec2 = Vec2::new(-20.0, 4.0);
+/// See [`BLOCK_AT`].
+pub const BLOCK_TOP: f32 = 0.8;
+/// On the roof of the house, that goes up towards east by a third.
+pub const ROOF_AT: Vec2 = Vec2::new(13.0, 0.0);
 /// Half the side of the yard.
 const HALF: f32 = 30.0;
 
@@ -63,7 +70,13 @@ pub fn yard() -> Walkable {
         .filter_map(|(at, level)| Floor::new(square(at, half), level, Matter::Stone))
         .collect();
     let across = Vec2::new(3.0, 0.0);
-    let obstacles = vec![
+    let block = square(BLOCK_AT, Vec2::new(1.0, 2.0));
+    let around = (0..4).map(|at| {
+        let (a, b) = (block[at], block[(at + 1) % 4]);
+        let out = Vec2::new(b.y - a.y, a.x - b.x).normalize_or_zero();
+        stretch(a, b, out, BLOCK_TOP)
+    });
+    let mut obstacles = vec![
         // The house: its front looks to the west.
         Obstacle {
             sides: Sides::One,
@@ -104,6 +117,7 @@ pub fn yard() -> Walkable {
             )
         },
     ];
+    obstacles.extend(around);
     let rows: Vec<Vec<bool>> = (0..30)
         .map(|row| {
             (0..30)
@@ -154,6 +168,24 @@ fn drawn(vault: Option<f32>) -> World {
     let front = [(8.0, 0.0), (-8.0, 0.0), (-8.0, 9.0), (8.0, 9.0)]
         .map(|(north, height)| to_world(Vec2::new(10.0, north), height));
     pane(front, Matter::Plaster, &mut drawn);
+    let mut top = |middle: Vec2, half: Vec2, low: f32, high: f32, matter: Matter| {
+        let corners = square(middle, half);
+        let heights = [low, high, high, low];
+        let corners = [0, 1, 2, 3].map(|at| to_world(corners[at], heights[at]));
+        pane(corners, matter, &mut drawn);
+    };
+    let roof = Vec2::new(3.0, 8.0);
+    top(ROOF_AT, roof, 9.0, 11.0, Matter::Terracotta);
+    top(
+        BLOCK_AT,
+        Vec2::new(1.0, 2.0),
+        BLOCK_TOP,
+        BLOCK_TOP,
+        Matter::Stone,
+    );
+    // Ivy and a skylight over the roof carry nobody.
+    top(ROOF_AT, roof, 9.2, 11.2, Matter::Foliage);
+    top(ROOF_AT, roof, 9.15, 11.15, Matter::Glass);
     if let Some(from) = vault {
         let over = [(from, -25.0), (from, -15.0), (HALF, -15.0), (HALF, -25.0)]
             .map(|(east, north)| to_world(Vec2::new(east, north), 4.5));

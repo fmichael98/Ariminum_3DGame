@@ -25,9 +25,12 @@ const DESIGN_HEIGHT: f32 = 1080.0;
 const KEYS_SECONDS: f32 = 14.0;
 /// The most rounds a magazine is drawn with.
 const MOST_ROUNDS: u16 = 60;
-/// The level of the push of a jump: how wide and tall it is, and how far
-/// under the cross.
-const SPRING: (f32, f32, f32) = (132.0, 5.0, 84.0);
+/// The bar of the push of a jump: how wide and how tall, and where it begins
+/// from the left and from the bottom: a thread under the bar of the health.
+const SPRING: Vec2 = Vec2::new(250.0, 3.0);
+const SPRING_AT: Vec2 = Vec2::new(140.0, 58.0);
+/// How long it stays once it is whole again, in seconds.
+const SPRING_STAYS: f32 = 0.7;
 /// How long the sign of a hit lasts.
 const HIT_SECONDS: f32 = 0.22;
 
@@ -58,6 +61,10 @@ struct Mark;
 /// What is left of the push of a jump.
 #[derive(Component, Debug)]
 struct Spring;
+
+/// What the bar of the push lies on: empty, one still sees where it is.
+#[derive(Component, Debug)]
+struct Bed;
 
 /// A round of the magazine: which one.
 #[derive(Component, Debug)]
@@ -173,31 +180,26 @@ fn spawn(
             if !driving {
                 screen
                     .spawn((
+                        Bed,
+                        GlobalZIndex(1),
                         Node {
                             position_type: PositionType::Absolute,
-                            left: percent(50),
-                            top: percent(50),
-                            width: px(SPRING.0),
-                            height: px(SPRING.1),
-                            margin: UiRect {
-                                left: px(-SPRING.0 / 2.0),
-                                top: px(SPRING.2),
-                                ..default()
-                            },
-                            border_radius: BorderRadius::all(px(SPRING.1 / 2.0)),
+                            left: px(SPRING_AT.x),
+                            bottom: px(SPRING_AT.y),
+                            width: px(SPRING.x),
+                            height: px(SPRING.y),
                             ..default()
                         },
-                        BackgroundColor(palette::LINE),
+                        BackgroundColor(Color::NONE),
                     ))
                     .with_child((
                         Spring,
                         Node {
                             width: percent(100),
                             height: percent(100),
-                            border_radius: BorderRadius::all(px(SPRING.1 / 2.0)),
                             ..default()
                         },
-                        BackgroundColor(palette::DUST),
+                        BackgroundColor(Color::NONE),
                     ));
             }
             for turn in [1.0, 3.0, 5.0, 7.0] {
@@ -496,23 +498,32 @@ fn write(
     }
 }
 
-/// How much push there is for the next jump: faint when it is whole.
+/// How much push there is for the next jump. It is there while it is not
+/// whole, then it goes: most of the time there is nothing to say.
 fn spring(
     session: Res<Session>,
+    time: Res<Time>,
+    mut whole_for: Local<f32>,
     level: Option<Single<(&mut Node, &mut BackgroundColor), With<Spring>>>,
+    bed: Option<Single<&mut BackgroundColor, (With<Bed>, Without<Spring>)>>,
 ) {
     let Some(level) = level else { return };
     let (mut node, mut colour) = level.into_inner();
     let part = session.0.body().spring();
+    *whole_for = if part < 1.0 {
+        0.0
+    } else {
+        *whole_for + time.delta_secs()
+    };
     let width = percent((part * 100.0).round());
     if node.width != width {
         node.width = width;
     }
-    colour.set_if_neq(BackgroundColor(if part >= 1.0 {
-        palette::CHALK.with_alpha(0.28)
-    } else {
-        palette::AMBER
-    }));
+    let seen = (1.0 - *whole_for / SPRING_STAYS).clamp(0.0, 1.0);
+    colour.set_if_neq(BackgroundColor(palette::AMBER.with_alpha(0.9 * seen)));
+    if let Some(mut bed) = bed {
+        bed.set_if_neq(BackgroundColor(Color::BLACK.with_alpha(0.45 * seen)));
+    }
 }
 
 /// The cross opens as much as shots may stray, and goes when one aims.

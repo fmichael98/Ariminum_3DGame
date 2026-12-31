@@ -22,6 +22,8 @@ use crate::flow::{Happened, Screen, Session, Step};
 use crate::gun::{Muzzle, SMALL};
 use crate::people::Muzzles;
 
+/// How far from the wall a hole is drawn: over the dirt of the city too.
+const HOLE_OUT: f32 = 0.0125;
 /// Marks that stay on the city, at most.
 const MOST_MARKS: usize = 400;
 /// Pixels a side of a mark.
@@ -457,7 +459,7 @@ fn mark(commands: &mut Commands, stock: &Stock, marks: &mut Marks, hit: &Hit, rn
             Mesh3d(stock.quad.clone()),
             MeshMaterial3d(look[kind].clone()),
             // A quad looks to +Z: its back goes to the wall.
-            Transform::from_translation(hit.point + hit.normal * 0.004)
+            Transform::from_translation(hit.point + hit.normal * HOLE_OUT)
                 .looking_to(-hit.normal, up)
                 .with_scale(Vec3::splat(width(breaks) * rng.between(0.8, 1.25))),
             NotShadowCaster,

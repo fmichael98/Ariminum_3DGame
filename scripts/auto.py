@@ -22,13 +22,14 @@ from pathlib import Path
 import bpy  # prima di bmesh, che esiste solo dopo
 import bmesh
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 from PIL import Image, ImageDraw, ImageFont
 
 FONT = Path(__file__).resolve().parent.parent / "assets/fonts/BarlowCondensed-SemiBold.ttf"
 #: Dove sta ogni assale nel file (avanti, in centimetri).
 FRONT, REAR = 129.94, -113.99
 #: Triangoli che restano, per materiale.
-KEEP = {"sgarage_vernice": 0.42, "sgarage_vetri": 0.35, "clearglass": 0.3, "chrome": 0.6, "tire": 0.55, "material": 0.7, "black": 0.65}
+KEEP = {"sgarage_vernice": 0.5, "clearglass": 0.3, "chrome": 0.6, "tire": 0.55, "material": 0.7, "black": 0.65}
 
 
 def name_of(thing):
@@ -96,6 +97,38 @@ def without_name(thing):
     return len(letters)
 
 
+def one_pane(things):
+    """Dei vetri resta la faccia di fuori, una sola.
+
+    Nel modello ogni vetro ha uno spessore, e due strati: trasparenti, il gioco
+    non sa quale disegnare prima, e sembrano rotti. Con una faccia sola, che da
+    dentro non si vede, il problema non c'è.
+    """
+    whole = bmesh.new()
+    for thing in things:
+        whole.from_mesh(thing.data)
+    bmesh.ops.triangulate(whole, faces=whole.faces)
+    whole.faces.ensure_lookup_table()
+    tree = BVHTree.FromBMesh(whole)
+    whole.free()
+    for thing in things:
+        mesh = bmesh.new()
+        mesh.from_mesh(thing.data)
+        inner = []
+        for face in mesh.faces:
+            at, way = face.calc_center_median(), face.normal
+            # Il mezzo dell'abitacolo, in centimetri.
+            out = at - Vector((0, max(-120, min(20, at.y)), 90))
+            hidden = tree.ray_cast(at + way * 0.05, way, 6.0)[0] is not None
+            if way.dot(out) <= 0 or hidden:
+                inner.append(face)
+        count = len(mesh.faces)
+        bmesh.ops.delete(mesh, geom=inner, context="FACES")
+        print("vetri:", count, "->", len(mesh.faces), flush=True)
+        mesh.to_mesh(thing.data)
+        mesh.free()
+
+
 def darker_in_the_gaps(things):
     """Quanto cielo vede ogni punto, nel colore dei vertici: le fessure, i
     passaruota e il sotto restano scuri con qualunque luce."""
@@ -114,7 +147,7 @@ def darker_in_the_gaps(things):
         only(thing)
         bpy.ops.object.bake(type="AO")
         for paint in thing.data.color_attributes["Color"].data:
-            seen = min(1.0, 0.16 + 0.95 * paint.color[0])
+            seen = min(1.0, 0.30 + 0.82 * paint.color[0])
             paint.color = (seen, seen, seen, 1.0)
         for face in thing.data.polygons:
             if thing.data.materials[face.material_index] in glass:
@@ -164,8 +197,8 @@ def main():
         low, high = box_of(thing) if thing.type == "MESH" else (Vector(), Vector())
         small = (high - low).length < 13
         emblem = thing.type == "MESH" and name_of(thing) == "chrome" and small
-        bare = any(word in thing.name for word in ("scoperta", "supporto", "fondo"))
-        if thing.type != "MESH" or emblem or bare:
+        # La ruota di scorta è nuda: via il suo coperchio.
+        if thing.type != "MESH" or emblem or "scorta_coperta" in thing.name:
             bpy.data.objects.remove(thing)
             continue
         things.append(thing)
@@ -176,6 +209,7 @@ def main():
         thing.data.transform(world)
         thing.matrix_world = Matrix.Identity(4)
 
+    one_pane([thing for thing in things if name_of(thing) == "sgarage_vetri"])
     letters = sum(without_name(thing) for thing in things if name_of(thing) == "chrome")
     print("lettere tolte:", letters, flush=True)
 
@@ -221,9 +255,10 @@ def main():
 
     vernice = materials["sgarage_vernice"]
     vernice.name = "VERNICE"
-    # Grigio chiaro metallizzato sotto uno strato di trasparente: il metallo
-    # puro, senza una città da riflettere, è solo grigio spento.
-    shade(vernice, Base_Color=(0.33, 0.36, 0.395, 1), Roughness=0.36, Metallic=0.4, Coat_Weight=1.0, Coat_Roughness=0.04)
+    # Grigio pieno, appena freddo, sotto uno strato di trasparente. Niente
+    # metallo: di giorno rifletterebbe la foschia chiara, e sembra panna.
+    shade(vernice, Base_Color=(0.088, 0.095, 0.106, 1), Roughness=0.42, Metallic=0.0, Coat_Weight=0.7, Coat_Roughness=0.1)
+    shade(materials["mirror"], Base_Color=(0.30, 0.32, 0.35, 1))
     # Pieno: due vetri rossi trasparenti uno dentro l'altro si sgranano.
     shade(stop, Base_Color=(0.30, 0.012, 0.012, 1), Roughness=0.08, Alpha=1.0)
     stop.surface_render_method = "DITHERED"
@@ -231,7 +266,8 @@ def main():
     shade(materials["tire"], Base_Color=(0.016, 0.016, 0.017, 1), Roughness=0.82)
     glass = materials["sgarage_vetri"]
     glass.name = "VETRI"
-    shade(glass, Base_Color=(0.012, 0.016, 0.018, 1), Roughness=0.03, Metallic=0.0, Alpha=0.55)
+    shade(glass, Base_Color=(0.012, 0.016, 0.018, 1), Roughness=0.03, Metallic=0.0, Alpha=0.72)
+    glass.use_backface_culling = True
     glass.surface_render_method = "BLENDED"
     board = materials["sgarage_targa"]
     board.name = "TARGA"
@@ -285,7 +321,7 @@ def look(folder):
     camera.data.clip_start = 0.02
     scene.collection.objects.link(camera)
     scene.camera = camera
-    views = [((-3.6, 4.6, 1.5), (0, 0.2, 0.75), 38), ((3.4, -4.9, 1.7), (0, -0.2, 0.8), 38), ((-0.36, -0.12, 1.24), (-0.3, 3, 1.05), 20)]
+    views = [((-3.6, 4.6, 1.5), (0, 0.2, 0.75), 38), ((3.4, -4.9, 1.7), (0, -0.2, 0.8), 38), ((-4.6, -0.2, 1.5), (0, -0.1, 1.2), 55), ((-0.5, -5.2, 1.9), (0, -0.3, 0.9), 50), ((-0.36, -0.12, 1.24), (-0.3, 3, 1.05), 20)]
     for at, (eye, target, lens) in enumerate(views):
         camera.location, camera.data.lens = eye, lens
         camera.rotation_euler = (Vector(target) - Vector(eye)).to_track_quat("-Z", "Y").to_euler()
