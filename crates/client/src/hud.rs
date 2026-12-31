@@ -24,7 +24,10 @@ const DESIGN_HEIGHT: f32 = 1080.0;
 /// How long the keys are shown at the start, in seconds.
 const KEYS_SECONDS: f32 = 14.0;
 /// The most rounds a magazine is drawn with.
-const MOST_ROUNDS: u16 = 40;
+const MOST_ROUNDS: u16 = 60;
+/// The level of the push of a jump: how wide and tall it is, and how far
+/// under the cross.
+const SPRING: (f32, f32, f32) = (132.0, 5.0, 84.0);
 /// How long the sign of a hit lasts.
 const HIT_SECONDS: f32 = 0.22;
 
@@ -51,6 +54,10 @@ struct Bar(Vec2);
 /// One of the four bars of the sign of a hit.
 #[derive(Component, Debug)]
 struct Mark;
+
+/// What is left of the push of a jump.
+#[derive(Component, Debug)]
+struct Spring;
 
 /// A round of the magazine: which one.
 #[derive(Component, Debug)]
@@ -79,7 +86,15 @@ impl Plugin for HudPlugin {
             .add_systems(Update, scale)
             .add_systems(
                 Update,
-                (give_way, write, count_rounds, hide_the_keys, cross, hits)
+                (
+                    give_way,
+                    write,
+                    count_rounds,
+                    hide_the_keys,
+                    cross,
+                    spring,
+                    hits,
+                )
                     .in_set(Step::View)
                     .run_if(in_state(Screen::Playing)),
             );
@@ -154,6 +169,36 @@ fn spawn(
                     Vec2::new(11.0, 2.5)
                 };
                 screen.spawn((Bar(way), bar(size, palette::CHALK)));
+            }
+            if !driving {
+                screen
+                    .spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: percent(50),
+                            top: percent(50),
+                            width: px(SPRING.0),
+                            height: px(SPRING.1),
+                            margin: UiRect {
+                                left: px(-SPRING.0 / 2.0),
+                                top: px(SPRING.2),
+                                ..default()
+                            },
+                            border_radius: BorderRadius::all(px(SPRING.1 / 2.0)),
+                            ..default()
+                        },
+                        BackgroundColor(palette::LINE),
+                    ))
+                    .with_child((
+                        Spring,
+                        Node {
+                            width: percent(100),
+                            height: percent(100),
+                            border_radius: BorderRadius::all(px(SPRING.1 / 2.0)),
+                            ..default()
+                        },
+                        BackgroundColor(palette::DUST),
+                    ));
             }
             for turn in [1.0, 3.0, 5.0, 7.0] {
                 let angle = turn * core::f32::consts::FRAC_PI_4;
@@ -246,7 +291,7 @@ fn magazine(screen: &mut ChildSpawnerCommands<'_>, fonts: &Fonts) {
             panel
                 .spawn(Node {
                     height: px(14),
-                    column_gap: px(3),
+                    column_gap: px(2),
                     ..default()
                 })
                 .with_children(|row| {
@@ -351,8 +396,10 @@ fn count_rounds(
         } else {
             Display::None
         };
-        if node.display != display {
-            node.display = display;
+        // A long row of thin ones, or a short one of thick ones.
+        let width = px(if full > 30 { 2.0 } else { 5.0 });
+        if node.display != display || node.width != width {
+            (node.display, node.width) = (display, width);
         }
         colour.set_if_neq(BackgroundColor(if *at >= left {
             palette::LINE
@@ -447,6 +494,25 @@ fn write(
         }
         colour.set_if_neq(TextColor(tint));
     }
+}
+
+/// How much push there is for the next jump: faint when it is whole.
+fn spring(
+    session: Res<Session>,
+    level: Option<Single<(&mut Node, &mut BackgroundColor), With<Spring>>>,
+) {
+    let Some(level) = level else { return };
+    let (mut node, mut colour) = level.into_inner();
+    let part = session.0.body().spring();
+    let width = percent((part * 100.0).round());
+    if node.width != width {
+        node.width = width;
+    }
+    colour.set_if_neq(BackgroundColor(if part >= 1.0 {
+        palette::CHALK.with_alpha(0.28)
+    } else {
+        palette::AMBER
+    }));
 }
 
 /// The cross opens as much as shots may stray, and goes when one aims.

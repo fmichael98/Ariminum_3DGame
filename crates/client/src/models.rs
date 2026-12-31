@@ -289,8 +289,8 @@ pub fn glass(gun: Gun) -> Vec<(Finish, Shape)> {
     match gun {
         Gun::Corso => {
             let on_axis = |z: f32| v(0.0, CORSO_SIGHT, z);
-            lens.tube(on_axis(-0.0812), on_axis(-0.0815), (0.0213, 0.0213), 40);
-            dot.tube(on_axis(-0.0785), on_axis(-0.0787), (0.0007, 0.0007), 12);
+            lens.block(on_axis(-0.0755), v(0.0302, 0.0278, 0.0003), 0.0);
+            dot.tube(on_axis(-0.0745), on_axis(-0.0747), (0.00085, 0.00085), 16);
             vec![(Finish::Lens, lens), (Finish::Dot, dot)]
         }
         Gun::Pigna => Vec::new(),
@@ -298,7 +298,7 @@ pub fn glass(gun: Gun) -> Vec<(Finish, Shape)> {
 }
 
 /// How high the red dot of the rifle is.
-const CORSO_SIGHT: f32 = 0.103;
+const CORSO_SIGHT: f32 = 0.094;
 
 /// The assault rifle.
 #[expect(

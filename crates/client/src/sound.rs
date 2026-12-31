@@ -38,6 +38,8 @@ struct Sounds {
     empty: Takes,
     magazine_out: Takes,
     magazine_in: Takes,
+    /// Another gun comes up.
+    taken: Takes,
     /// By way of breaking.
     impacts: Vec<(Break, Takes)>,
     steel: Takes,
@@ -389,6 +391,7 @@ fn make(
         empty: add("vuoto", click(rng, 2100.0, 0.6).file(0.5)),
         magazine_out: add("caricatore_fuori", click(rng, 1200.0, 1.0).file(0.6)),
         magazine_in: add("caricatore_dentro", click(rng, 800.0, 1.2).file(0.8)),
+        taken: add("cambio_arma", click(rng, 600.0, 0.6).file(0.4)),
         impacts: breaks
             .iter()
             .map(|breaks| (*breaks, add(impact_name(*breaks), impact(rng, *breaks))))
@@ -628,7 +631,8 @@ fn play(
                 let takes = match report {
                     Report::Empty => &sounds.empty,
                     Report::ReloadStarted => &sounds.magazine_out,
-                    Report::Reloaded | Report::Taken(_) => &sounds.magazine_in,
+                    Report::Reloaded => &sounds.magazine_in,
+                    Report::Taken(_) => &sounds.taken,
                     Report::Fired(_) => continue,
                 };
                 voice.of(*who, takes, 0.45, 5.0);

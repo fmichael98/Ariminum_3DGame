@@ -526,12 +526,12 @@ mod tests {
                 ..Input::default()
             });
         }
-        assert!(game.arms().rounds() < 30);
+        assert!(game.arms().rounds() < Gun::Corso.spec().magazine);
         game.step(&Input {
             start: true,
             ..Input::default()
         });
-        assert_eq!(game.arms().rounds(), 30);
+        assert_eq!(game.arms().rounds(), Gun::Corso.spec().magazine);
         assert!(matches!(
             game.range().expect("a range").phase(),
             Phase::Countdown(_)

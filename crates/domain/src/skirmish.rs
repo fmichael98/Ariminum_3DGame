@@ -38,6 +38,10 @@ const FEWEST_SPOTS: usize = 400;
 const ROOMY: usize = 2_500;
 /// How far one looks before choosing where to look, in metres.
 const OUTLOOK: f32 = 45.0;
+/// Nobody comes back this near a foe if there is somewhere else, nor this
+/// near behind the player.
+const TOO_NEAR: f32 = 22.0;
+const AT_THE_BACK: f32 = 55.0;
 
 /// The most fighters in a match.
 pub const MOST: usize = 12;
@@ -366,7 +370,7 @@ impl Skirmish {
         let mut best: Option<(f32, Spot)> = None;
         // In the city one comes back around the player, who is the match.
         let around = self.fighters[PLAYER].body().at();
-        for _ in 0..24 {
+        for _ in 0..48 {
             let Some(spot) = self.candidate(around) else {
                 continue;
             };
@@ -386,6 +390,16 @@ impl Skirmish {
                 let eye = fighter.body().eye();
                 if far < 60.0 && world.solid().is_clear(eye, self.paths.above(spot, 1.5)) {
                     worth -= 25.0;
+                }
+                if far < TOO_NEAR {
+                    worth -= 40.0;
+                }
+                // A person cannot hear them come as they hear a person:
+                // nobody begins at the player's back.
+                let ahead = facing(fighter.body().yaw());
+                let behind = ahead.dot((at - fighter.body().at()).normalize_or_zero()) < 0.25;
+                if other == PLAYER && behind && far < AT_THE_BACK {
+                    worth -= 30.0;
                 }
             }
             // Far enough is enough: not always at the farthest corner.
@@ -722,6 +736,26 @@ mod tests {
         game.middle = Vec2::new(900.0, 0.0);
         play(&mut game, &world, 12);
         assert_eq!(game.leave(), None);
+    }
+
+    #[test]
+    fn nobody_comes_back_at_the_players_shoulders() {
+        let world = fixtures::world();
+        let paths = Arc::new(Footpaths::everywhere(&world, Vec2::ZERO));
+        let rules = Rules::usual(Format::Everyone, Level::Normal);
+        let mut game = Skirmish::across(&world, paths, rules, 11);
+        // The player in a corner of the yard, that looks to its middle.
+        let corner = Vec2::new(-24.0, -14.0);
+        let looks = yaw_towards(-corner);
+        game.fighters[PLAYER] = Fighter::new(&world, corner, looks, 1);
+        let (mut near, mut behind) = (0, 0);
+        for _ in 0..300 {
+            game.bring_back(&world, 1);
+            let gap = game.fighters[1].body().at() - corner;
+            near += u32::from(gap.length() < 15.0);
+            behind += u32::from(gap.normalize().dot(facing(looks)) < 0.0);
+        }
+        assert!(near <= 3 && behind <= 6, "{near} near, {behind} behind");
     }
 
     #[test]

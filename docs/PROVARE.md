@@ -23,7 +23,7 @@ Ogni partita dura al massimo cinque minuti. Il luogo si sceglie dal menu: piazza
 |---|---|
 | W A S D | muoversi |
 | Maiusc | correre |
-| Spazio | saltare; tenuto premuto, un balzo più alto |
+| Spazio | saltare; tenuto premuto, un balzo fino a quasi tre metri. La barra sotto il mirino dice quanta spinta resta: torna da sola in un paio di secondi a terra |
 | Ctrl | abbassarsi; in corsa, scivolare; in salto, tirare su le gambe e scavalcare |
 | C | cannocchiale, finché si tiene; la rotella cambia l'ingrandimento |
 | V | volo libero attraverso i muri: si va dove si guarda, Spazio sale, Ctrl scende, Maiusc corre. Nessuno ti vede né ti colpisce |
