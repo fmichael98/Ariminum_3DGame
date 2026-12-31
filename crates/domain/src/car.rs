@@ -60,7 +60,10 @@ const DRAG: f32 = 0.52;
 const ROLLING: f32 = 180.0;
 const HOLDING: f32 = 1300.0;
 /// The brakes, over the weight.
-const BRAKES: f32 = 1.3;
+const BRAKES: f32 = 1.15;
+/// Of the grip an axle has, the part that braking and going never take: it
+/// is what keeps the tail behind and the wheel alive with the brakes on.
+const KEPT: f32 = 0.7;
 /// Leaves and twigs: the part of the speed they take off every second.
 const LEAVES: f32 = 0.55;
 /// How fast it goes backwards at the most.
@@ -69,32 +72,39 @@ const BACKWARDS: f32 = 19.0;
 const LOCK: f32 = 0.68;
 /// How long the hands take to turn the wheel all the way, slowly and fast,
 /// and to bring it back, in seconds.
-const HANDS: [f32; 2] = [0.20, 0.34];
-const HANDS_BACK: f32 = 0.13;
+const HANDS: [f32; 2] = [0.10, 0.18];
+const HANDS_BACK: f32 = 0.08;
 /// How hard it goes round with the wheel all over, over the weight: in the
 /// streets, and at the speeds of a ring road.
-const ROUND: [f32; 2] = [1.62, 1.12];
+const ROUND: [f32; 2] = [2.15, 1.45];
 /// Between which speeds it goes from one to the other, in metres per second.
-const ROUND_AT: [f32; 2] = [15.0, 45.0];
+const ROUND_AT: [f32; 2] = [17.0, 48.0];
 /// Sliding sideways more than this behind, the front wheels turn into the
 /// slide by this part of it, and never farther than this.
 const SLIDE_FROM: f32 = 0.12;
 const INTO_SLIDE: f32 = 0.85;
 const FARTHEST: f32 = 0.55;
-/// How quickly it comes to turn as the wheel asks, besides what the tyres do.
-const OBEYS: f32 = 3.2;
+/// How quickly it comes to turn as the wheel asks, besides what the tyres do,
+/// per second; and the most it is hurried, in radians per second.
+const OBEYS: f32 = 9.0;
+const HURRIED: f32 = 1.4;
+/// How far one sees the front wheels turned with the wheel all over: standing,
+/// and from this speed on. What makes the car turn there is a few degrees, and
+/// it looks as if nothing happened.
+const SEEN: [f32; 2] = [0.66, 0.42];
+const SEEN_AT: f32 = 30.0;
 /// The shape of the grip of a tyre against how much it slides sideways.
-const STIFF: f32 = 9.0;
+const STIFF: f32 = 14.0;
 const SHAPE: f32 = 1.45;
 /// How much better than real ones these tyres hold sideways, in front and
 /// behind: in streets five metres wide who plays has no fear and no time. A
 /// little more behind, or it would spin; well over [`ROUND`], so that in a
 /// bend there is always some left.
-const HOLD: [f32; 2] = [2.0, 2.2];
+const HOLD: [f32; 2] = [2.8, 3.1];
 /// The same going and braking.
 const BITE: f32 = 1.4;
 /// How far the front tyres slide sideways to go round like that.
-const LEAD: f32 = 0.075;
+const LEAD: f32 = 0.055;
 /// Pushed hard from low speed in a bend the tail comes out a little: the
 /// part of its hold that goes, and up to which speed.
 const LOOSE: f32 = 0.12;
@@ -102,8 +112,17 @@ const LOOSE_UP_TO: f32 = 16.0;
 /// How much the body leans and dips, over what the weight says: less in a
 /// bend, where these tyres hold more than real ones and it must not stand on
 /// two wheels; more braking and starting, where it shows the weight.
-const LEANS: f32 = 0.5;
-const DIPS: f32 = 1.75;
+const LEANS: f32 = 0.38;
+const DIPS: f32 = 1.15;
+/// How much of the weight that moves between the wheels the tyres feel. All
+/// of it and, braking hard, those behind hold nothing: the tail comes round.
+const FELT: f32 = 0.35;
+/// A wheel this near the ground, in a bend taken braking, still counts as if
+/// it touched: in the air is after a jump, not when the body leans.
+const NEARLY: f32 = 0.09;
+/// Braking hard it goes round this much less: the tyres do one thing or the
+/// other.
+const LESS_BRAKING: f32 = 0.3;
 /// Springs: stiffness and damping of one wheel over the mass it carries.
 const SPRING: f32 = 95.0;
 const DAMPER: f32 = 7.0;
@@ -151,6 +170,8 @@ pub struct Wheel {
     load: f32,
     /// How much its spring is pressed, from where it rests.
     pressed: f32,
+    /// Whether the tyre pushes on the ground, or is about to.
+    grips: bool,
 }
 
 impl Wheel {
@@ -162,6 +183,17 @@ impl Wheel {
     /// How much higher than at rest it is under the body.
     pub fn pressed(&self) -> f32 {
         self.pressed
+    }
+
+    /// How well a tyre holds on what is under it: 1 on asphalt.
+    fn holds(&self) -> f32 {
+        match self.matter {
+            Some(Matter::Asphalt | Matter::Other) | None => 1.0,
+            Some(Matter::Gravel) => 0.72,
+            Some(Matter::Earth | Matter::Foliage) => 0.66,
+            Some(Matter::Water) => 0.3,
+            Some(_) => 0.96,
+        }
     }
 
     /// Whether it touches the ground.
@@ -206,6 +238,8 @@ pub struct Car {
     /// How much the tyres slide, from 0 to 1.
     sliding: f32,
     gas: f32,
+    /// How far the brake is down, from 0 to 1.
+    brake: f32,
     braking: bool,
     /// Some of it is in a hedge.
     in_leaves: bool,
@@ -243,6 +277,7 @@ impl Car {
             pushed: Vec2::ZERO,
             sliding: 0.0,
             gas: 0.0,
+            brake: 0.0,
             braking: false,
             in_leaves: false,
         };
@@ -251,6 +286,7 @@ impl Car {
             car.wheels[index].ground = under.height;
             car.wheels[index].matter = Some(under.matter);
             car.wheels[index].load = 1.0;
+            car.wheels[index].grips = true;
         }
         let ground = |of: [usize; 2]| of.map(|index| car.wheels[index].ground);
         let mean = |[a, b]: [f32; 2]| f32::midpoint(a, b);
@@ -300,6 +336,13 @@ impl Car {
     /// How far the front wheels are turned to the right, in radians.
     pub fn steer(&self) -> f32 {
         self.steer
+    }
+
+    /// The same, as it is drawn: see [`SEEN`].
+    fn seen_steer(&self) -> f32 {
+        let part = (self.velocity.length() / SEEN_AT).min(1.0);
+        let hands = self.helm * lerp(SEEN[0], SEEN[1], part);
+        (hands + self.slide_angle()).clamp(-LOCK, LOCK)
     }
 
     /// The wheels, in the order of [`WHEELS`].
@@ -444,18 +487,22 @@ impl Car {
         }
     }
 
-    /// How hard the wheel all over asks it to go round, in m/s².
-    fn roundest(speed: f32) -> f32 {
+    /// How hard the wheel all over asks it to go round, in m/s²: less on what
+    /// holds less.
+    fn roundest(&self, speed: f32) -> f32 {
         let [from, to] = ROUND_AT;
         let part = ((speed - from) / (to - from)).clamp(0.0, 1.0);
-        lerp(ROUND[0], ROUND[1], part) * GRAVITY
+        let holds = self.wheels.iter().map(Wheel::holds).sum::<f32>() / 4.0;
+        let brakes = 1.0 - LESS_BRAKING * self.brake;
+        lerp(ROUND[0], ROUND[1], part) * holds.min(1.0) * brakes * GRAVITY
     }
 
     /// How fast it should turn to the right, for how the wheel is.
     fn wanted_spin(&self) -> f32 {
         let go = self.speed();
-        let most = (Self::roundest(go.abs()) * WHEELBASE / (go * go).max(1.0)).min(LOCK);
-        go * self.helm * most / WHEELBASE
+        let round = atan2(self.roundest(go.abs()) * WHEELBASE, go * go);
+        let (sin, cos) = sin_cos(self.helm * round.min(LOCK));
+        go * sin / cos / WHEELBASE
     }
 
     /// The hands take their time, on a keyboard too; the wheel all over is as
@@ -469,7 +516,7 @@ impl Car {
             lerp(HANDS[0], HANDS[1], (speed / 35.0).min(1.0))
         };
         self.helm += (asked - self.helm).clamp(-part / time, part / time);
-        let round = atan2(Self::roundest(speed) * WHEELBASE, speed * speed);
+        let round = atan2(self.roundest(speed) * WHEELBASE, speed * speed);
         let most = (round + LEAD * (speed / 16.0).min(1.0)).min(LOCK);
         self.steer = (self.helm * most + self.slide_angle()).clamp(-LOCK, LOCK);
     }
@@ -494,14 +541,12 @@ impl Car {
             .into_iter()
             .map(|index| {
                 let wheel = &self.wheels[index];
-                let hold = match wheel.matter {
-                    Some(Matter::Asphalt | Matter::Other) | None => 1.0,
-                    Some(Matter::Gravel) => 0.68,
-                    Some(Matter::Earth | Matter::Foliage) => 0.6,
-                    Some(Matter::Water) => 0.3,
-                    Some(_) => 0.9,
+                let load = if wheel.grips {
+                    lerp(1.0, wheel.load.min(2.0), FELT)
+                } else {
+                    0.0
                 };
-                hold * wheel.load.min(2.0) * GRAVITY / 4.0
+                wheel.holds() * load * GRAVITY / 4.0
             })
             .sum()
     }
@@ -516,6 +561,7 @@ impl Car {
         // The same pedal brakes, and backs when it is still.
         self.braking = gas < 0.0 && go > 0.6 || gas > 0.0 && go < -0.6;
         self.gas = if self.braking { 0.0 } else { gas.abs() };
+        self.brake = if self.braking { gas.abs() } else { 0.0 };
         let (mut drive, mut brake) = (0.0, 0.0);
         if self.braking {
             brake = gas.abs() * BRAKES * GRAVITY;
@@ -534,9 +580,13 @@ impl Car {
         let loose = LOOSE * gas.max(0.0) * slow * self.helm.abs();
         let mut push = Vec2::ZERO;
         let mut torque = 0.0;
+        // Each axle brakes for the weight it carries: braking the tail is
+        // light, and with half of the brakes on it, it would come round.
+        let grips = [self.grip([0, 1]), self.grip([2, 3])];
+        let whole = (grips[0] + grips[1]).max(0.01);
         for (axle, wheels) in [[0, 1], [2, 3]].into_iter().enumerate() {
             let front = axle == 0;
-            let grip = self.grip(wheels);
+            let grip = grips[axle];
             let reach = if front { half } else { -half };
             // How this axle moves, along its wheels and across them.
             let side = slip - self.spin * reach;
@@ -546,17 +596,21 @@ impl Car {
                 (go, side)
             };
             let locked = !front && pedals.hand_brake;
-            let hold = if locked { grip * 0.75 } else { brake / 2.0 };
+            let hold = if locked {
+                grip * 0.75
+            } else {
+                brake * grip / whole
+            };
             // A brake stops, it does not push back.
             let still = (along.abs() * 0.5 / part).min(hold);
             let long = (drive / 2.0 - along.signum() * still).clamp(-grip * BITE, grip * BITE);
             // What is left of the grip goes sideways.
             let spent = long / BITE;
             let spare = (grip * grip - spent * spent).max(0.0);
-            let spare = spare.sqrt().max(grip * 0.45) * HOLD[axle];
+            let spare = spare.sqrt().max(grip * KEPT) * HOLD[axle];
             let spare = match (front, locked) {
                 (true, _) => spare,
-                (false, true) => spare * 0.5,
+                (false, true) => spare * 0.34,
                 (false, false) => spare * (1.0 - loose),
             };
             let angle = atan2(across, along.abs() + 0.5);
@@ -591,10 +645,10 @@ impl Car {
         push -= Vec2::new(go, slip).normalize_or_zero() * air;
         self.pushed = push;
         self.velocity += (ahead * push.x + aside * push.y + self.downhill()) * part;
-        let down = self.wheels.iter().filter(|wheel| wheel.is_down()).count();
+        let down = self.wheels.iter().filter(|wheel| wheel.grips).count();
         if down >= 3 && !pedals.hand_brake {
             // Not more than a car that slides can be asked.
-            let late = (-self.wanted_spin() - self.spin).clamp(-0.8, 0.8);
+            let late = (-self.wanted_spin() - self.spin).clamp(-HURRIED, HURRIED);
             self.spin += late * OBEYS * part;
         }
         // A little is lost turning on the spot.
@@ -680,6 +734,7 @@ impl Car {
                 }
                 force.clamp(0.0, 12.0 * GRAVITY)
             };
+            wheel.grips = wheel.pressed > -rest - NEARLY;
             wheel.load = force / GRAVITY;
             wheel.pressed = wheel.pressed.clamp(-rest, TRAVEL + 0.06);
             lift += force / 4.0;
@@ -731,7 +786,7 @@ impl Car {
             yaw: turned(self.yaw, next.yaw),
             pitch: lerp(self.pitch, next.pitch, part),
             roll: lerp(self.roll, next.roll, part),
-            steer: lerp(self.steer, next.steer, part),
+            steer: lerp(self.seen_steer(), next.seen_steer(), part),
             wheels: [of(0), of(1), of(2), of(3)],
         }
     }
@@ -839,7 +894,7 @@ mod tests {
         let from = car.at();
         until(&world, &mut car, gas(-1.0), |car| car.speed() < 0.5);
         let braked = car.at().distance(from);
-        assert!((34.0..55.0).contains(&braked), "100-0 in {braked} m");
+        assert!((28.0..42.0).contains(&braked), "100-0 in {braked} m");
         drive(&world, &mut car, gas(1.0), 45.0);
         let top = car.speed() / KMH;
         assert!((195.0..235.0).contains(&top), "{top} km/h");
@@ -955,12 +1010,71 @@ mod tests {
             let early = turning(&car);
             drive(&world, &mut car, steer(0.3, 1.0), 0.6);
             let late = turning(&car);
-            assert!(early < late * 0.4, "{speed} km/h: {early} of {late}");
+            assert!(early < late * 0.6, "{speed} km/h: {early} of {late}");
             drive(&world, &mut car, steer(0.3, 0.0), 0.4);
             assert!(
                 turning(&car).abs() < late * 0.12,
                 "{speed} km/h: it goes on"
             );
+        }
+    }
+
+    #[test]
+    fn braking_it_keeps_its_line() {
+        let world = fixtures::plain();
+        for speed in [50.0, 90.0, 130.0] {
+            // Just out of a bend, still leaning: the hands are straight.
+            let mut car = Car::parked(&world, Vec2::new(0.0, -1500.0), 0.0);
+            until(&world, &mut car, gas(1.0), |car| car.speed() >= speed * KMH);
+            drive(&world, &mut car, steer(0.0, 0.5), 0.3);
+            drive(&world, &mut car, steer(0.0, 0.0), 0.15);
+            let before = car.yaw();
+            until(&world, &mut car, gas(-1.0), |car| car.speed() < 1.0);
+            let turned = wrap_angle(car.yaw() - before);
+            assert!(turned.abs() < 0.06, "{speed} km/h: {turned} rad");
+        }
+    }
+
+    #[test]
+    fn braking_in_a_bend_it_still_turns_and_the_tail_stays_behind() {
+        let world = fixtures::plain();
+        for speed in [50.0, 100.0, 140.0] {
+            let mut car = Car::parked(&world, Vec2::new(0.0, -1500.0), 0.0);
+            until(&world, &mut car, gas(1.0), |car| car.speed() >= speed * KMH);
+            let before = car.yaw();
+            let mut worst = 0.0_f32;
+            while car.speed() > 3.0 {
+                car.step(&world, &steer(-1.0, 0.6), &mut Vec::new());
+                let aside = car.velocity().dot(right_of(facing(car.yaw())));
+                worst = worst.max(atan2(aside.abs(), car.speed()));
+            }
+            assert!(worst < 0.3, "{speed} km/h: {worst} rad sideways");
+            assert!(wrap_angle(before - car.yaw()) > 0.5);
+        }
+    }
+
+    #[test]
+    fn a_street_corner_takes_little_more_than_a_second() {
+        let world = fixtures::plain();
+        let mut car = Car::parked(&world, Vec2::new(0.0, -1500.0), 0.0);
+        until(&world, &mut car, gas(1.0), |car| car.speed() >= 50.0 * KMH);
+        let before = car.yaw();
+        drive(&world, &mut car, steer(0.3, 1.0), 0.1);
+        assert!(turning(&car) > 0.5, "it answers at once: {}", turning(&car));
+        drive(&world, &mut car, steer(0.3, 1.0), 1.05);
+        let turned = wrap_angle(before - car.yaw());
+        assert!(turned > 1.55, "{turned} rad");
+    }
+
+    #[test]
+    fn one_sees_the_wheels_turned() {
+        let world = fixtures::plain();
+        for (speed, least) in [(5.0, 0.6), (50.0, 0.5), (120.0, 0.4)] {
+            let mut car = Car::parked(&world, Vec2::new(0.0, -1500.0), 0.0);
+            until(&world, &mut car, gas(1.0), |car| car.speed() >= speed * KMH);
+            drive(&world, &mut car, steer(0.3, 1.0), 0.3);
+            let seen = car.towards(&car, 0.0).steer;
+            assert!(seen > least, "{speed} km/h: {seen}");
         }
     }
 

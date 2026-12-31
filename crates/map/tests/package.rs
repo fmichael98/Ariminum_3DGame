@@ -9,9 +9,9 @@ use std::sync::Arc;
 use game_app::scenery::Cover;
 use game_app::session::Session;
 use game_domain::body::{Body, Moves, RADIUS, TALL};
-use game_domain::car::Bump;
+use game_domain::car::{Bump, Car, Pedals};
 use game_domain::drive::{Drive, DriveEvent};
-use game_domain::math::to_world;
+use game_domain::math::{to_world, wrap_angle};
 use game_domain::matter::Matter;
 use game_domain::mind::Level;
 use game_domain::nav::Footpaths;
@@ -604,4 +604,46 @@ fn the_roofs_carry_who_walks_on_them() {
         slowest * 1000.0
     );
     assert!(roofs > 100 && under <= roofs / 20);
+}
+
+/// On real streets, kerbs and slopes, who brakes without steering goes
+/// straight.
+#[test]
+#[ignore = "needs the package of the map (GAME_MAP)"]
+fn cars_brake_straight_in_the_real_city() {
+    let folder = std::env::var_os("GAME_MAP").expect("GAME_MAP says where the package is");
+    let world = Package(folder.into())
+        .read(&mut |_| ())
+        .expect("the city")
+        .world;
+    let middle = world.place("Piazza Cavour").expect("a place").at;
+    let mut rng = DetRng::new(5);
+    let pedals = |gas: f32| Pedals {
+        gas: Axis::clamped(gas),
+        ..Pedals::default()
+    };
+    let (mut times, mut worst) = (0, 0.0_f32);
+    for _ in 0..4000 {
+        let off = Vec2::new(rng.between(-900.0, 900.0), rng.between(-900.0, 900.0));
+        let mut car = Car::parked(&world, middle + off, rng.between(-3.0, 3.0));
+        let mut bumps = Vec::new();
+        for _ in 0..400 {
+            if !bumps.is_empty() || car.speed() > 60.0 / 3.6 || !car.has_room(&world) {
+                break;
+            }
+            car.step(&world, &pedals(1.0), &mut bumps);
+        }
+        let (fast, before) = (car.speed() > 58.0 / 3.6, car.yaw());
+        for _ in 0..150 {
+            if car.speed() > 2.0 {
+                car.step(&world, &pedals(-1.0), &mut bumps);
+            }
+        }
+        if fast && bumps.is_empty() {
+            times += 1;
+            worst = worst.max(wrap_angle(car.yaw() - before).abs());
+        }
+    }
+    println!("{times} times, at worst {worst:.3} rad");
+    assert!(times > 500 && worst < 0.08, "{worst}");
 }
