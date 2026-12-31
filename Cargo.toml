@@ -13,7 +13,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-repository = "https://github.com/fmichael98/3dgame"
+repository = "https://github.com/fmichael98/Ariminum_3DGame"
 
 [workspace.dependencies]
 # --- internal crates -------------------------------------------------------
@@ -121,3 +121,6 @@ opt-level = 3
 [profile.dist]
 inherits = "release"
 strip = true
+# Slower to build, quicker to run: it is built once and played many times.
+lto = "thin"
+codegen-units = 1

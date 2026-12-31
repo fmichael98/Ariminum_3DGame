@@ -1,0 +1,18 @@
+name: Un difetto
+description: Qualcosa nel gioco non va
+labels: ["difetto", "libera"]
+body:
+  - type: textarea
+    id: vede
+    attributes: { label: Che cosa succede, description: "E che cosa dovrebbe succedere. Una schermata aiuta." }
+    validations: { required: true }
+  - type: input
+    id: dove
+    attributes: { label: Dove e in che modo, description: "Modalità, ora, luogo; est e nord si leggono con F3" }
+    validations: { required: true }
+  - type: textarea
+    id: numeri
+    attributes: { label: I numeri di F3, description: "Se è lento o va a scatti: copiali tutti, anche i nomi dei passaggi" }
+  - type: input
+    id: versione
+    attributes: { label: Versione, description: "Il commit del gioco e della mappa, la scheda video, la risoluzione" }

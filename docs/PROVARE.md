@@ -35,7 +35,7 @@ Ogni partita dura al massimo cinque minuti. Il luogo si sceglie dal menu: piazza
 | Tab | classifica |
 | E | dopo una partita: rivincita; al poligono: prova a tempo |
 | T | al poligono: tornare al posto di tiro |
-| F3 | fotogrammi al secondo e posizione in pianta |
+| F3 | fotogrammi, costi e posizione in pianta |
 | Esc | pausa, impostazioni, crediti |
 
 ### In auto
@@ -54,6 +54,12 @@ Il controller Xbox basta collegarlo, anche a gioco aperto; muove anche i menu. P
 | R | B | torna in strada: se ci si incastra o ci si ribalta |
 | M | View | la mappa grande, finché si tiene |
 | Esc | Menu | pausa |
+
+### Se è lento, o va a scatti
+
+- **Risoluzione: Automatica** disegna meno pixel quando la scheda video non ce la fa e li rimette quando può; le scritte restano nitide. Si può anche fissare.
+- **Sincronia schermo** accesa è più regolare; spenta risponde un attimo prima.
+- **F3** dice fotogrammi, il più lento degli ultimi tre secondi, quanto lavorano scheda video e processore e quali passaggi costano di più: per una segnalazione, copia tutto.
 
 Le impostazioni (mouse, campo visivo, volume, grafica) restano salvate in `%APPDATA%\Ariminum\impostazioni.txt`.
 

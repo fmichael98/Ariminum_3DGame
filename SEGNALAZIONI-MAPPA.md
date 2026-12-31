@@ -3,6 +3,11 @@
 Le scrive il gioco; le passa l'autore. Coordinate in pianta: est, nord, in
 metri dall'origine della mappa. Qui non si corregge niente.
 
+## `Rimini3D`, commit `f3de423` (31/12/2026)
+
+Si legge e si gioca: cinque prove sulla città vera, 39 km in auto. Valgono
+ancora le segnalazioni qui sotto.
+
 ## `Rimini3D`, commit `d767280` (31/12/2026)
 
 Prima mappa presa dalla repo nuova: formato e nomi sono gli stessi, il gioco
@@ -16,6 +21,19 @@ strade seguite da `strade` in `luoghi.json`.
    5,95 m, in cima ai gradini, e sopra c'è il soffitto: un'auto non ci arriva.
    In `luoghi.json` dovrebbe essere solo per chi va a piedi. Il gioco evita di
    partire da lì.
+
+3. **Marmo e lastre alla stessa quota sul portico** intorno a est -200…-178,
+   nord -34…-60, quota 6,08: 0,00 mm di differenza per una ventina di metri di
+   bordo. Senza una regola il gradino sfarfalla. Lo stesso, in piccolo, in
+   molti altri posti: `plaster` e `slabs` fra 0,1 e 3 mm ai piedi delle case,
+   `porphyry` e `slabs` a 2 mm in piazza Cavour, `grating` e `plaster` a 4 mm
+   nel borgo. Servono almeno 5 mm, o un ritaglio. Il gioco per ora decide lui
+   chi sta sopra (`over` in `city.rs`).
+4. **Siepi e arbusti fermano chi cammina** (ostacoli di `foliage`, 528): per
+   il gioco non devono. Qui già si attraversano.
+5. **Richiesta dell'autore**: panchine, vasi e piante piccole da rompere o
+   spostare. Serve che ognuno sia un nodo a sé, con nome o tipo e i suoi
+   ostacoli riconoscibili.
 
 ## Commit `cce5c1d` (31/12/2026)
 

@@ -16,7 +16,7 @@ use game_app::domain::fighter::Fighter;
 use game_app::domain::skirmish::MOST;
 use game_app::session::{Event, Session as Game};
 
-use crate::config::Choices;
+use crate::config::{Choices, Hour};
 use crate::flow::{Happened, Screen, Seen, Session, Step};
 use crate::hud::Overlay;
 use crate::look::{Fonts, palette, written};
@@ -43,6 +43,8 @@ pub struct Numbers {
     sheet: Vec4,
     shape: Vec4,
     people: [Vec4; MOST],
+    /// 1 by day, when the paper is light.
+    hour: Vec4,
 }
 
 /// A piece of the chart on the screen.
@@ -108,6 +110,7 @@ impl Sheet {
                 sheet: self.corner.extend(self.metres.x).extend(self.metres.y),
                 shape: Vec4::new(round, 0.0, wide, tall / 2.0),
                 people: [Vec4::ZERO; MOST],
+                hour: Vec4::ZERO,
             },
             chart: self.image.clone(),
         }
@@ -247,6 +250,7 @@ fn draw(
     let tall = TALL[large] * scale.0;
     let mut fresh = sheet.around(middle, (reach, up), (WIDE[large], tall), ROUND[large]);
     fresh.numbers.shape.y = field_of_view(&choices) * window.width() / window.height();
+    fresh.numbers.hour.x = f32::from(u8::from(choices.0.hour == Hour::Day));
     fresh.numbers.people = people(game, &heard, middle);
     let (paper, mut node) = map.into_inner();
     if let Some(mut paper) = papers.get_mut(&paper.0) {

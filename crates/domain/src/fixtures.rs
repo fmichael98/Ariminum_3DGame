@@ -20,6 +20,8 @@ pub const PARAPET_AT: Vec2 = Vec2::new(0.0, 15.0);
 pub const POND_AT: Vec2 = Vec2::new(0.0, -28.5);
 /// The middle of a fence two metres and a half high.
 pub const FENCE_AT: Vec2 = Vec2::new(-20.0, -4.0);
+/// The middle of a hedge across the road, to the east.
+pub const HEDGE_AT: Vec2 = Vec2::new(22.0, -20.0);
 /// In the middle of a road drawn 12 cm lower.
 pub const ROAD_AT: Vec2 = Vec2::new(0.0, -20.0);
 /// Half the side of the yard.
@@ -74,6 +76,15 @@ pub fn yard() -> Walkable {
         },
         stretch(PARAPET_AT - across, PARAPET_AT + across, Vec2::Y, 1.0),
         stretch(FENCE_AT - across, FENCE_AT + across, Vec2::Y, 2.5),
+        Obstacle {
+            against: Against::Nothing,
+            ..stretch(
+                HEDGE_AT - Vec2::new(0.0, 3.0),
+                HEDGE_AT + Vec2::new(0.0, 3.0),
+                Vec2::X,
+                1.2,
+            )
+        },
         // The bank of the water: never climbed.
         stretch(
             Vec2::new(-HALF, -27.0),

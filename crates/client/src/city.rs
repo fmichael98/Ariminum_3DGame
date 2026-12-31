@@ -350,6 +350,19 @@ fn dress_piece(piece: scenery::Piece, size: CityPiece, awake: f32, film: bool) -
         .collect()
 }
 
+/// Who is seen when two flat things of the map lie at the very same height:
+/// what trims goes over what it trims. Without a rule they flicker. In the
+/// smallest steps of the depth: a hundred are a tenth of a millimetre from ten
+/// metres, and less is lost in the rounding of large triangles.
+fn over(name: &str) -> f32 {
+    match name {
+        "marble" | "stone" | "limestone" | "sandstone" | "granite" | "kerb" | "paint" => 300.0,
+        "grating" | "metal" | "porphyry" | "porphyry_pointed" => 200.0,
+        "plaster" | "brick" | "pale_brick" | "old_brick" | "worn_brick" | "ashlar" => 100.0,
+        _ => 0.0,
+    }
+}
+
 /// The material of a surface: the package says colour, relief and
 /// roughness; what shines and lets light through is ours to say.
 fn material_of(surface: &Surface, pictures: &[Handle<Image>]) -> StandardMaterial {
@@ -363,13 +376,14 @@ fn material_of(surface: &Surface, pictures: &[Handle<Image>]) -> StandardMateria
         occlusion_texture: picture(surface.occlusion_roughness),
         perceptual_roughness: surface.roughness,
         metallic: 0.0,
+        depth_bias: over(&surface.name),
         ..default()
     };
     if surface.cover == Cover::Film {
         return StandardMaterial {
             alpha_mode: AlphaMode::Blend,
             // Six millimetres are not enough from the other side of a square.
-            depth_bias: 8.0,
+            depth_bias: 600.0,
             ..base
         };
     }
@@ -551,7 +565,11 @@ mod tests {
         assert!(leaves.cull_mode.is_none() && !leaves.double_sided);
         let new = material_of(&surface("moonstone", Cover::Whole), &pictures);
         assert!(new.base_color_texture.is_some() && new.normal_map_texture.is_none());
+        let marble = material_of(&surface("marble", Cover::Whole), &pictures);
+        let slabs = material_of(&surface("slabs", Cover::Whole), &pictures);
+        assert!(marble.depth_bias > slabs.depth_bias, "one of the two wins");
         let dirt = material_of(&surface("stains", Cover::Film), &pictures);
+        assert!(dirt.depth_bias > marble.depth_bias);
         assert_eq!(
             (dirt.alpha_mode, new.alpha_mode),
             (AlphaMode::Blend, AlphaMode::Opaque)

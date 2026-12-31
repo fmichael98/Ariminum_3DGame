@@ -9,6 +9,7 @@
 //! * [`loading`] — the title page, and the thread that prepares the city;
 //! * [`city`] — meshes, materials and trees handed to the renderer;
 //! * [`menu`] — the pages one chooses from;
+//! * [`canvas`] — how many pixels are drawn; [`costs`] — what they cost;
 //! * [`scene`] — the camera; [`night`] — sky, sun or moon, lamps: the hour;
 //! * [`input`] — keys and mouse;
 //! * [`gun`] — the gun in the hands; [`models`] — its shapes;
@@ -33,11 +34,13 @@
 )]
 
 pub mod board;
+pub mod canvas;
 pub mod capture;
 pub mod car;
 pub mod chase;
 pub mod city;
 pub mod config;
+pub mod costs;
 pub mod dash;
 pub mod engine;
 pub mod flow;
@@ -62,6 +65,7 @@ pub mod text;
 use bevy::asset::AssetPlugin;
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
+use bevy::render::diagnostic::RenderDiagnosticsPlugin;
 use bevy::window::{MonitorSelection, WindowMode, WindowResolution};
 use game_app::ports::{CitySource, Drawer};
 
@@ -82,6 +86,8 @@ pub fn run(source: Box<dyn CitySource>, drawer: Box<dyn Drawer>, config: ClientC
             WindowChoice::Fullscreen => WindowResolution::default(),
         },
         present_mode: menu::present_mode(config.settings.vsync),
+        // One frame ahead and no more: hands are felt sooner.
+        desired_maximum_frame_latency: core::num::NonZero::new(1),
         ..default()
     };
     App::new()
@@ -101,14 +107,18 @@ pub fn run(source: Box<dyn CitySource>, drawer: Box<dyn Drawer>, config: ClientC
                     ..default()
                 }),
         )
+        .add_plugins(RenderDiagnosticsPlugin)
         .insert_resource(Choices(config.settings.clone()))
         .insert_resource(config)
         .insert_resource(menu::Kept(drawer))
         .insert_resource(loading::Loader::new(source))
+        .init_resource::<costs::Work>()
         .add_systems(PreStartup, look::load_fonts)
+        .add_systems(First, costs::begin)
+        .add_systems(Last, costs::end)
         .add_plugins((
             flow::FlowPlugin,
-            scene::ScenePlugin,
+            (scene::ScenePlugin, canvas::CanvasPlugin),
             night::NightPlugin,
             loading::LoadingPlugin,
             (

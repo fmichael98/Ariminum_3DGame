@@ -1,9 +1,10 @@
-# Ariminum (repo `3dgame`) — istruzioni per chi ci lavora
+# Ariminum (repo `Ariminum_3DGame`) — istruzioni per chi ci lavora
 
 Un gioco (FPS contro avversari guidati dal computer, e guida libera in auto) dentro la mappa 3D di Rimini. Rust, nucleo
 puro e deterministico, Bevy 0.20 solo come adattatore. Prima di toccare il
-codice leggi `docs/ARCHITECTURE.md`; il lavoro da fare è in `docs/ROADMAP.md`,
-nell'ordine in cui è scritto.
+codice leggi `docs/ARCHITECTURE.md`; il piano, le tappe, le aree e chi fa che cosa
+sono in `docs/PIANO.md`; il lavoro da fare è nelle issue di GitHub
+(`docs/ROADMAP.md` è la memoria di ciò che è fatto).
 
 ## Comandi
 
@@ -50,8 +51,10 @@ con i tuoi occhi** (`docs/STRUMENTI.md`).
 
 ## Come si lavora
 
-- Un compito della roadmap = un ramo = una pull request piccola. CI verde →
-  la unisci tu su `main`, controlli che anche lì passi, spunti la roadmap.
+- Una issue = un ramo = una pull request piccola (`CONTRIBUTING.md`). La issue
+  si prende con un commento prima di cominciare; i file di una issue `presa` non
+  si toccano. CI verde → il coordinatore unisce su `main` e controlla che anche
+  lì passi; si aggiorna `docs/ROADMAP.md` con ciò che è fatto.
 - **Ciò che cambia l'aspetto** (grafica, scritte, armi) si fa vedere
   all'autore con schermate **prima** di unirlo.
 - Codice e commenti in **inglese**; documenti e testi di gioco in **italiano**.
@@ -83,6 +86,16 @@ con i tuoi occhi** (`docs/STRUMENTI.md`).
   volte più piccoli che di giorno.
 - **I suoni nello spazio** sotto Bevy calano con il quadrato della distanza:
   `Voice::carried` lo compensa. Senza, a venti metri non si sente niente.
+- **Niente che mescoli i fotogrammi** (ADR 0006): con l'antialiasing temporale
+  chi si muove si lascia dietro una scia. È spento, e così le ombre di contatto,
+  che senza si sgranano.
+- **La città si dipinge su una tela** (`canvas.rs`) che può essere più piccola
+  dello schermo; le scritte no. Chi aggiunge una telecamera o legge le misure
+  della finestra ci pensi.
+- **Due superfici alla stessa quota sfarfallano**: chi vince lo dice `over` in
+  `city.rs`. La mappa ne ha migliaia.
+- **I suoni, senza audio, si guardano**: uno spettro e la forma dell'onda, poi un
+  orecchio vero. Due motori giusti sulla carta erano un'onda quadra.
 - **Il prato all'orizzonte** sono triangoli di chilometri: `game-map` li
   disegna ma non li dà ai colpi.
 

@@ -40,6 +40,8 @@ const DAY_EXPOSURE: f32 = 13.55;
 const MOONLIGHT: f32 = 2.6;
 /// How strong a lamp is, for each square metre of the square of its reach.
 const LAMP_POWER: f32 = 62.0;
+/// After how many seconds and frames the light of the sky is certainly done.
+const SKY_SETTLES: (f32, u32) = (12.0, 300);
 /// Lamps farther than this are only a bright dot, in metres.
 const LAMPS_WITHIN: f32 = 130.0;
 /// Pixels a side of the painted sky, and of the copy that lights things.
@@ -111,6 +113,7 @@ impl Plugin for NightPlugin {
                 (
                     (dress_the_eyes, light_the_sky, dress_the_city).run_if(the_hour_strikes),
                     tend_lamps,
+                    settle_the_sky,
                 )
                     .chain()
                     .in_set(Step::View)
@@ -368,6 +371,32 @@ fn dress_the_eyes(
     }
 }
 
+/// The painted sky lights the city always in the same way: once its light has
+/// been worked out it is kept, instead of being worked out at every frame.
+fn settle_the_sky(
+    camera: Query<
+        (Entity, Ref<GeneratedEnvironmentMapLight>),
+        (With<scene::Camera>, Without<AtmosphereEnvironmentMapLight>),
+    >,
+    time: Res<Time<Real>>,
+    mut waited: Local<(f32, u32)>,
+    mut commands: Commands,
+) {
+    let Ok((camera, light)) = camera.single() else {
+        return;
+    };
+    if light.is_added() {
+        *waited = (0.0, 0);
+    }
+    *waited = (waited.0 + time.delta_secs(), waited.1 + 1);
+    // The card may still be building what it needs for it.
+    if waited.0 > SKY_SETTLES.0 && waited.1 > SKY_SETTLES.1 {
+        commands
+            .entity(camera)
+            .remove::<GeneratedEnvironmentMapLight>();
+    }
+}
+
 /// The sun or the moon, and the light that comes from everywhere.
 fn light_the_sky(
     choices: Res<Choices>,
@@ -415,7 +444,11 @@ fn light_the_sky(
     place.look_to(-towards, Vec3::Y);
     (light.color, light.illuminance) = (colour, strength);
     *shadows = CascadeShadowConfigBuilder {
-        num_cascades: if high { 4 } else { 3 },
+        num_cascades: if high && choices.0.hour == Hour::Day {
+            4
+        } else {
+            3
+        },
         first_cascade_far_bound: 12.0,
         maximum_distance: if high { farthest } else { farthest * 0.6 },
         ..default()

@@ -23,6 +23,43 @@ pub enum Quality {
     High,
 }
 
+/// How many of the pixels of the screen are drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Pixels {
+    /// As many as the card can, to be as quick as the screen.
+    #[default]
+    Auto,
+    /// This part of each side, in hundredths.
+    Part(u8),
+}
+
+impl Pixels {
+    /// What one chooses from.
+    pub const ALL: [Self; 6] = [
+        Self::Auto,
+        Self::Part(100),
+        Self::Part(85),
+        Self::Part(75),
+        Self::Part(67),
+        Self::Part(50),
+    ];
+
+    fn read(text: &str) -> Option<Self> {
+        if text == "auto" {
+            return Some(Self::Auto);
+        }
+        let part = text.parse().ok()?;
+        (25..=100).contains(&part).then_some(Self::Part(part))
+    }
+
+    fn write(self) -> String {
+        match self {
+            Self::Auto => "auto".to_owned(),
+            Self::Part(part) => part.to_string(),
+        }
+    }
+}
+
 /// The hour the game is played at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Hour {
@@ -119,6 +156,8 @@ pub struct Settings {
     pub volume: Dial,
     /// Rendering quality.
     pub quality: Quality,
+    /// How many pixels are drawn.
+    pub pixels: Pixels,
     /// Wait for the screen before showing a frame.
     pub vsync: bool,
     /// The whole screen instead of a window.
@@ -140,7 +179,8 @@ impl Default for Settings {
             view: Dial::new(90.0, 70.0, 110.0, 2.0),
             volume: Dial::new(0.8, 0.0, 1.0, 0.05),
             quality: Quality::default(),
-            vsync: false,
+            pixels: Pixels::default(),
+            vsync: true,
             fullscreen: true,
             hour: Hour::default(),
             play: Play::default(),
@@ -194,7 +234,9 @@ impl Settings {
                 "grafica" => {
                     read.quality = named(&Quality::ALL, &QUALITIES, value).unwrap_or_default();
                 }
-                "vsync" => read.vsync = yes.unwrap_or(read.vsync),
+                "risoluzione" => read.pixels = Pixels::read(value).unwrap_or_default(),
+                // It was called `vsync`, and was off for everybody.
+                "sincronia" => read.vsync = yes.unwrap_or(read.vsync),
                 "schermo_intero" => read.fullscreen = yes.unwrap_or(read.fullscreen),
                 "ora" => read.hour = named(&Hour::ALL, &HOURS, value).unwrap_or_default(),
                 "gioco" => read.play = named(&Play::ALL, &PLAYS, value).unwrap_or_default(),
@@ -212,12 +254,13 @@ impl Settings {
     pub fn write(&self) -> String {
         let yes = |value| if value { "si" } else { "no" };
         format!(
-            "mouse = {:.1}\nvisuale = {:.0}\nvolume = {:.2}\ngrafica = {}\nvsync = {}\n\
+            "mouse = {:.1}\nvisuale = {:.0}\nvolume = {:.2}\ngrafica = {}\nrisoluzione = {}\nsincronia = {}\n\
              schermo_intero = {}\nora = {}\ngioco = {}\navversari = {}\nluogo = {}\n",
             self.mouse.get(),
             self.view.get(),
             self.volume.get(),
             QUALITIES[index_in(&Quality::ALL, &self.quality)],
+            self.pixels.write(),
             yes(self.vsync),
             yes(self.fullscreen),
             HOURS[index_in(&Hour::ALL, &self.hour)],

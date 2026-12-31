@@ -10,7 +10,9 @@ use game_app::domain::target::Part;
 use game_app::domain::weapon::{Doing, Gun};
 use game_app::session::Event;
 
+use crate::canvas::Canvas;
 use crate::config::{Choices, ClientConfig};
+use crate::costs::{self, Work};
 use crate::flow::{Happened, Paused, Screen, Session, Step};
 use crate::input::Numbers;
 use crate::look::{Fonts, key_cap, palette, written};
@@ -366,6 +368,8 @@ fn write(
     session: Res<Session>,
     numbers: Res<Numbers>,
     diagnostics: Res<DiagnosticsStore>,
+    work: Res<Work>,
+    canvas: Res<Canvas>,
     mut lines: Query<(&Line, &mut Text, &mut TextColor)>,
 ) {
     let game = &session.0;
@@ -410,9 +414,27 @@ fn write(
                         .unwrap_or_default();
                     let fps = if frame > 0.0 { 1000.0 / frame } else { 0.0 };
                     let (at, feet) = (game.body().at(), game.body().feet());
+                    let card = costs::on_the_card(&diagnostics).unwrap_or_default();
+                    let told = format!(
+                        "{fps:.0} fps · {frame:.1} ms · il più lento {:.0} ms\n\
+                         scheda video {card:.1} ms · processore {:.1} ms\n\
+                         disegnati {} × {} ({:.0}%)\n",
+                        work.slowest,
+                        work.thinking,
+                        canvas.size.x,
+                        canvas.size.y,
+                        canvas.part * 100.0,
+                    );
+                    let passes = costs::passes(&diagnostics);
+                    let passes = passes.iter().take(5);
+                    let passes: Vec<_> = passes
+                        .map(|(name, time)| format!("{name} {time:.1} ms"))
+                        .collect();
                     format!(
-                        "{fps:.0} fps · {frame:.1} ms\nest {:.1} · nord {:.1} · quota {feet:.2}",
-                        at.x, at.y
+                        "{told}{}\nest {:.1} · nord {:.1} · quota {feet:.2}",
+                        passes.join("\n"),
+                        at.x,
+                        at.y
                     )
                 } else {
                     String::new()

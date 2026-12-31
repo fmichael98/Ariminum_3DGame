@@ -16,7 +16,7 @@ use game_app::domain::body::{RADIUS, TALL};
 use game_app::domain::math::to_world;
 use game_app::ports::Drawer;
 use game_app::session;
-use game_app::settings::{Hour, LEVELS, Play, Quality, next_of};
+use game_app::settings::{Hour, LEVELS, Pixels, Play, Quality, next_of};
 
 use crate::config::{Choices, ClientConfig};
 use crate::flow::{self, Arenas, CityPaths, MapOrigin, Paused, Screen, Session, Step, Town};
@@ -59,6 +59,7 @@ enum Item {
     View,
     Volume,
     Quality,
+    Pixels,
     Fullscreen,
     Vsync,
     Back,
@@ -95,6 +96,7 @@ impl Item {
             Self::View => text::menu::VIEW,
             Self::Volume => text::menu::VOLUME,
             Self::Quality => text::menu::QUALITY,
+            Self::Pixels => text::menu::PIXELS,
             Self::Fullscreen => text::menu::FULLSCREEN,
             Self::Vsync => text::menu::VSYNC,
             Self::Back => text::menu::BACK,
@@ -112,6 +114,7 @@ impl Item {
             Self::View => format!("{:.0}°", chosen.view.get()),
             Self::Volume => format!("{:.0}%", chosen.volume.get() * 100.0),
             Self::Quality => text::quality(chosen.quality).to_owned(),
+            Self::Pixels => text::pixels(chosen.pixels),
             Self::Fullscreen => text::yes(chosen.fullscreen).to_owned(),
             Self::Vsync => text::yes(chosen.vsync).to_owned(),
             _ => String::new(),
@@ -126,6 +129,7 @@ impl Item {
             Self::Level => chosen.level = next_of(&LEVELS, chosen.level, steps),
             Self::Hour => chosen.hour = next_of(&Hour::ALL, chosen.hour, steps),
             Self::Quality => chosen.quality = next_of(&Quality::ALL, chosen.quality, steps),
+            Self::Pixels => chosen.pixels = next_of(&Pixels::ALL, chosen.pixels, steps),
             Self::Mouse => chosen.mouse.turn(steps),
             Self::View => chosen.view.turn(steps),
             Self::Volume => chosen.volume.turn(steps),
@@ -172,6 +176,7 @@ impl Page {
                 Item::View,
                 Item::Volume,
                 Item::Quality,
+                Item::Pixels,
                 Item::Fullscreen,
                 Item::Vsync,
                 Item::Back,

@@ -15,6 +15,8 @@ struct Paper {
     // East and north of somebody from the middle, how much they are seen,
     // and who they are: 0 nobody, 1 a mate, 2 a foe.
     people: array<vec4<f32>, 12>,
+    // 1 by day: as printed on paper; 0 by night: as on a screen.
+    hour: vec4<f32>,
 }
 
 @group(1) @binding(0) var<uniform> paper: Paper;
@@ -27,6 +29,14 @@ const HOUSE = vec3(0.062, 0.076, 0.108);
 const EDGE = vec3(0.27, 0.33, 0.44);
 const GREEN = vec3(0.014, 0.048, 0.022);
 const WATER = vec3(0.010, 0.055, 0.125);
+// By day a dark map in the corner of a sunny picture is a hole.
+const DAY_STREET = vec3(0.66, 0.64, 0.58);
+const DAY_ROAD = vec3(0.93, 0.92, 0.88);
+const DAY_HOUSE = vec3(0.42, 0.375, 0.32);
+const DAY_EDGE = vec3(0.16, 0.135, 0.11);
+const DAY_GREEN = vec3(0.36, 0.55, 0.24);
+const DAY_WATER = vec3(0.27, 0.52, 0.72);
+const INK = vec3(0.035, 0.04, 0.055);
 const CHALK = vec3(0.94, 0.94, 0.90);
 const AMBER = vec3(1.0, 0.47, 0.055);
 const MATE = vec3(0.03, 0.72, 0.80);
@@ -55,16 +65,17 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let seen = textureSampleLevel(chart, chart_sampler, uv, 0.0);
     let inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
 
-    var colour = STREET;
-    colour = mix(colour, ROAD, seen.g * inside);
-    colour = mix(colour, GREEN, seen.b * inside);
-    colour = mix(colour, WATER, seen.a * inside);
+    let day = paper.hour.x;
+    var colour = mix(STREET, DAY_STREET, day);
+    colour = mix(colour, mix(ROAD, DAY_ROAD, day), seen.g * inside);
+    colour = mix(colour, mix(GREEN, DAY_GREEN, day), seen.b * inside);
+    colour = mix(colour, mix(WATER, DAY_WATER, day), seen.a * inside);
     // Crisp whatever the scale: as wide as a pixel of the screen.
     let soft = clamp(reach * pixel * 0.55, 0.08, 0.5);
     let house = smoothstep(0.5 - soft, 0.5 + soft, seen.r) * inside;
     let border = house * (1.0 - smoothstep(0.62, 0.98, seen.r));
-    colour = mix(colour, HOUSE, house);
-    colour = mix(colour, EDGE, border * 0.55);
+    colour = mix(colour, mix(HOUSE, DAY_HOUSE, day), house);
+    colour = mix(colour, mix(EDGE, DAY_EDGE, day), border * 0.55);
 
     // What is in front of the eyes.
     let far = length(p);
@@ -72,7 +83,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
         let aside = abs(atan2(p.x, p.y));
         let cone = (1.0 - smoothstep(paper.shape.y * 0.5 - 0.03, paper.shape.y * 0.5 + 0.03, aside))
             * (1.0 - smoothstep(0.1, 0.85, far));
-        colour += CHALK * cone * 0.07;
+        colour = mix(colour + CHALK * cone * 0.07, mix(colour, AMBER, cone * 0.34), day);
     }
 
     for (var i = 0; i < 12; i++) {
@@ -104,7 +115,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
 
     let edge = rounded(p, vec2(aspect, 1.0), paper.shape.x) / pixel;
     let rim = smoothstep(-2.6, -1.4, edge);
-    colour = mix(colour, CHALK, rim * 0.55);
+    colour = mix(colour, mix(CHALK, INK, day), rim * mix(0.55, 0.8, day));
     let alpha = mix(0.93, 0.97, max(house, rim)) * (1.0 - smoothstep(-1.0, 0.0, edge));
     return vec4(colour, alpha);
 }

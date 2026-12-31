@@ -1,15 +1,13 @@
 //! The eyes: the camera, and the sun or moon it sees by (`night` says how).
 
 use bevy::anti_alias::fxaa::Fxaa;
-use bevy::anti_alias::smaa::Smaa;
-use bevy::anti_alias::taa::TemporalAntiAliasing;
+use bevy::anti_alias::smaa::{Smaa, SmaaPreset};
 use bevy::camera::Hdr;
-use bevy::core_pipeline::prepass::{DepthPrepass, MotionVectorPrepass, NormalPrepass};
+use bevy::core_pipeline::prepass::{DepthPrepass, NormalPrepass};
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::light::DirectionalLightShadowMap;
-use bevy::pbr::{ContactShadows, ScreenSpaceAmbientOcclusion};
+use bevy::pbr::{ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel};
 use bevy::prelude::*;
-use bevy::render::camera::{MipBias, TemporalJitter};
 use bevy::render::occlusion_culling::OcclusionCulling;
 use bevy::render::view::{ColorGrading, ColorGradingGlobal, ColorGradingSection};
 use game_app::domain::body::{Gait, PITCH_LIMIT};
@@ -48,7 +46,7 @@ impl Plugin for ScenePlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(ClearColor(palette::SKY))
             .init_resource::<DirectionalLightShadowMap>()
-            .add_systems(Startup, setup)
+            .add_systems(Startup, set_up)
             .add_systems(Update, dress_the_lens)
             .add_systems(
                 Update,
@@ -57,7 +55,8 @@ impl Plugin for ScenePlugin {
     }
 }
 
-fn setup(mut commands: Commands, config: Res<ClientConfig>) {
+/// Opens the eyes.
+pub fn set_up(mut commands: Commands, config: Res<ClientConfig>) {
     let mut camera = commands.spawn((
         Camera3d::default(),
         Camera,
@@ -98,26 +97,12 @@ fn dress_the_lens(
     }
     *last = Some(quality);
     sun.shadow_maps_enabled = quality != Quality::Low;
-    sun.contact_shadows_enabled = quality == Quality::High;
     shadows.size = match quality {
-        Quality::Low => 1024,
-        Quality::Medium => 2048,
-        Quality::High => 4096,
+        Quality::Low | Quality::Medium => 2048,
+        Quality::High => 3072,
     };
     let mut camera = commands.entity(*camera);
-    camera.remove::<(
-        Fxaa,
-        Smaa,
-        TemporalAntiAliasing,
-        // Left behind, these two shake the whole picture by a fraction of
-        // a pixel at every frame, with nothing to steady it.
-        TemporalJitter,
-        MipBias,
-        ScreenSpaceAmbientOcclusion,
-        ContactShadows,
-        NormalPrepass,
-        MotionVectorPrepass,
-    )>();
+    camera.remove::<(Fxaa, Smaa, ScreenSpaceAmbientOcclusion, NormalPrepass)>();
     match quality {
         Quality::Low => {
             camera.insert(Fxaa::default());
@@ -126,10 +111,16 @@ fn dress_the_lens(
             camera.insert(Smaa::default());
         }
         Quality::High => {
+            // Nothing that mixes a frame with those before: what moves would
+            // leave a trail behind.
             camera.insert((
-                TemporalAntiAliasing::default(),
-                ScreenSpaceAmbientOcclusion::default(),
-                ContactShadows::default(),
+                Smaa {
+                    preset: SmaaPreset::Ultra,
+                },
+                ScreenSpaceAmbientOcclusion {
+                    quality_level: ScreenSpaceAmbientOcclusionQualityLevel::Medium,
+                    ..default()
+                },
             ));
         }
     }

@@ -1,10 +1,13 @@
 //! The car one drives, as it is seen: its body, wheels that turn, steer and
 //! follow the ground, and its lights.
 
+use bevy::asset::RenderAssetUsages;
 use bevy::gltf::GltfMaterialName;
+use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::world_serialization::WorldInstanceReady;
-use game_app::domain::car::{Pose, WHEEL_RADIUS, WHEELS};
+use game_app::domain::car::{NOSE, Pose, TAIL, TRACK, WHEEL_RADIUS, WHEELBASE, WHEELS, WIDE};
 use game_app::domain::math::to_world;
 
 use crate::config::{Choices, Hour, Quality};
@@ -18,6 +21,10 @@ const MODEL: &str = "veicoli/rav4.glb#Scene0";
 const HEAD_LAMP: Vec3 = Vec3::new(0.57, 0.85, -1.86);
 /// How strong they are, in lumens as the engine counts them.
 const BEAM: f32 = 700_000.0;
+/// The shade under the car: how much wider and longer it is, how dark, and
+/// how high over the ground, not to fight with it.
+const SHADE: (f32, f32, f32) = (0.7, 0.82, 0.025);
+const SHADE_SIZE: u32 = 64;
 
 /// The whole of the car; everything of it hangs from here.
 #[derive(Component, Debug)]
@@ -26,6 +33,10 @@ pub struct Ride;
 /// A wheel, by its number.
 #[derive(Component, Debug)]
 struct Turning(usize);
+
+/// The shade under it.
+#[derive(Component, Debug)]
+struct Shade;
 
 /// The beams, on or off with the lights.
 #[derive(Component, Debug)]
@@ -83,12 +94,37 @@ fn bring(
     assets: Res<AssetServer>,
     choices: Res<Choices>,
     seen: Res<Seen>,
+    (mut meshes, mut images, mut materials): (
+        ResMut<Assets<Mesh>>,
+        ResMut<Assets<Image>>,
+        ResMut<Assets<StandardMaterial>>,
+    ),
     mut shining: ResMut<Shining>,
     mut lamps: ResMut<HeadLamps>,
 ) {
     *shining = Shining::default();
     lamps.0 = choices.0.hour == Hour::Night;
     let place = seen.car(1.0).map(|pose| place_of(&pose));
+    // Lamps cast no shadows, and a car without one floats over the street.
+    commands.spawn((
+        Shade,
+        DespawnOnExit(Screen::Playing),
+        Mesh3d(meshes.add(Plane3d::new(
+            Vec3::Y,
+            Vec2::new(WIDE + SHADE.0, NOSE + TAIL + SHADE.0) / 2.0,
+        ))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::BLACK,
+            base_color_texture: Some(images.add(shade())),
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            depth_bias: 12.0,
+            ..default()
+        })),
+        NotShadowCaster,
+        NotShadowReceiver,
+        Transform::default(),
+    ));
     commands
         .spawn((
             Ride,
@@ -120,6 +156,35 @@ fn bring(
                 ));
             }
         });
+}
+
+/// A dark patch with soft edges.
+fn shade() -> Image {
+    let side = SHADE_SIZE;
+    let edge = |at: u32, long: f32| {
+        let from_edge = 1.0 - ((at as f32 + 0.5) / side as f32 * 2.0 - 1.0).abs();
+        (from_edge * long / (SHADE.0 * 1.3)).clamp(0.0, 1.0)
+    };
+    let mut pixels = Vec::with_capacity((side * side * 4) as usize);
+    for y in 0..side {
+        for x in 0..side {
+            let soft =
+                edge(x, f32::midpoint(WIDE, SHADE.0)) * edge(y, (NOSE + TAIL + SHADE.0) / 2.0);
+            let soft = soft * soft * (3.0 - 2.0 * soft);
+            pixels.extend([255, 255, 255, (soft * SHADE.1 * 255.0) as u8]);
+        }
+    }
+    Image::new(
+        Extent3d {
+            width: side,
+            height: side,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    )
 }
 
 /// The model is there: which of its parts move, which shine.
@@ -175,11 +240,32 @@ fn roll(
     time: Res<Time<Fixed>>,
     mut car: Single<&mut Transform, With<Ride>>,
     mut wheels: Query<(&Turning, &mut Transform), Without<Ride>>,
+    mut shade: Single<&mut Transform, (With<Shade>, Without<Ride>, Without<Turning>)>,
 ) {
     let Some(pose) = seen.car(time.overstep_fraction()) else {
         return;
     };
     **car = place_of(&pose);
+    // It lies on the ground, where the wheels are; in the air it stays there.
+    let ground = |index: usize| pose.height + pose.wheels[index].pressed + pose.lift(index);
+    let (front, rear) = (
+        f32::midpoint(ground(0), ground(1)),
+        f32::midpoint(ground(2), ground(3)),
+    );
+    let (left, right) = (
+        f32::midpoint(ground(0), ground(2)),
+        f32::midpoint(ground(1), ground(3)),
+    );
+    let middle = f32::midpoint(front, rear) + SHADE.2;
+    **shade = Transform {
+        translation: to_world(pose.at, middle),
+        rotation: Quat::from_rotation_y(pose.yaw)
+            * Quat::from_rotation_x(((front - rear) / WHEELBASE).atan())
+            * Quat::from_rotation_z(((right - left) / TRACK).atan()),
+        scale: Vec3::ONE,
+    };
+    let back = shade.back() * ((TAIL - NOSE) / 2.0);
+    shade.translation += back;
     for (Turning(index), mut place) in &mut wheels {
         let (wheel, rest) = (pose.wheels[*index], WHEELS[*index]);
         place.translation = Vec3::new(rest.y, WHEEL_RADIUS + wheel.pressed, -rest.x);
@@ -215,16 +301,17 @@ fn shine(
         return;
     }
     if let Some(mut head) = materials.get_mut(heads) {
-        let light = if on.0 { 7.0 } else { 0.0 };
+        let light = if on.0 { 5.0 } else { 0.0 };
         head.emissive = LinearRgba::rgb(light, light * 0.93, light * 0.78);
     }
     if let Some(mut tail) = materials.get_mut(tails) {
         let light = match on {
-            (_, true) => 5.0,
-            (true, false) => 0.7,
+            (_, true) => 2.6,
+            // A glow behind the glass, that still looks like glass.
+            (true, false) => 0.22,
             _ => 0.0,
         };
-        tail.emissive = LinearRgba::rgb(light, light * 0.03, light * 0.02);
+        tail.emissive = LinearRgba::rgb(light, light * 0.012, light * 0.008);
     }
     shining.shown = Some(on);
 }

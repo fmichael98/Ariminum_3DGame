@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use bevy::diagnostic::DiagnosticsStore;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Capturing, Screenshot, save_to_disk};
 use bevy::time::TimeUpdateStrategy;
@@ -12,6 +13,7 @@ use game_app::domain::units::Axis;
 use game_app::domain::weapon::Gun;
 
 use crate::config::{Capture, ClientConfig, Script};
+use crate::costs;
 use crate::flow::{Asked, Screen, Seen, Session, Step};
 
 /// Frames to wait after the last picture so that it is written.
@@ -158,6 +160,7 @@ fn capture(
     config: Res<ClientConfig>,
     time: Res<Time<Virtual>>,
     writing: Query<(), With<Capturing>>,
+    diagnostics: Res<DiagnosticsStore>,
     mut progress: ResMut<Progress>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
@@ -168,6 +171,12 @@ fn capture(
     let Some(&at) = plan.at_seconds.get(progress.taken) else {
         progress.frames_since_last += 1;
         if progress.frames_since_last >= FRAMES_AFTER_LAST && writing.is_empty() {
+            for (name, ms) in costs::passes(&diagnostics).iter().take(16) {
+                info!("cost on the card {ms:8.2} ms  {name}");
+            }
+            for (name, ms) in costs::askings(&diagnostics).iter().take(6) {
+                info!("cost of asking   {ms:8.2} ms  {name}");
+            }
             exit.write(AppExit::Success);
         }
         return;

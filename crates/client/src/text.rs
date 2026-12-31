@@ -6,7 +6,7 @@ use game_app::domain::range::{Phase, Score};
 use game_app::domain::skirmish::{Format, Rules};
 use game_app::domain::weapon::Gun;
 use game_app::ports::Stage;
-use game_app::settings::{EVERYWHERE, Hour, Play, Quality};
+use game_app::settings::{EVERYWHERE, Hour, Pixels, Play, Quality};
 
 /// The name of the game: the city as the Romans called it.
 pub const TITLE: &str = "ARIMINUM";
@@ -111,10 +111,12 @@ pub mod menu {
     pub const VOLUME: &str = "Volume";
     /// Rendering quality.
     pub const QUALITY: &str = "Grafica";
+    /// How many pixels are drawn.
+    pub const PIXELS: &str = "Risoluzione";
     /// Full screen.
     pub const FULLSCREEN: &str = "Schermo intero";
     /// Waiting for the screen.
-    pub const VSYNC: &str = "V-Sync";
+    pub const VSYNC: &str = "Sincronia schermo";
     /// Goes back.
     pub const BACK: &str = "Indietro";
 }
@@ -174,6 +176,14 @@ pub fn hour(hour: Hour) -> &'static str {
     match hour {
         Hour::Night => "Notte",
         Hour::Day => "Giorno",
+    }
+}
+
+/// How many of the pixels of the screen are drawn.
+pub fn pixels(pixels: Pixels) -> String {
+    match pixels {
+        Pixels::Auto => "Automatica".to_owned(),
+        Pixels::Part(part) => format!("{part}%"),
     }
 }
 

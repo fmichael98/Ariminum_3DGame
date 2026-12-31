@@ -3,9 +3,11 @@
 //! The game in progress ([`session`]) and the doors through which the
 //! outside comes in ([`ports`]). What is drawn of the city passes through
 //! here as plain numbers ([`scenery`]): neither the format of the map nor
-//! the engine is known; [`chart`] is the same city from above. What the player chose is in [`settings`].
+//! the engine is known; [`chart`] is the same city from above. What the player chose is in
+//! [`settings`]; [`pace`] is how much of the screen is worth drawing.
 
 pub mod chart;
+pub mod pace;
 pub mod ports;
 pub mod scenery;
 pub mod session;

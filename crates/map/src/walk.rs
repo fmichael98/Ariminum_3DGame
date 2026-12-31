@@ -14,6 +14,9 @@ use serde::Deserialize;
 struct File {
     terreno: Ground,
     ostacoli: Obstacles,
+    /// What things are of; obstacles say it by the place in this list.
+    #[serde(default)]
+    materie: Vec<String>,
     pavimenti: Vec<Level>,
     liberi: Free,
 }
@@ -130,7 +133,8 @@ pub fn read(text: &[u8]) -> Result<Walkable, WalkError> {
         file.liberi.lato,
         &free,
     )?;
-    let obstacles = obstacles(&file.ostacoli)?;
+    let leaves = file.materie.iter().position(|name| name == "foliage");
+    let obstacles = obstacles(&file.ostacoli, leaves)?;
     Ok(Walkable::new(
         terrain,
         floors,
@@ -140,7 +144,8 @@ pub fn read(text: &[u8]) -> Result<Walkable, WalkError> {
     ))
 }
 
-fn obstacles(table: &Obstacles) -> Result<Vec<Obstacle>, WalkError> {
+/// `leaves` is the place of the leaves in the list of what things are of.
+fn obstacles(table: &Obstacles, leaves: Option<usize>) -> Result<Vec<Obstacle>, WalkError> {
     // By name: the contract lets columns be added.
     let column = |name: &'static str| {
         table
@@ -151,7 +156,7 @@ fn obstacles(table: &Obstacles) -> Result<Vec<Obstacle>, WalkError> {
     };
     let [ax, ay, bx, by] = [column("ax")?, column("ay")?, column("bx")?, column("by")?];
     let [nx, ny, foot] = [column("nx")?, column("ny")?, column("piede")?];
-    let [top, bits] = [column("cima")?, column("bit")?];
+    let [top, bits, matter] = [column("cima")?, column("bit")?, column("materia")?];
     let read = |row: &Vec<Option<f32>>| {
         // Outer `None`: no such column in this row; inner: `null`.
         let cell = |at: usize| row.get(at).copied();
@@ -169,7 +174,10 @@ fn obstacles(table: &Obstacles) -> Result<Vec<Obstacle>, WalkError> {
             } else {
                 Sides::One
             },
-            against: if has(FEET_ONLY) {
+            against: if number(matter).is_some_and(|at| leaves == Some(at as usize)) {
+                // The map stops who walks at a hedge; here one goes through.
+                Against::Nothing
+            } else if has(FEET_ONLY) {
                 Against::Feet
             } else {
                 Against::Body
@@ -195,10 +203,12 @@ mod tests {
         "formato": 1, "nome": "Prova", "una_novita": [1, 2],
         "terreno": {"x": -10, "y": -10, "lato": 20, "colonne": 2, "righe": 2,
             "quote": [1, 1, 1, 1], "banchine": [[-9, -9, -2, -5, -9, -2, -9, -5, -2]]},
+        "materie": ["plaster", "brick", "foliage"],
         "ostacoli": {"campi": ["ax","ay","bx","by","nx","ny","piede","cima","bit","materia","nuovo"],
             "quanti": 3, "soccorso": 0.3, "valori": [
             [5, -5, 5, 5, -1, 0, null, null, 0, 1, 7],
             [-5, 5, 5, 5, 0, 1, 3.4, 9, 5, 1, 7],
+            [-6, -9, -6, 9, 1, 0, null, 1.4, 1, 2, 7],
             [1, 2]]},
         "pavimenti": [{"contorno": [0, 0, 2, 0, 2, 2, 0, 2], "quota": 1.2, "sotto": null, "materia": "stone"}],
         "liberi": {"x": -10, "y": -10, "lato": 10, "colonne": 2, "righe": 2, "celle": ["10", "11"]}
@@ -223,6 +233,9 @@ mod tests {
                 ..body
             }
         ));
+        // A hedge: it is there, and lets one through.
+        let hedge = Vec2::new(-6.0, 7.0);
+        assert!(yard.has_room(hedge, body) && yard.is_in_leaves(hedge, body));
         // A lintel measured from the sea: 2.4 m above this ground.
         assert!(yard.has_room(Vec2::new(0.0, 5.0), body));
         assert!(!yard.has_room(Vec2::new(0.0, 5.0), Stature { tall: 2.6, ..body }));

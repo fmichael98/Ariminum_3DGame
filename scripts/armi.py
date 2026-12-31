@@ -669,17 +669,23 @@ def right_on_grip(at, half, deep, elbow):
 
 
 def left_under(z):
-    """La mano che regge il paramano da sotto: il palmo sotto e a sinistra."""
+    """La mano sinistra che regge il paramano.
+
+    Il palmo sotto e a sinistra, il polso dietro; le dita passano sotto, di
+    sbieco, e risalgono dall'altra parte; il pollice sta sopra tutto il resto,
+    disteso in avanti sul fianco sinistro. Chi tiene l'arma vede quello: se si
+    vedesse il mignolo sembrerebbe una destra.
+    """
     knuckles, bends = [], []
+    r = 0.0098
     for i in range(4):
-        zc = z - 0.031 + i * 0.0208
-        r = 0.0098
+        zc = z - 0.030 + i * 0.0200
         short = [0.0, -0.002, 0.0, 0.003][i]
-        knuckles.append((-0.016, -0.0125 - r * 0.3, zc))
-        bends.append([(0.0145, -0.0085 - r + 0.001, zc + 0.001), (0.0265 + r * 0.8, 0.012, zc + 0.002), (0.0255 + r * 0.75, 0.033 - short, zc + 0.002)])
-    wrist = (-0.068, -0.036, z + 0.034)
-    thumb = [(-0.0445, -0.004, z + 0.012), (-0.0395, 0.022, z - 0.010), (-0.0365, 0.043, z - 0.026)]
-    return hand(knuckles, (-0.35, -0.93, 0.05), wrist, (-0.215, -0.245, 0.10), bends, thumb)
+        knuckles.append((-0.0300 + i * 0.003, -0.0165 - i * 0.0035, zc))
+        bends.append([(0.0125, -0.0085 - r + 0.001, zc - 0.010), (0.0265 + r * 0.8, 0.010, zc - 0.014), (0.0255 + r * 0.75, 0.030 - short, zc - 0.016)])
+    wrist = (-0.064, -0.050, z + 0.082)
+    thumb = [(-0.0480, -0.006, z + 0.030), (-0.0425, 0.0165, z + 0.000), (-0.0385, 0.0245, z - 0.031)]
+    return hand(knuckles, (-0.80, -0.58, 0.05), wrist, (-0.205, -0.265, 0.16), bends, thumb)
 
 
 # --- la pistola ---------------------------------------------------------------
@@ -979,7 +985,7 @@ def lighten(path):
 
 
 VIEWS = {
-    "corso": [((0.95, 0.12, -0.17), (0, -0.02, -0.17), 34), ((-0.10, 0.17, 0.33), (0.01, 0.0, -0.35), 24), ((-0.55, 0.12, -0.45), (0, 0, -0.2), 30)],
+    "corso": [((0.95, 0.12, -0.17), (0, -0.02, -0.17), 34), ((-0.10, 0.17, 0.33), (0.01, 0.0, -0.35), 24), ((-0.55, 0.12, -0.45), (0, 0, -0.2), 30), ((0.30, -0.28, -0.55), (0, -0.02, -0.25), 34)],
     "pigna": [((0.42, 0.05, -0.06), (0, -0.035, -0.05), 34), ((-0.10, 0.13, 0.32), (0.0, -0.01, -0.15), 30), ((-0.3, 0.05, -0.2), (0, -0.03, -0.02), 30)],
 }
 

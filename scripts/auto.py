@@ -19,7 +19,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-import bpy
+import bpy  # prima di bmesh, che esiste solo dopo
+import bmesh
 from mathutils import Matrix, Vector
 from PIL import Image, ImageDraw, ImageFont
 
@@ -27,7 +28,7 @@ FONT = Path(__file__).resolve().parent.parent / "assets/fonts/BarlowCondensed-Se
 #: Dove sta ogni assale nel file (avanti, in centimetri).
 FRONT, REAR = 129.94, -113.99
 #: Triangoli che restano, per materiale.
-KEEP = {"sgarage_vernice": 0.3, "sgarage_vetri": 0.35, "clearglass": 0.3, "chrome": 0.6, "tire": 0.55, "material": 0.7, "black": 0.65}
+KEEP = {"sgarage_vernice": 0.42, "sgarage_vetri": 0.35, "clearglass": 0.3, "chrome": 0.6, "tire": 0.55, "material": 0.7, "black": 0.65}
 
 
 def name_of(thing):
@@ -62,13 +63,64 @@ def lighter(thing, part):
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.mesh.remove_doubles(threshold=0.01)
     bpy.ops.object.mode_set(mode="OBJECT")
-    if thing.data.has_custom_normals:
-        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    # Le normali del modello dicono la curva vera: ricalcolate su meno
+    # triangoli, la lamiera sembra ammaccata. Si riprendono dall'originale.
+    model = thing.copy()
+    model.data = thing.data.copy()
+    bpy.context.scene.collection.objects.link(model)
     mod = thing.modifiers.new("meno", "DECIMATE")
     mod.ratio = part
     mod.use_collapse_triangulate = True
     bpy.ops.object.modifier_apply(modifier="meno")
-    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(32))
+    mod = thing.modifiers.new("curva", "DATA_TRANSFER")
+    mod.object = model
+    mod.use_loop_data = True
+    mod.data_types_loops = {"CUSTOM_NORMAL"}
+    mod.loop_mapping = "POLYINTERP_NEAREST"
+    bpy.ops.object.modifier_apply(modifier="curva")
+    bpy.data.objects.remove(model)
+
+
+def without_name(thing):
+    """Toglie le lettere cromate del portellone (in centimetri)."""
+    mesh = bmesh.new()
+    mesh.from_mesh(thing.data)
+    letters = [
+        face
+        for face in mesh.faces
+        if all(-62 < v.co.x < -30 and v.co.y < -186.2 and 80.6 < v.co.z < 84.6 for v in face.verts)
+    ]
+    bmesh.ops.delete(mesh, geom=letters, context="FACES")
+    mesh.to_mesh(thing.data)
+    mesh.free()
+    return len(letters)
+
+
+def darker_in_the_gaps(things):
+    """Quanto cielo vede ogni punto, nel colore dei vertici: le fessure, i
+    passaruota e il sotto restano scuri con qualunque luce."""
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device, scene.cycles.samples = "CPU", 48
+    scene.world = bpy.data.worlds.new("buio")
+    scene.world.light_settings.distance = 0.7
+    scene.render.bake.target = "VERTEX_COLORS"
+    bpy.ops.mesh.primitive_plane_add(size=14)
+    ground = bpy.context.view_layer.objects.active
+    # I vetri fanno passare la luce.
+    glass = [slot for thing in things for slot in thing.data.materials if slot.name in ("VETRI", "clearglass")]
+    for thing in things:
+        thing.data.color_attributes.new("Color", "BYTE_COLOR", "CORNER")
+        only(thing)
+        bpy.ops.object.bake(type="AO")
+        for paint in thing.data.color_attributes["Color"].data:
+            seen = min(1.0, 0.16 + 0.95 * paint.color[0])
+            paint.color = (seen, seen, seen, 1.0)
+        for face in thing.data.polygons:
+            if thing.data.materials[face.material_index] in glass:
+                for loop in face.loop_indices:
+                    thing.data.color_attributes["Color"].data[loop].color = (1, 1, 1, 1)
+    bpy.data.objects.remove(ground)
 
 
 def plate(folder):
@@ -124,6 +176,14 @@ def main():
         thing.data.transform(world)
         thing.matrix_world = Matrix.Identity(4)
 
+    letters = sum(without_name(thing) for thing in things if name_of(thing) == "chrome")
+    print("lettere tolte:", letters, flush=True)
+
+    # Lo specchio è a filo del guscio, che alleggerito lo morde: un pelo in fuori.
+    for thing in things:
+        if name_of(thing) == "mirror":
+            thing.data.transform(Matrix.Translation((0, -0.7, 0)))
+
     # Le luci hanno un materiale loro.
     materials = bpy.data.materials
     stop = materials["redglass"].copy()
@@ -161,10 +221,17 @@ def main():
 
     vernice = materials["sgarage_vernice"]
     vernice.name = "VERNICE"
-    shade(vernice, Roughness=0.3, Metallic=0.65)
+    # Grigio chiaro metallizzato sotto uno strato di trasparente: il metallo
+    # puro, senza una città da riflettere, è solo grigio spento.
+    shade(vernice, Base_Color=(0.33, 0.36, 0.395, 1), Roughness=0.36, Metallic=0.4, Coat_Weight=1.0, Coat_Roughness=0.04)
+    # Pieno: due vetri rossi trasparenti uno dentro l'altro si sgranano.
+    shade(stop, Base_Color=(0.30, 0.012, 0.012, 1), Roughness=0.08, Alpha=1.0)
+    stop.surface_render_method = "DITHERED"
+    shade(materials["black"], Base_Color=(0.022, 0.022, 0.023, 1), Roughness=0.62)
+    shade(materials["tire"], Base_Color=(0.016, 0.016, 0.017, 1), Roughness=0.82)
     glass = materials["sgarage_vetri"]
     glass.name = "VETRI"
-    shade(glass, Base_Color=(0.012, 0.016, 0.018, 1), Roughness=0.06, Metallic=0.0, Alpha=0.42)
+    shade(glass, Base_Color=(0.012, 0.016, 0.018, 1), Roughness=0.03, Metallic=0.0, Alpha=0.55)
     glass.surface_render_method = "BLENDED"
     board = materials["sgarage_targa"]
     board.name = "TARGA"
@@ -183,6 +250,8 @@ def main():
         hub = Vector(((0.7406 if at % 2 else -0.7406), (1.2197 if at < 2 else -1.2197), 0.3307))
         wheel.data.transform(Matrix.Translation(-hub))
         wheel.location = hub
+    if "--crudo" not in sys.argv:
+        darker_in_the_gaps(list(bpy.data.objects))
     count = 0
     for thing in bpy.data.objects:
         thing.data.validate()
@@ -192,7 +261,7 @@ def main():
         print(thing.name, len(thing.data.loop_triangles), [round(v, 3) for v in (*low, *high)], [m.name for m in thing.data.materials], flush=True)
     print("triangoli:", count, flush=True)
     bpy.ops.object.select_all(action="SELECT")
-    bpy.ops.export_scene.gltf(filepath=str(out), export_format="GLB", export_yup=True, export_animations=False,
+    bpy.ops.export_scene.gltf(filepath=str(out), export_format="GLB", export_yup=True, export_animations=False, export_vertex_color="ACTIVE", export_all_vertex_colors=False,
                               export_copyright="Toyota RAV4 5door 2000 di Nieve5677, CC BY 4.0, modificato")
     if "--guarda" in sys.argv:
         look(Path(sys.argv[sys.argv.index("--guarda") + 1]))

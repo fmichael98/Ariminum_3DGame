@@ -3,9 +3,9 @@
 
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
-use game_app::domain::car::{Car, Pose};
+use game_app::domain::car::{Car, Pose, TALL};
 use game_app::domain::math::wrap_angle;
-use game_app::domain::solid::Ray;
+use game_app::domain::solid::{Ray, Solid};
 use game_app::settings::next_of;
 
 use crate::car::{self, is_driving};
@@ -14,11 +14,12 @@ use crate::flow::{Paused, Screen, Seen, Session, Step};
 use crate::pad;
 use crate::scene::{self, field_of_view};
 
-/// Radians for a pixel of the mouse, and for a second of a stick at its end.
+/// Radians for a pixel of the mouse.
 const MOUSE: f32 = 0.0026;
-const STICK: f32 = 2.6;
+/// How far one looks with the stick at its end: to the side, up and down.
+const AROUND: Vec2 = Vec2::new(2.6, 0.6);
 /// How long one looks aside before the eyes go back ahead, in seconds.
-const PATIENCE: f32 = 1.4;
+const PATIENCE: f32 = 0.9;
 /// At this speed one sees the widest, in metres per second, and how much wider.
 const FAST: f32 = 42.0;
 const WIDER: f32 = 0.22;
@@ -36,13 +37,49 @@ enum View {
 impl View {
     const ALL: [Self; 4] = [Self::Behind, Self::Far, Self::Bonnet, Self::Wheel];
 
-    /// How far behind and how high over the ground, for the first two.
-    fn behind(self) -> Option<(f32, f32)> {
+    /// Where the eyes are behind the car, for the first two.
+    fn perch(self) -> Option<Perch> {
         match self {
-            Self::Behind => Some((5.2, 1.0)),
-            Self::Far => Some((8.4, 2.3)),
+            Self::Behind => Some(Perch {
+                far: 6.6,
+                high: 3.1,
+            }),
+            Self::Far => Some(Perch {
+                far: 10.5,
+                high: 4.9,
+            }),
             Self::Bonnet | Self::Wheel => None,
         }
+    }
+}
+
+/// A place behind the car and over it, that goes with it as if on a pole.
+#[derive(Debug, Clone, Copy)]
+struct Perch {
+    /// Metres behind its middle.
+    far: f32,
+    /// Metres over the ground.
+    high: f32,
+}
+
+impl Perch {
+    /// The eyes there: `aside` to the left and down from straight ahead,
+    /// `near` the part of the way out from the roof that is free.
+    fn seat(self, car: Vec3, yaw: f32, aside: Vec2, speed: f32, near: f32) -> Transform {
+        let roof = car + Vec3::Y * (TALL + 0.15);
+        let quick = speed.max(0.0);
+        let around = Quat::from_rotation_y(yaw + aside.x);
+        // The eyes go round the car on a sphere, never under its roof.
+        let (far, high) = (self.far + quick * 0.02, self.high - roof.y + car.y);
+        let rise = (high.atan2(far) + aside.y).clamp(0.06, 1.3);
+        let out = far.hypot(high) * near;
+        // Near a wall there is no way back: up, then.
+        let up = Vec3::Y * (1.0 - near) * 1.1;
+        let back = around * Quat::from_rotation_x(-rise) * Vec3::Z;
+        let eyes = roof + back * out + up;
+        // Towards the road ahead, the farther the faster.
+        let ahead = around * Vec3::NEG_Z * (6.0 + quick * 0.18);
+        Transform::from_translation(eyes).looking_at(car + ahead + Vec3::Y * 0.9, Vec3::Y)
     }
 }
 
@@ -56,8 +93,10 @@ struct Eyes {
     still: f32,
     /// Which way the eyes behind the car look: it comes after the car.
     yaw: Option<f32>,
-    /// How far they are from the car: near a wall, less.
-    far: f32,
+    /// How steep the road is, as they feel it.
+    slope: f32,
+    /// Which part of their way from the car is free: near a wall, less.
+    near: f32,
 }
 
 /// See the [module docs](self).
@@ -85,6 +124,7 @@ fn settle(mut eyes: ResMut<Eyes>) {
     *eyes = Eyes {
         view: eyes.view,
         still: PATIENCE,
+        near: 1.0,
         ..default()
     };
 }
@@ -106,11 +146,17 @@ fn look_around(
         eyes.view = next_of(&View::ALL, eyes.view, 1);
         eyes.aside = Vec2::ZERO;
     }
-    let seconds = time.delta_secs();
-    let stick = pad::driving(&pads).look * STICK * seconds;
-    let turned = motion.delta * MOUSE * choices.0.mouse.get() + Vec2::new(stick.x, -stick.y);
-    if turned == Vec2::ZERO {
-        eyes.still += seconds;
+    // The stick says where to look, and let go it looks ahead again.
+    let stick = pad::driving(&pads).look;
+    if stick != Vec2::ZERO {
+        eyes.aside = Vec2::new(-stick.x * AROUND.x, -stick.y * AROUND.y);
+        eyes.still = PATIENCE;
+        return;
+    }
+    let turned = motion.delta * MOUSE * choices.0.mouse.get();
+    // A desk that shakes is not a hand that looks around.
+    if turned.length() < 0.004 {
+        eyes.still += time.delta_secs();
     } else {
         eyes.still = 0.0;
         eyes.aside.x = wrap_angle(eyes.aside.x - turned.x);
@@ -132,33 +178,34 @@ fn follow(
     };
     let speed = drive.car().speed();
     let soft = |pace: f32| 1.0 - (-pace * time.delta_secs()).exp();
-    if eyes.still > PATIENCE && speed.abs() > 1.5 {
-        let back = 1.0 - soft(3.5);
+    if eyes.still > PATIENCE {
+        let back = 1.0 - soft(5.0);
         eyes.aside *= back;
     }
     let body = car::place_of(&pose);
     let (mut place, mut lens) = camera.into_inner();
-    *place = if let Some((far, high)) = eyes.view.behind() {
+    *place = if let Some(perch) = eyes.view.perch() {
         let wanted = heading(&pose, drive.car());
         let before = eyes.yaw.unwrap_or(wanted);
-        let yaw = wrap_angle(before + wrap_angle(wanted - before) * soft(5.0));
-        eyes.yaw = Some(yaw);
-        let turn = Quat::from_rotation_y(yaw + eyes.aside.x)
-            * Quat::from_rotation_x(-(eyes.aside.y + (high / far).atan() * 0.8));
-        let focus = body.translation + Vec3::Y * 1.25;
-        let back = turn * Vec3::Z;
-        let far = far + speed.max(0.0) * 0.025;
-        let wall = Ray::new(focus, back)
-            .and_then(|ray| session.0.world().solid().first_hit(&ray, far + 0.4))
-            .map_or(far, |hit| (hit.distance - 0.4).max(0.9));
+        // Close enough behind to be always behind, far enough to see it turn.
+        let yaw = wrap_angle(before + wrap_angle(wanted - before) * soft(8.0));
+        let slope = pose.pitch.clamp(-0.25, 0.25);
+        let slope = eyes.slope + (slope - eyes.slope) * soft(3.0);
+        (eyes.yaw, eyes.slope) = (Some(yaw), slope);
+        let aside = eyes.aside + Vec2::new(0.0, -slope * 0.8);
+        let whole = perch.seat(body.translation, yaw, aside, speed, 1.0);
+        let room = clear_part(
+            session.0.world().solid(),
+            body.translation,
+            whole.translation,
+        );
         // In at once, out softly: a pillar that goes by does not make it jump.
-        eyes.far = if eyes.far == 0.0 || wall < eyes.far {
-            wall
+        eyes.near = if room < eyes.near {
+            room
         } else {
-            eyes.far + (wall - eyes.far) * soft(3.0)
+            eyes.near + (room - eyes.near) * soft(3.0)
         };
-        Transform::from_translation(focus + back * eyes.far)
-            .looking_at(focus + turn * Vec3::NEG_Z * 4.0 + Vec3::Y * 0.25, Vec3::Y)
+        perch.seat(body.translation, yaw, aside, speed, eyes.near)
     } else {
         eyes.yaw = None;
         let (ahead, aside, up) = if eyes.view == View::Wheel {
@@ -180,14 +227,70 @@ fn follow(
     }
 }
 
-/// Behind the car one looks where it goes more than where it points: in a
-/// slide the street stays in the picture. Backwards, where it points.
+/// Which part of the way from the roof of the car to the eyes is free of
+/// walls. Leaves are not walls.
+fn clear_part(solid: &Solid, car: Vec3, eyes: Vec3) -> f32 {
+    let roof = car + Vec3::Y * (TALL + 0.15);
+    let way = eyes - roof;
+    let whole = way.length();
+    let mut from = 0.0;
+    for _ in 0..6 {
+        let Some(ray) = Ray::new(roof + way * (from / whole.max(0.01)), way) else {
+            break;
+        };
+        match solid.first_hit(&ray, whole + 0.4 - from) {
+            Some(hit) if hit.matter.lets_shots_through() => from += hit.distance + 0.05,
+            Some(hit) => return ((from + hit.distance - 0.4) / whole).clamp(0.15, 1.0),
+            None => break,
+        }
+    }
+    1.0
+}
+
+/// Behind the car one looks where it points, and a little where it goes: in
+/// a slide the street stays in the picture.
 fn heading(pose: &Pose, car: &Car) -> f32 {
-    let speed = car.velocity().length();
-    if car.speed() < 3.0 {
+    if car.speed() < 5.0 {
         return pose.yaw;
     }
     let going = game_app::domain::math::yaw_towards(car.velocity());
-    let part = ((speed - 3.0) / 8.0).clamp(0.0, 1.0) * 0.6;
+    let part = ((car.speed() - 5.0) / 10.0).clamp(0.0, 1.0) * 0.35;
     wrap_angle(pose.yaw + wrap_angle(going - pose.yaw) * part)
+}
+
+#[cfg(test)]
+mod tests {
+    use game_app::domain::car::NOSE;
+
+    use super::*;
+
+    /// How high over the ground one sees, this far ahead of the middle of
+    /// the car, looking at the ground `there` metres ahead.
+    fn sight(eyes: Vec3, there: f32, ahead: f32) -> f32 {
+        // North is −z.
+        eyes.y * (there - ahead) / (there + eyes.z)
+    }
+
+    #[test]
+    fn the_road_is_seen_over_the_roof() {
+        for view in [View::Behind, View::Far] {
+            let perch = view.perch().expect("behind");
+            for speed in [0.0, 15.0, 40.0] {
+                let seat = perch.seat(Vec3::ZERO, 0.0, Vec2::ZERO, speed, 1.0);
+                let eyes = seat.translation;
+                assert!(eyes.y > TALL + 1.0 && eyes.z > NOSE, "{eyes}");
+                // The windscreen begins under the front of the roof.
+                assert!(sight(eyes, 11.0, 0.6) > TALL, "{view:?} at {speed}");
+                assert!(seat.forward().y < -0.05, "it looks down");
+            }
+        }
+    }
+
+    #[test]
+    fn near_a_wall_the_eyes_go_up_and_not_into_the_boot() {
+        let perch = View::Behind.perch().expect("behind");
+        let near = perch.seat(Vec3::ZERO, 0.0, Vec2::ZERO, 0.0, 0.2);
+        assert!(near.translation.y > TALL + 0.5, "{}", near.translation);
+        assert!(near.forward().y < 0.0);
+    }
 }

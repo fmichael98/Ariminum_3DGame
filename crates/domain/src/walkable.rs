@@ -209,6 +209,8 @@ pub enum Against {
     Body,
     /// The feet: the side of a floor too high to step on.
     Feet,
+    /// Nothing: leaves, that give way to whoever goes through.
+    Nothing,
 }
 
 /// Where the heights of an obstacle are measured from.
@@ -255,7 +257,9 @@ impl Obstacle {
             Datum::Ground => stature.feet - ground,
             Datum::Sea => stature.feet,
         };
-        feet + STEP_RISE < self.top && self.foot < feet + stature.tall
+        self.against != Against::Nothing
+            && feet + STEP_RISE < self.top
+            && self.foot < feet + stature.tall
     }
 }
 
@@ -491,9 +495,22 @@ impl Walkable {
         }
     }
 
+    /// Whether a thing here brushes against a hedge.
+    pub fn is_in_leaves(&self, at: Vec2, thing: Stature) -> bool {
+        let ground = self.terrain.height_at(at);
+        self.obstacle_grid
+            .near(Area::square(at, thing.radius))
+            .any(|index| {
+                let one = &self.obstacles[index];
+                one.against == Against::Nothing
+                    && thing.feet - ground < one.top
+                    && closest_on_segment(at, one.a, one.b).distance(at) < thing.radius
+            })
+    }
+
     fn free_of(&self, obstacle: &Obstacle, at: Vec2, radius: f32) -> Option<Vec2> {
         let radius = match obstacle.against {
-            Against::Body => radius,
+            Against::Body | Against::Nothing => radius,
             Against::Feet => radius.min(TOE),
         };
         let nearest = closest_on_segment(at, obstacle.a, obstacle.b);
@@ -546,6 +563,15 @@ mod tests {
         assert!((ground.height_at(Vec2::new(7.5, 7.5)) - 2.0).abs() < 1e-5);
         assert_eq!(ground.height_at(Vec2::new(99.0, 99.0)), 4.0);
         assert_eq!(ground.height_at(Vec2::new(-9.0, 0.0)), 0.0);
+    }
+
+    #[test]
+    fn one_goes_through_a_hedge_and_not_through_a_fence() {
+        let yard = fixtures::yard();
+        assert!(yard.has_room(fixtures::HEDGE_AT, BODY));
+        assert!(yard.is_in_leaves(fixtures::HEDGE_AT, BODY));
+        assert!(!yard.has_room(fixtures::FENCE_AT, BODY));
+        assert!(!yard.is_in_leaves(fixtures::FENCE_AT, BODY));
     }
 
     #[test]

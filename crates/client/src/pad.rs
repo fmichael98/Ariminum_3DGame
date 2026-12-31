@@ -14,6 +14,9 @@ use crate::flow::{Happened, Screen, Step};
 /// How far a stick is moved before it counts in a page.
 const FLICK: f32 = 0.6;
 
+/// How far from the middle a stick may rest, once worn.
+const REST: f32 = 0.22;
+
 /// What the pads ask of the car, all together.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct Driving {
@@ -29,7 +32,18 @@ pub struct Driving {
 
 /// A stick is finer around its middle than at its end.
 fn fine(pushed: f32) -> f32 {
-    pushed.signum() * pushed.abs().powf(1.6)
+    pushed.signum() * pushed.abs().powf(1.25)
+}
+
+/// A stick at rest is never quite in the middle: what is left there is not a
+/// hand.
+fn steady(stick: Vec2) -> Vec2 {
+    let far = stick.length();
+    if far < REST {
+        Vec2::ZERO
+    } else {
+        stick / far * ((far - REST) / (1.0 - REST)).min(1.0)
+    }
 }
 
 /// Reads every pad there is.
@@ -44,7 +58,7 @@ pub fn driving(pads: &Query<&Gamepad>) -> Driving {
         asked.gas += trigger(GamepadButton::RightTrigger2, GamepadAxis::RightZ)
             - trigger(GamepadButton::LeftTrigger2, GamepadAxis::LeftZ);
         asked.hand_brake |= pad.pressed(GamepadButton::South);
-        asked.look += pad.right_stick();
+        asked.look += steady(pad.right_stick());
     }
     asked
 }
@@ -125,8 +139,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_worn_stick_does_not_turn_the_eyes() {
+        assert_eq!(steady(Vec2::new(0.15, -0.1)), Vec2::ZERO);
+        assert!((steady(Vec2::X) - Vec2::X).length() < 1e-6);
+        assert!(steady(Vec2::new(0.3, 0.0)).x < 0.15);
+    }
+
+    #[test]
     fn the_stick_is_finer_in_the_middle_and_whole_at_the_end() {
         assert_eq!((fine(0.0), fine(1.0), fine(-1.0)), (0.0, 1.0, -1.0));
-        assert!(fine(0.5) < 0.4 && fine(-0.5) > -0.4);
+        assert!(fine(0.5) < 0.45 && fine(-0.5) > -0.45);
     }
 }

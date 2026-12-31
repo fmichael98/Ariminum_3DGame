@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Il piano di lavoro
+    url: https://github.com/fmichael98/Ariminum_3DGame/blob/main/docs/PIANO.md
+    about: Obiettivi, tappe, aree e regole. Da leggere prima di aprire una issue.
+  - name: Un difetto della città
+    url: https://github.com/fmichael98/Rimini3D/issues
+    about: Muri, strade, case e materiali sbagliati si segnalano alla repo della mappa.

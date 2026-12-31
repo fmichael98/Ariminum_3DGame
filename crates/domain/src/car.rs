@@ -47,23 +47,32 @@ const ROLL_INERTIA: f32 = 0.42;
 /// How high the weight is.
 const WEIGHT_AT: f32 = 0.55;
 const GRAVITY: f32 = 9.81;
-/// What reaches the wheels, in watts, and the most they push, in newtons.
-const POWER: f32 = 80_000.0;
-const PUSH: f32 = 7_200.0;
+/// What reaches the wheels, in watts, and the most they push, in newtons:
+/// twice the real engine, or streets are never long enough.
+const POWER: f32 = 165_000.0;
+const PUSH: f32 = 10_500.0;
 /// Air: newtons for every (m/s)².
 const DRAG: f32 = 0.52;
 /// Rolling, and the engine that holds back when nobody accelerates.
 const ROLLING: f32 = 180.0;
 const HOLDING: f32 = 650.0;
+/// Leaves and twigs: the part of the speed they take off every second.
+const LEAVES: f32 = 0.55;
 /// How fast it goes backwards at the most.
-const BACKWARDS: f32 = 9.0;
+const BACKWARDS: f32 = 19.0;
 /// The most the front wheels turn, and how fast the hands turn them.
-const LOCK: f32 = 0.61;
-const HANDS: f32 = 2.6;
-const HANDS_BACK: f32 = 4.5;
+const LOCK: f32 = 0.68;
+const HANDS: f32 = 3.6;
+const HANDS_BACK: f32 = 6.0;
 /// The shape of the grip of a tyre against how much it slides sideways.
 const STIFF: f32 = 9.0;
 const SHAPE: f32 = 1.45;
+/// How much better than real ones these tyres hold sideways, in front and
+/// behind: in streets five metres wide who plays has no fear and no time. A
+/// little more behind, or it would spin.
+const HOLD: [f32; 2] = [1.42, 1.55];
+/// How far they slide sideways where they hold the most, in radians.
+const BEST_SLIP: f32 = 0.16;
 /// Springs: stiffness and damping of one wheel over the mass it carries.
 const SPRING: f32 = 95.0;
 const DAMPER: f32 = 7.0;
@@ -76,7 +85,7 @@ const EDGE: f32 = 0.3;
 /// What is left of the speed against a wall.
 const BOUNCE: f32 = 0.12;
 /// The gears: metres per second at the end of each.
-const GEARS: [f32; 5] = [9.0, 17.0, 26.0, 36.0, 52.0];
+const GEARS: [f32; 5] = [13.0, 23.0, 34.0, 46.0, 66.0];
 
 /// What hands and feet ask of the car.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -151,6 +160,8 @@ pub struct Car {
     sliding: f32,
     gas: f32,
     braking: bool,
+    /// Some of it is in a hedge.
+    in_leaves: bool,
 }
 
 /// What happened to it in a step.
@@ -182,6 +193,7 @@ impl Car {
             sliding: 0.0,
             gas: 0.0,
             braking: false,
+            in_leaves: false,
         };
         for index in 0..4 {
             let under = world.footing(car.wheel_at(index), car.height + STEP_RISE);
@@ -247,6 +259,11 @@ impl Car {
     /// How much the tyres slide on the ground, from 0 to 1.
     pub fn sliding(&self) -> f32 {
         self.sliding
+    }
+
+    /// Whether it goes through a hedge.
+    pub fn is_in_leaves(&self) -> bool {
+        self.in_leaves
     }
 
     /// How far the accelerator is down, from 0 to 1.
@@ -324,6 +341,11 @@ impl Car {
         self.feel_the_ground(world);
         let part = DT / f32::from(PARTS);
         self.sliding *= 0.8;
+        let (stature, walkable) = (self.stature(), world.walkable());
+        self.in_leaves = Self::edge().any(|from| walkable.is_in_leaves(self.point(from), stature));
+        if self.in_leaves {
+            self.velocity *= 1.0 - LEAVES * DT;
+        }
         for _ in 0..PARTS {
             self.turn_the_wheel(pedals.steer.get(), part);
             self.roll_on(pedals, part);
@@ -350,13 +372,16 @@ impl Car {
     }
 
     /// The faster it goes, the less the hands dare: at any speed the wheel
-    /// all the way round is about the most the tyres can do.
+    /// all the way round is the most the tyres can do, and no more.
     fn turn_the_wheel(&mut self, asked: f32, part: f32) {
         let speed = self.velocity.length().max(1.0);
-        let most = (1.5 * GRAVITY * WHEELBASE / (speed * speed)).clamp(0.035, LOCK);
+        let round = HOLD[0] * GRAVITY * WHEELBASE / (speed * speed);
+        let most = (round + BEST_SLIP * 0.6).min(LOCK);
         let wanted = asked * most;
         let back = wanted * self.steer < 0.0 || wanted.abs() < self.steer.abs();
-        let rate = if back { HANDS_BACK } else { HANDS };
+        // Fast, the hands are gentle: a tap of a key is a change of lane.
+        let calm = (14.0 / speed).clamp(0.3, 1.0);
+        let rate = calm * if back { HANDS_BACK } else { HANDS };
         self.steer += (wanted - self.steer).clamp(-rate * part, rate * part);
     }
 
@@ -394,7 +419,7 @@ impl Car {
         } else if gas > 0.0 {
             drive = gas * (POWER / go.max(1.0)).min(PUSH) / MASS;
         } else if gas < 0.0 && go > -BACKWARDS {
-            drive = gas * PUSH * 0.6 / MASS;
+            drive = gas * PUSH * 0.75 / MASS;
         } else {
             brake = HOLDING / MASS * (go.abs() / 4.0).min(1.0);
         }
@@ -419,7 +444,7 @@ impl Car {
             let long = (drive / 2.0 - along.signum() * still).clamp(-grip, grip);
             // What is left of the grip goes sideways.
             let spare = (grip * grip - long * long).max(0.0);
-            let spare = spare.sqrt().max(grip * 0.25);
+            let spare = spare.sqrt().max(grip * 0.45) * HOLD[axle];
             let spare = if locked { spare * 0.6 } else { spare };
             let angle = atan2(across, along.abs() + 0.5);
             let (hold, _) = sin_cos(SHAPE * atan2(STIFF * angle, 1.0));
@@ -544,7 +569,9 @@ impl Car {
         }
         // The weight is above the ground the tyres push on.
         nose += self.pushed.x * WEIGHT_AT;
-        lean -= self.pushed.y * WEIGHT_AT;
+        // Sideways less than that: the tyres hold more than real ones, and it
+        // must not stand on two wheels for it.
+        lean -= self.pushed.y * WEIGHT_AT * 0.6;
         self.rise += lift * part;
         self.pitching += nose / PITCH_INERTIA * part;
         self.rolling += lean / ROLL_INERTIA * part;
@@ -610,6 +637,15 @@ pub struct Pose {
     pub steer: f32,
     /// The wheels, in the order of [`WHEELS`].
     pub wheels: [WheelPose; 4],
+}
+
+impl Pose {
+    /// How much higher than its middle the body is over a wheel.
+    pub fn lift(&self, index: usize) -> f32 {
+        WHEELS
+            .get(index)
+            .map_or(0.0, |place| self.pitch * place.x - self.roll * place.y)
+    }
 }
 
 /// How a wheel is seen.
@@ -682,14 +718,14 @@ mod tests {
         let world = fixtures::plain();
         let mut car = Car::parked(&world, Vec2::new(0.0, -2000.0), 0.0);
         let hundred = until(&world, &mut car, gas(1.0), |car| car.speed() >= 100.0 * KMH);
-        assert!((7.0..13.0).contains(&hundred), "0-100 in {hundred} s");
+        assert!((4.0..7.0).contains(&hundred), "0-100 in {hundred} s");
         let from = car.at();
         until(&world, &mut car, gas(-1.0), |car| car.speed() < 0.5);
         let braked = car.at().distance(from);
         assert!((34.0..55.0).contains(&braked), "100-0 in {braked} m");
         drive(&world, &mut car, gas(1.0), 45.0);
         let top = car.speed() / KMH;
-        assert!((150.0..185.0).contains(&top), "{top} km/h");
+        assert!((195.0..235.0).contains(&top), "{top} km/h");
         assert!(car.at().x.abs() < 0.5, "straight");
         assert_eq!(car.gear().0, 5);
     }
@@ -706,7 +742,7 @@ mod tests {
     #[test]
     fn it_turns_in_a_street_and_does_not_spin() {
         let world = fixtures::plain();
-        // Slowly, all the way round: a circle of eleven metres or so.
+        // Slowly, all the way round: a circle of seven metres or so.
         let mut car = Car::parked(&world, Vec2::ZERO, 0.0);
         let (mut low, mut high) = (Vec2::MAX, Vec2::MIN);
         for _ in 0..30 * TICK_RATE {
@@ -715,7 +751,7 @@ mod tests {
             (low, high) = (low.min(car.at()), high.max(car.at()));
         }
         let wide = (high - low).max_element();
-        assert!((7.0..11.5).contains(&wide), "{wide} m from side to side");
+        assert!((6.0..9.0).contains(&wide), "{wide} m from side to side");
         assert!(high.x > 5.0, "to the right");
         // Fast, the wheel thrown to one side: it turns, and stays on its way.
         for speed in [50.0, 90.0, 130.0] {
@@ -729,6 +765,32 @@ mod tests {
             }
             assert!(worst < 0.35, "{speed} km/h: {worst} rad sideways");
             assert!(car.speed() > 8.0);
+        }
+    }
+
+    /// The way it goes round with the wheel all over at a steady speed.
+    fn bend(speed: f32) -> f32 {
+        let world = fixtures::plain();
+        let mut car = Car::parked(&world, Vec2::new(0.0, -1500.0), 0.0);
+        until(&world, &mut car, gas(1.0), |car| car.speed() >= speed * KMH);
+        let (mut turned, mut gone) = (0.0, 0.0);
+        for step in 0..2 * TICK_RATE {
+            let (before, from) = (car.yaw(), car.at());
+            let gas = if car.speed() < speed * KMH { 0.6 } else { 0.0 };
+            car.step(&world, &steer(gas, 1.0), &mut Vec::new());
+            if step > TICK_RATE / 2 {
+                turned += wrap_angle(before - car.yaw());
+                gone += car.at().distance(from);
+            }
+        }
+        gone / turned
+    }
+
+    #[test]
+    fn it_takes_the_corners_of_an_old_town() {
+        for (speed, widest) in [(20.0, 4.5), (30.0, 6.5), (50.0, 16.0), (80.0, 41.0)] {
+            let radius = bend(speed);
+            assert!((3.0..widest).contains(&radius), "{speed} km/h: {radius} m");
         }
     }
 
@@ -754,17 +816,39 @@ mod tests {
     }
 
     #[test]
+    fn a_hedge_only_slows_it() {
+        let world = fixtures::world();
+        let from = fixtures::HEDGE_AT - Vec2::new(12.0, 0.0);
+        let mut car = Car::parked(&world, from, -core::f32::consts::FRAC_PI_2);
+        let mut brushed = false;
+        let mut bumps = Vec::new();
+        for _ in 0..3 * TICK_RATE {
+            car.step(&world, &gas(0.8), &mut bumps);
+            brushed |= car.is_in_leaves();
+        }
+        assert!(brushed && car.at().x > fixtures::HEDGE_AT.x, "{}", car.at());
+        assert!(!bumps.iter().any(|bump| matches!(bump, Bump::Wall(_))));
+    }
+
+    #[test]
     fn walls_stop_it_and_are_heard() {
         let world = fixtures::world();
         // Towards the front of the house, from the west, head on and askew.
         for aside in [0.0, 0.5] {
             let yaw = -core::f32::consts::FRAC_PI_2 + aside;
-            let mut car = Car::parked(&world, Vec2::new(-12.0, -4.0), yaw);
-            let bumps = drive(&world, &mut car, gas(1.0), 6.0);
+            let mut car = Car::parked(&world, Vec2::new(-12.0, -4.0 - aside * 14.0), yaw);
+            let mut bumps = Vec::new();
+            for _ in 0..6 * TICK_RATE {
+                car.step(&world, &gas(1.0), &mut bumps);
+                let nose = car.point(Vec2::new(NOSE, 0.0));
+                // Askew it scrapes along, up to where the house ends.
+                if nose.y > 7.5 {
+                    break;
+                }
+                assert!(nose.x < 10.15 && car.at().x < 10.0, "{nose}");
+            }
             let hit = |bump: &Bump| matches!(bump, Bump::Wall(speed) if *speed > 4.0);
             assert!(bumps.iter().any(hit), "{bumps:?}");
-            let nose = car.point(Vec2::new(NOSE, 0.0));
-            assert!(nose.x < 10.15 && car.at().x < 10.0, "{nose}");
         }
     }
 
