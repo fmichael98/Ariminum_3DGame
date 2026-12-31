@@ -2,8 +2,10 @@
 //! how high the revs are, and the kilometres.
 
 use bevy::prelude::*;
+use game_app::settings::Motor;
 
 use crate::car::is_driving;
+use crate::config::Choices;
 use crate::flow::{Screen, Session, Step};
 use crate::hud::Overlay;
 use crate::look::{Fonts, palette, written};
@@ -12,6 +14,8 @@ use crate::text;
 /// How many marks the revs are drawn with, and from which one they are red.
 const MARKS: usize = 30;
 const RED_FROM: usize = 26;
+/// How long the name of another engine stays, in seconds.
+const NAMED_FOR: f32 = 2.5;
 
 /// A line whose words follow the car.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,17 +112,30 @@ fn lay(mut commands: Commands, fonts: Res<Fonts>) {
         });
 }
 
-fn write(session: Res<Session>, mut lines: Query<(&Line, &mut Text)>) {
+fn write(
+    session: Res<Session>,
+    choices: Res<Choices>,
+    time: Res<Time>,
+    mut told: Local<(Option<Motor>, f32)>,
+    mut lines: Query<(&Line, &mut Text)>,
+) {
     let Some(drive) = session.0.drive() else {
         return;
     };
     let car = drive.car();
+    // Another engine says its name for a while.
+    let motor = choices.0.motor;
+    told.1 -= time.delta_secs();
+    if told.0.replace(motor).is_some_and(|before| before != motor) {
+        told.1 = NAMED_FOR;
+    }
     for (line, mut words) in &mut lines {
         let fresh = match line {
             Line::Speed => format!("{:.0}", car.speed().abs() * 3.6),
             Line::Gear if car.is_reversing() => "R".to_owned(),
             Line::Gear if car.speed() < 0.3 => "N".to_owned(),
             Line::Gear => car.gear().0.to_string(),
+            Line::Driven if told.1 > 0.0 => text::motor_now(motor),
             Line::Driven => text::driven(drive.driven()),
         };
         if words.0 != fresh {

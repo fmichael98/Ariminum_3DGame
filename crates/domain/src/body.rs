@@ -356,7 +356,7 @@ impl Body {
             }
             Gait::Sprinting if pressed && fast => {
                 self.velocity = self.velocity.normalize_or_zero() * SLIDE;
-                heard.push(Stirred::Slid(world.footing(self.at, self.feet).matter));
+                heard.push(Stirred::Slid(world.stance(self.at, self.feet).matter));
                 Gait::Sliding(SLIDE_TIME)
             }
             _ if moves.crouch => Gait::Crouched,
@@ -404,7 +404,9 @@ impl Body {
     /// Goes where the speed leads, sliding along what is in the way.
     fn travel(&mut self, world: &World) {
         let wanted = self.at + self.velocity * DT;
-        let reached = world.walkable().push_out(wanted, self.stature(self.tall));
+        let stature = self.stature(self.tall);
+        let reached = world.walkable().push_out(wanted, stature);
+        let reached = world.past_drawn_walls(self.at, reached, stature);
         if reached.distance_squared(wanted) > 1e-10 {
             // Keep only the speed that was not lost against the wall.
             let kept = (reached - self.at) / DT;
@@ -429,7 +431,7 @@ impl Body {
         // Asked from where the feet were: a fast fall does not miss a floor.
         // What a step would climb is climbed in the air too, because its
         // side no longer stops who is that high: or one would end inside it.
-        let under = world.footing(self.at, before.max(self.feet));
+        let under = world.stance(self.at, before.max(self.feet));
         if self.rise <= 0.0 && self.feet <= under.height {
             if -self.rise > HEARD_FALL {
                 heard.push(Stirred::Landed(under.matter, -self.rise));
@@ -440,7 +442,7 @@ impl Body {
     }
 
     fn stand(&mut self, world: &World, heard: &mut Vec<Stirred>) {
-        let under = world.footing(self.at, self.feet);
+        let under = world.stance(self.at, self.feet);
         let climbed = under.height - self.feet;
         if climbed < -STEP_RISE {
             // Nothing within a step: one falls.
@@ -726,6 +728,50 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn one_jumps_on_a_block_walks_on_it_and_off() {
+        let world = fixtures::world();
+        let start = fixtures::BLOCK_AT - Vec2::new(0.0, 6.0);
+        // Walking, it stops.
+        let mut body = Body::standing(&world, start, 0.0);
+        run(&world, &mut body, ahead(), 2.0);
+        assert!(body.at().y < fixtures::BLOCK_AT.y - 2.0 && body.feet() == 0.0);
+        let jump = Moves {
+            jump: true,
+            ..ahead()
+        };
+        run(&world, &mut body, jump, 0.02);
+        let heard = run(&world, &mut body, ahead(), 0.75);
+        assert!(heard.contains(&Stirred::Step(Matter::Stone)), "{heard:?}");
+        assert_eq!(body.feet(), fixtures::BLOCK_TOP);
+        run(&world, &mut body, ahead(), 1.5);
+        assert!(body.at().y > fixtures::BLOCK_AT.y + 2.0 && body.feet() == 0.0);
+    }
+
+    #[test]
+    fn one_walks_up_a_roof_and_falls_off_its_edge() {
+        let world = fixtures::world();
+        let mut body = Body::standing(&world, fixtures::ROOF_AT - Vec2::X, -FRAC_PI_2);
+        let ghost = Moves {
+            ghost: true,
+            ..Moves::default()
+        };
+        let rise = Moves {
+            boost: true,
+            ..Moves::default()
+        };
+        run(&world, &mut body, ghost, 0.02);
+        run(&world, &mut body, rise, 1.0);
+        run(&world, &mut body, ghost, 0.02);
+        run(&world, &mut body, Moves::default(), 1.0);
+        let roof = |body: &Body| 9.0 + (body.at().x - 10.0) / 3.0;
+        assert!(!body.is_airborne() && (body.feet() - roof(&body)).abs() < 1e-3);
+        run(&world, &mut body, ahead(), 0.6);
+        assert!(!body.is_airborne() && (body.feet() - roof(&body)).abs() < 1e-3);
+        run(&world, &mut body, ahead(), 3.0);
+        assert!(body.at().x > 16.0 && body.feet() == 0.0);
     }
 
     #[test]

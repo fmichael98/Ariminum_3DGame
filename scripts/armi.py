@@ -598,9 +598,10 @@ def corso():
     parts.append(side([(-0.370, y - 0.011), (-0.370, y + 0.011), (-0.392, y + 0.011), (-0.392, y - 0.011)], -0.0385, -0.0245, "acciaio", 0.0025))
     parts.append(screw(-0.0518, y, -0.381, 0.0035, 0.001))
 
-    # Le mani: la destra sull'impugnatura, la sinistra sotto il paramano.
+    # Le mani: la destra sull'impugnatura, la sinistra su quella davanti.
     parts += right_on_grip((0.0, -0.066, 0.079), 0.0155, 0.0235, (0.145, -0.235, 0.44))
-    parts += left_under(-0.335)
+    parts += grip_ahead(-0.335)
+    parts += left_on_grip((0.0, -0.046, -0.330), 0.0140, 0.0170, (-0.215, -0.300, 0.10))
 
     # Caricatore da sessanta: stretto dove entra, largo il doppio sotto (quattro
     # file di colpi), curvo, con le nervature.
@@ -664,24 +665,45 @@ def right_on_grip(at, half, deep, elbow):
     return hand(knuckles, (0.93, 0.12, 0.35), wrist, elbow, bends, thumb)
 
 
-def left_under(z):
-    """La mano sinistra che regge il paramano.
+def left_on_grip(at, half, deep, elbow):
+    """La mano sinistra sull'impugnatura davanti, tutte e quattro le dita attorno.
 
-    Il palmo sotto e a sinistra, il polso dietro; le dita passano sotto, di
-    sbieco, e risalgono dall'altra parte; il pollice sta sopra tutto il resto,
-    disteso in avanti sul fianco sinistro. Chi tiene l'arma vede quello: se si
-    vedesse il mignolo sembrerebbe una destra.
+    È la destra vista allo specchio: chi tiene l'arma ne vede il dorso e le
+    nocche, a sinistra, e non può scambiarla per l'altra. Il pollice passa
+    dietro e finisce dall'altra parte.
     """
+    x, y, z = at
     knuckles, bends = [], []
-    r = 0.0098
+    lean, r = 0.16, 0.0098
     for i in range(4):
-        zc = z - 0.030 + i * 0.0200
-        short = [0.0, -0.002, 0.0, 0.003][i]
-        knuckles.append((-0.0300 + i * 0.003, -0.0165 - i * 0.0035, zc))
-        bends.append([(0.0125, -0.0085 - r + 0.001, zc - 0.010), (0.0265 + r * 0.8, 0.010, zc - 0.014), (0.0255 + r * 0.75, 0.030 - short, zc - 0.016)])
-    wrist = (-0.064, -0.050, z + 0.082)
-    thumb = [(-0.0480, -0.006, z + 0.030), (-0.0425, 0.0165, z + 0.000), (-0.0385, 0.0245, z - 0.031)]
-    return hand(knuckles, (-0.80, -0.58, 0.05), wrist, (-0.205, -0.265, 0.16), bends, thumb)
+        low = y + 0.031 - i * 0.0202
+        zc = z + (y - low) * lean
+        short = [0.0, 0.0, 0.001, 0.004][i]
+        knuckles.append((x - half - r - 0.0045, low + 0.004, zc - deep * 0.50))
+        bends.append([(x - half * 0.80, low, zc - deep - r - 0.0055), (x + half + r * 0.55, low - 0.002, zc - deep * 0.80 + short), (x + half + r * 0.85, low - 0.003, zc - deep * 0.55 + 0.018)])
+    wrist = (x - half - 0.021, y - 0.022, z + deep + 0.052)
+    thumb = [(x - 0.004, y + 0.022, z + deep + 0.013), (x + half + 0.010, y + 0.027, z + deep * 0.35), (x + half + 0.0125, y + 0.024, z - deep * 0.55 - 0.012)]
+    return hand(knuckles, (-0.95, 0.10, 0.28), wrist, elbow, bends, thumb)
+
+
+def grip_ahead(z):
+    """L'impugnatura verticale sotto il paramano, sulla sua slitta."""
+    parts = [box((0, 0.0015, z), (0.024, 0.0075, 0.062), "acciaio", 0.0012)]
+    parts.append(box((0, -0.0045, z), (0.0285, 0.0075, 0.046), "polimero", 0.0018))
+    rings = []
+    for i in range(27):
+        t = i / 26
+        y, zc = -0.006 - 0.084 * t, z + 0.013 * t
+        wide = 0.0135 + 0.0014 * math.sin(t * math.pi) + 0.0016 * t ** 6 - (0.004 if i == 26 else 0)
+        deep = 0.0165 + 0.0011 * math.sin(t * math.tau * 2.1 + 0.4) + 0.002 * t ** 6 - (0.004 if i == 26 else 0)
+        ring = []
+        for j in range(36):
+            c, s = math.cos(math.tau * j / 36), math.sin(math.tau * j / 36)
+            k = (abs(c) ** 2.5 + abs(s) ** 2.5) ** (-1 / 2.5)
+            ring.append((s * k * wide, y, zc + c * k * deep))
+        rings.append(ring)
+    parts.append(ring_solid(rings, "polimero", smooth=True))
+    return parts
 
 
 # --- la pistola ---------------------------------------------------------------
@@ -981,7 +1003,7 @@ def lighten(path):
 
 
 VIEWS = {
-    "corso": [((0.0, 0.094, 0.17), (0, 0.094, -0.5), 24), ((0.95, 0.12, -0.17), (0, -0.02, -0.17), 34), ((-0.10, 0.17, 0.33), (0.01, 0.0, -0.35), 24), ((-0.55, 0.12, -0.45), (0, 0, -0.2), 30), ((0.30, -0.28, -0.55), (0, -0.02, -0.25), 34)],
+    "corso": [((0.0, 0.094, 0.17), (0, 0.094, -0.5), 24), ((0.95, 0.12, -0.17), (0, -0.02, -0.17), 34), ((-0.16, 0.13, 0.30), (-0.02, 0.01, -0.35), 26), ((-0.55, 0.12, -0.45), (0, 0, -0.2), 30), ((0.30, -0.28, -0.55), (0, -0.02, -0.25), 34)],
     "pigna": [((0.42, 0.05, -0.06), (0, -0.035, -0.05), 34), ((-0.10, 0.13, 0.32), (0.0, -0.01, -0.15), 30), ((-0.3, 0.05, -0.2), (0, -0.03, -0.02), 30)],
 }
 

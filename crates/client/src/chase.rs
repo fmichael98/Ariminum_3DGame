@@ -188,7 +188,7 @@ fn follow(
         let wanted = heading(&pose, drive.car());
         let before = eyes.yaw.unwrap_or(wanted);
         // Close enough behind to be always behind, far enough to see it turn.
-        let yaw = wrap_angle(before + wrap_angle(wanted - before) * soft(8.0));
+        let yaw = wrap_angle(before + wrap_angle(wanted - before) * soft(5.5));
         let slope = pose.pitch.clamp(-0.25, 0.25);
         let slope = eyes.slope + (slope - eyes.slope) * soft(3.0);
         (eyes.yaw, eyes.slope) = (Some(yaw), slope);

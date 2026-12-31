@@ -70,6 +70,25 @@ pub enum Hour {
     Day,
 }
 
+/// The voice of the engine of the car: some to choose from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Motor {
+    /// A light rumble.
+    #[default]
+    Rumble,
+    /// A real car, recorded.
+    Recorded,
+    /// Four cylinders, two on each side.
+    Boxer,
+    /// Six in a row.
+    Six,
+}
+
+impl Motor {
+    /// Every one.
+    pub const ALL: [Self; 4] = [Self::Rumble, Self::Recorded, Self::Boxer, Self::Six];
+}
+
 /// What is played.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Play {
@@ -164,6 +183,8 @@ pub struct Settings {
     pub fullscreen: bool,
     /// The hour of the day.
     pub hour: Hour,
+    /// The voice of the engine.
+    pub motor: Motor,
     /// What is played.
     pub play: Play,
     /// How good the opponents are.
@@ -183,6 +204,7 @@ impl Default for Settings {
             vsync: true,
             fullscreen: true,
             hour: Hour::default(),
+            motor: Motor::default(),
             play: Play::default(),
             level: Level::default(),
             place: String::new(),
@@ -204,6 +226,7 @@ pub fn next_of<T: Copy + PartialEq>(all: &[T], now: T, steps: i32) -> T {
 
 const QUALITIES: [&str; 3] = ["bassa", "media", "alta"];
 const HOURS: [&str; 2] = ["notte", "giorno"];
+const MOTORS: [&str; 4] = ["rombo", "registrato", "boxer", "sei"];
 const PLAYS: [&str; 4] = ["tutti", "squadre", "poligono", "guida"];
 const LEVEL_NAMES: [&str; 3] = ["facili", "normali", "difficili"];
 
@@ -239,6 +262,9 @@ impl Settings {
                 "sincronia" => read.vsync = yes.unwrap_or(read.vsync),
                 "schermo_intero" => read.fullscreen = yes.unwrap_or(read.fullscreen),
                 "ora" => read.hour = named(&Hour::ALL, &HOURS, value).unwrap_or_default(),
+                "motore" => {
+                    read.motor = named(&Motor::ALL, &MOTORS, value).unwrap_or_default();
+                }
                 "gioco" => read.play = named(&Play::ALL, &PLAYS, value).unwrap_or_default(),
                 "avversari" => {
                     read.level = named(&LEVELS, &LEVEL_NAMES, value).unwrap_or_default();
@@ -255,7 +281,7 @@ impl Settings {
         let yes = |value| if value { "si" } else { "no" };
         format!(
             "mouse = {:.1}\nvisuale = {:.0}\nvolume = {:.2}\ngrafica = {}\nrisoluzione = {}\nsincronia = {}\n\
-             schermo_intero = {}\nora = {}\ngioco = {}\navversari = {}\nluogo = {}\n",
+             schermo_intero = {}\nora = {}\nmotore = {}\ngioco = {}\navversari = {}\nluogo = {}\n",
             self.mouse.get(),
             self.view.get(),
             self.volume.get(),
@@ -264,6 +290,7 @@ impl Settings {
             yes(self.vsync),
             yes(self.fullscreen),
             HOURS[index_in(&Hour::ALL, &self.hour)],
+            MOTORS[index_in(&Motor::ALL, &self.motor)],
             PLAYS[index_in(&Play::ALL, &self.play)],
             LEVEL_NAMES[index_in(&LEVELS, &self.level)],
             self.place,
@@ -301,6 +328,7 @@ mod tests {
             vsync: true,
             fullscreen: false,
             hour: Hour::Day,
+            motor: Motor::Boxer,
             play: Play::Sides,
             level: Level::Hard,
             place: "Arco d'Augusto".to_owned(),
@@ -312,6 +340,7 @@ mod tests {
         let back = Settings::read(&settings.write());
         assert_eq!(back.write(), settings.write());
         assert_eq!((back.quality, back.place), (Quality::Low, settings.place));
+        assert_eq!(back.motor, Motor::Boxer);
         assert!((back.mouse.get() - 1.5).abs() < 1e-5);
     }
 

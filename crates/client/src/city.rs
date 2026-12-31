@@ -18,6 +18,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat, T
 use bevy::tasks::ComputeTaskPool;
 use game_app::domain::matter::Matter;
 use game_app::domain::rng::DetRng;
+use game_app::layers;
 use game_app::scenery::{self, Content, Cover, Lamp, Picture, Scenery, Surface, Tree};
 
 use crate::night::{self, HourlyLooks, Lamps, PaintedSky};
@@ -42,6 +43,8 @@ const SHINES: [LinearRgba; 3] = [
     LinearRgba::rgb(1.35, 0.98, 0.58),
     LinearRgba::rgb(0.42, 0.62, 0.95),
 ];
+/// How much farther from the walls the dirt is drawn, in metres.
+const FILM_OUT: f32 = 0.005;
 /// Which part of the windows is lit, and of the shop fronts.
 const AWAKE: f32 = 0.3;
 const OPEN: f32 = 0.42;
@@ -265,8 +268,14 @@ fn room_of(picture: &Picture) -> Picture {
 }
 
 /// Does the heavy work. Slow: call it from a thread of its own.
-pub fn prepare(scenery: Scenery) -> Prepared {
+pub fn prepare(mut scenery: Scenery) -> Prepared {
     let triangles = scenery.triangles();
+    let surfaces = &scenery.surfaces;
+    let lifted = layers::part(&mut scenery.pieces, |piece| {
+        let surface = surfaces.get(piece.surface)?;
+        (surface.cover == Cover::Whole).then(|| rank(&surface.name))
+    });
+    info!("{lifted} faces lay at the very height of another");
     let pool = ComputeTaskPool::get();
     let surfaces = &scenery.surfaces;
     let pieces = pool
@@ -327,7 +336,10 @@ pub fn prepare(scenery: Scenery) -> Prepared {
 }
 
 /// A piece of the package, whole, or divided by who is awake behind it.
-fn dress_piece(piece: scenery::Piece, size: CityPiece, awake: f32, film: bool) -> Vec<Dressed> {
+fn dress_piece(mut piece: scenery::Piece, size: CityPiece, awake: f32, film: bool) -> Vec<Dressed> {
+    if film {
+        farther_out(&mut piece.mesh);
+    }
     let casts_shadow = !film && !is_flat_ground(&piece);
     let paved = !film && matches!(piece.matter, Matter::Paving | Matter::Asphalt);
     let surface = piece.surface;
@@ -351,15 +363,23 @@ fn dress_piece(piece: scenery::Piece, size: CityPiece, awake: f32, film: bool) -
 }
 
 /// Who is seen when two flat things of the map lie at the very same height:
-/// what trims goes over what it trims. Without a rule they flicker. In the
-/// smallest steps of the depth: a hundred are a tenth of a millimetre from ten
-/// metres, and less is lost in the rounding of large triangles.
-fn over(name: &str) -> f32 {
+/// what trims goes over what it trims (see [`layers`]).
+fn rank(name: &str) -> u8 {
     match name {
-        "marble" | "stone" | "limestone" | "sandstone" | "granite" | "kerb" | "paint" => 300.0,
-        "grating" | "metal" | "porphyry" | "porphyry_pointed" => 200.0,
-        "plaster" | "brick" | "pale_brick" | "old_brick" | "worn_brick" | "ashlar" => 100.0,
-        _ => 0.0,
+        "marble" | "stone" | "limestone" | "sandstone" | "granite" | "kerb" | "paint" => 3,
+        "grating" | "metal" | "porphyry" | "porphyry_pointed" => 2,
+        "plaster" | "brick" | "pale_brick" | "old_brick" | "worn_brick" | "ashlar" | "corten" => 1,
+        _ => 0,
+    }
+}
+
+/// The dirt is drawn a few millimetres in front of the walls: from the other
+/// side of a square that is too little. It goes out by as much again.
+fn farther_out(mesh: &mut scenery::Mesh) {
+    for (place, normal) in mesh.positions.iter_mut().zip(&mesh.normals) {
+        for (place, normal) in place.iter_mut().zip(normal) {
+            *place += normal * FILM_OUT;
+        }
     }
 }
 
@@ -376,14 +396,11 @@ fn material_of(surface: &Surface, pictures: &[Handle<Image>]) -> StandardMateria
         occlusion_texture: picture(surface.occlusion_roughness),
         perceptual_roughness: surface.roughness,
         metallic: 0.0,
-        depth_bias: over(&surface.name),
         ..default()
     };
     if surface.cover == Cover::Film {
         return StandardMaterial {
             alpha_mode: AlphaMode::Blend,
-            // Six millimetres are not enough from the other side of a square.
-            depth_bias: 600.0,
             ..base
         };
     }
@@ -567,9 +584,10 @@ mod tests {
         assert!(new.base_color_texture.is_some() && new.normal_map_texture.is_none());
         let marble = material_of(&surface("marble", Cover::Whole), &pictures);
         let slabs = material_of(&surface("slabs", Cover::Whole), &pictures);
-        assert!(marble.depth_bias > slabs.depth_bias, "one of the two wins");
+        assert!(rank("marble") > rank("slabs"), "one of the two wins");
+        // Written in the depth it would be centimetres, on what is near.
+        assert_eq!((marble.depth_bias, slabs.depth_bias), (0.0, 0.0));
         let dirt = material_of(&surface("stains", Cover::Film), &pictures);
-        assert!(dirt.depth_bias > marble.depth_bias);
         assert_eq!(
             (dirt.alpha_mode, new.alpha_mode),
             (AlphaMode::Blend, AlphaMode::Opaque)

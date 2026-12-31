@@ -1,25 +1,45 @@
 //! The voice of the car: the engine, the tyres on the ground and when they
-//! slide. Loops made here from numbers, bent as the car goes.
+//! slide. Loops, bent as the car goes.
 //!
-//! The engine is not a chord: every firing is a bang of its own, never quite
-//! on time nor as strong as the one before, that goes through a pipe. The
-//! pipe is as long at every speed, so there is a loop for every few hundred
-//! revs, and each is bent only as far as the next.
+//! The loops of the engine are files (`scripts/suoni_motore.py` makes them):
+//! some voices to choose from, each with a loop for every few hundred revs,
+//! so that none is bent farther than the next.
 
 use bevy::audio::{AudioSource, Volume};
 use bevy::prelude::*;
 use game_app::domain::matter::Matter;
 use game_app::domain::rng::DetRng;
+use game_app::settings::{Motor, next_of};
 
 use crate::car::is_driving;
+use crate::config::Choices;
 use crate::flow::{Paused, Screen, Session, Step};
+use crate::pad;
 use crate::sound::{RATE, Wave};
 
-/// The revs the loops of the engine are made at, in turns a minute.
-const MADE_AT: [f32; 5] = [850.0, 1350.0, 2050.0, 2950.0, 4100.0];
-/// Those of an engine that nobody asks anything, and the most.
-const IDLE: f32 = 850.0;
-const MOST: f32 = 4300.0;
+/// The revs of an engine that nobody asks anything, and the most one hears.
+const IDLE: f32 = 800.0;
+const MOST: f32 = 3400.0;
+/// How loud the engine is: always, with the accelerator down, at the most
+/// revs. It is there under the rest, it does not cover it.
+const LOUD: [f32; 3] = [0.30, 0.22, 0.08];
+
+/// The files of a voice, and the revs each was made at.
+fn voice(motor: Motor) -> (&'static str, &'static [f32]) {
+    match motor {
+        Motor::Rumble => ("rombo", &[800.0, 1250.0, 1900.0, 2700.0, 3700.0]),
+        Motor::Recorded => ("registrato", &[2520.0]),
+        Motor::Boxer => ("boxer", &[1000.0, 1500.0, 2000.0, 3000.0, 4000.0]),
+        Motor::Six => ("sei", &[1000.0, 1500.0, 2000.0, 3000.0, 3500.0]),
+    }
+}
+
+/// How far a loop is bent for these revs. One alone does not follow them all
+/// the way: too slow it is no engine any more.
+fn bend_of(revs: f32, made: f32, alone: bool) -> f32 {
+    let whole = revs / made;
+    if alone { whole.powf(0.8) } else { whole }
+}
 
 /// A loop, and what it is of.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +60,8 @@ struct Loops(Vec<(Loop, Handle<AudioSource>)>);
 struct Heard {
     revs: f32,
     gas: f32,
+    /// Which engine is running.
+    motor: Option<Motor>,
 }
 
 /// See the [module docs](self).
@@ -53,126 +75,29 @@ impl Plugin for EnginePlugin {
             .add_systems(OnEnter(Screen::Playing), start.run_if(is_driving))
             .add_systems(
                 Update,
-                bend.in_set(Step::View)
+                (
+                    choose.in_set(Step::Input),
+                    (run, bend).chain().in_set(Step::View),
+                )
                     .run_if(in_state(Screen::Playing))
                     .run_if(is_driving),
             );
     }
 }
 
-/// The notes of the exhaust pipe: pitch, how long it rings (in turns of it)
-/// and how loud. They stay where they are whatever the revs.
-const PIPE: [(f32, f32, f32); 6] = [
-    (74.0, 1.3, 1.0),
-    (132.0, 1.6, 1.25),
-    (235.0, 1.9, 1.35),
-    (410.0, 2.2, 1.2),
-    (720.0, 2.6, 0.9),
-    (1250.0, 2.8, 0.6),
-];
-
-/// Something that rings at a pitch when it is struck.
-#[derive(Debug, Clone, Copy)]
-struct Ringing {
-    /// What comes back of the last two samples, and what goes in.
-    back: (f32, f32),
-    into: f32,
-    was: (f32, f32),
-}
-
-impl Ringing {
-    fn new((pitch, turns, loud): (f32, f32, f32)) -> Self {
-        let angle = core::f32::consts::TAU * pitch / RATE as f32;
-        let keeps = (-angle / (2.0 * turns)).exp();
-        Self {
-            back: (2.0 * keeps * angle.cos(), -keeps * keeps),
-            // As loud as it is said to be, struck at its own pitch.
-            into: loud * (1.0 - keeps) * 2.0 * angle.sin(),
-            was: (0.0, 0.0),
-        }
-    }
-
-    fn hear(&mut self, struck: f32) -> f32 {
-        let now = struck * self.into + self.was.0 * self.back.0 + self.was.1 * self.back.1;
-        self.was = (now, self.was.0);
-        now
-    }
-}
-
-/// Four cylinders at these revs, for some whole turns: it closes on itself.
-fn engine(revs: f32) -> Vec<f32> {
-    let mut rng = DetRng::new(0xD_1E5E1 ^ u64::from(revs as u32));
-    // Two firings a turn; three seconds or so of them, four by four.
-    let gap = RATE as f32 * 30.0 / revs;
-    let firings = ((RATE as f32 * 3.2 / gap / 4.0).round() * 4.0) as usize;
-    let count = (gap * firings as f32) as usize;
-    let quick = ((revs - IDLE) / (MOST - IDLE)).clamp(0.0, 1.0);
-    // No two cylinders are alike: it is what makes it rumble.
-    let habits: [(f32, f32); 4] =
-        core::array::from_fn(|_| (rng.between(-0.05, 0.05), rng.between(0.62, 1.0)));
-    let (mut bang, mut knock) = (vec![0.0_f32; count], vec![0.0_f32; count]);
-    let rise = RATE as f32 * (0.0016 - 0.0009 * quick);
-    let unsure = 0.03 + 0.025 * quick;
-    for firing in 0..firings {
-        let (late, strong) = habits[firing % 4];
-        let at = (firing as f32 + late + rng.between(-unsure, unsure)) * gap;
-        let strong = strong * rng.between(0.65, 1.12);
-        let from = at.max(0.0) as usize;
-        for step in 0..(rise * 9.0) as usize {
-            let part = step as f32 / rise;
-            bang[(from + step) % count] += strong * part * (1.0 - part).exp();
-            knock[(from + step) % count] += strong * (-part * 1.3).exp();
-        }
-    }
-    let hiss = even(rounded(&mut rng, count, 250.0, 2400.0));
-    let clatter = even(rounded(&mut rng, count, 1500.0, 5200.0));
-    let gas: Vec<f32> = (hiss.iter().zip(&bang))
-        .map(|(hiss, bang)| hiss * (0.05 + 0.30 * bang) * (0.45 + 0.55 * quick))
-        .collect();
-    let mut pipe = PIPE.map(Ringing::new);
-    let mut rung = vec![0.0_f32; count];
-    // Twice round: the second time the pipe already rings from the first.
-    for at in (0..count).chain(0..count) {
-        // What one hears is how quickly the pressure changes, not how high
-        // it is.
-        let change = (bang[at] - bang[(at + count - 1) % count]) * rise * 0.55;
-        let struck = change + gas[at] * 0.55;
-        rung[at] = pipe.iter_mut().map(|one| one.hear(struck)).sum();
-    }
-    let rung = even(rung);
-    (0..count)
-        .map(|at| {
-            // Hard pushed, it growls.
-            let voice = (rung[at] * (0.5 + 0.2 * quick)).tanh();
-            let block = clatter[at] * knock[at] * (0.10 - 0.05 * quick);
-            voice + gas[at] * (0.45 + 0.35 * quick) + block
-        })
-        .collect()
-}
-
-/// The same sound, as strong as one on average.
-fn even(mut sound: Vec<f32>) -> Vec<f32> {
-    let whole: f32 = sound.iter().map(|sample| sample * sample).sum();
-    let strong = (whole / sound.len().max(1) as f32).sqrt().max(1e-9);
-    for sample in &mut sound {
-        *sample /= strong;
-    }
-    sound
-}
-
-/// How loud each loop of the engine is at these revs: two at a time.
-fn shares(revs: f32) -> [f32; MADE_AT.len()] {
-    let mut shares = [0.0; MADE_AT.len()];
-    let last = MADE_AT.len() - 1;
-    let over = MADE_AT.iter().rposition(|made| *made <= revs).unwrap_or(0);
-    if over == last {
-        shares[last] = 1.0;
-        return shares;
-    }
-    let part = (revs / MADE_AT[over]).ln() / (MADE_AT[over + 1] / MADE_AT[over]).ln();
+/// How loud a loop of the engine is at these revs: two at a time.
+fn share(made: &[f32], index: usize, revs: f32) -> f32 {
+    let over = made.iter().rposition(|one| *one <= revs).unwrap_or(0);
+    let Some((from, to)) = made.get(over).zip(made.get(over + 1)) else {
+        return if index == over { 1.0 } else { 0.0 };
+    };
+    let part = (revs / from).ln() / (to / from).ln();
     let part = part.clamp(0.0, 1.0) * core::f32::consts::FRAC_PI_2;
-    (shares[over], shares[over + 1]) = (part.cos(), part.sin());
-    shares
+    match index {
+        _ if index == over => part.cos(),
+        _ if index == over + 1 => part.sin(),
+        _ => 0.0,
+    }
 }
 
 /// Noise between two pitches that ends where it begins.
@@ -220,33 +145,72 @@ fn make(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>) {
         noise + tone * 0.05 * (1.0 + (time * 7.0 * core::f32::consts::TAU).sin() * 0.5)
     });
     let skid = Wave(skid.collect()).looped(0.8);
-    let mut loops = vec![
+    let loops = vec![
         (Loop::Road, sources.add(road)),
         (Loop::Skid, sources.add(skid)),
         (Loop::Leaves, sources.add(leaves)),
     ];
-    for (index, revs) in MADE_AT.into_iter().enumerate() {
-        let sound = Wave(engine(revs)).looped(0.9);
-        loops.push((Loop::Engine(index), sources.add(sound)));
-    }
     commands.insert_resource(Loops(loops));
 }
 
 fn start(mut commands: Commands, loops: Res<Loops>, mut heard: ResMut<Heard>) {
     *heard = Heard {
         revs: IDLE,
-        gas: 0.0,
+        ..default()
     };
     for (of, sound) in &loops.0 {
-        commands.spawn((
-            *of,
-            DespawnOnExit(Screen::Playing),
-            AudioPlayer(sound.clone()),
-            PlaybackSettings {
-                volume: Volume::SILENT,
-                ..PlaybackSettings::LOOP
-            },
-        ));
+        commands.spawn(silent(*of, sound.clone()));
+    }
+}
+
+/// A loop that goes on, and is not heard until somebody turns it up.
+fn silent(of: Loop, sound: Handle<AudioSource>) -> impl Bundle {
+    (
+        of,
+        DespawnOnExit(Screen::Playing),
+        AudioPlayer(sound),
+        PlaybackSettings {
+            volume: Volume::SILENT,
+            ..PlaybackSettings::LOOP
+        },
+    )
+}
+
+/// N, or up on the cross of the pad: the next voice.
+fn choose(
+    keys: Res<ButtonInput<KeyCode>>,
+    pads: Query<&Gamepad>,
+    paused: Res<Paused>,
+    mut choices: ResMut<Choices>,
+) {
+    let asked = keys.just_pressed(KeyCode::KeyN) || pad::pressed(&pads, GamepadButton::DPadUp);
+    if asked && !paused.0 {
+        choices.0.motor = next_of(&Motor::ALL, choices.0.motor, 1);
+    }
+}
+
+/// The engine that was chosen is the one that runs.
+fn run(
+    choices: Res<Choices>,
+    assets: Res<AssetServer>,
+    running: Query<(Entity, &Loop)>,
+    mut heard: ResMut<Heard>,
+    mut commands: Commands,
+) {
+    let motor = choices.0.motor;
+    if heard.motor == Some(motor) {
+        return;
+    }
+    heard.motor = Some(motor);
+    for (entity, of) in &running {
+        if matches!(of, Loop::Engine(_)) {
+            commands.entity(entity).despawn();
+        }
+    }
+    let (name, made) = voice(motor);
+    for index in 0..made.len() {
+        let sound = assets.load(format!("suoni/motore/{name}_{}.wav", index + 1));
+        commands.spawn(silent(Loop::Engine(index), sound));
     }
 }
 
@@ -263,10 +227,13 @@ fn bend(
     };
     let car = drive.car();
     let soft = |pace: f32| 1.0 - (-pace * time.delta_secs()).exp();
-    let revs = (IDLE + (MOST - IDLE) * car.gear().1).max(IDLE + 900.0 * car.gas());
-    heard.revs += (revs - heard.revs) * soft(9.0);
-    heard.gas += (car.gas() - heard.gas) * soft(8.0);
-    let shares = shares(heard.revs);
+    let Some((_, made)) = heard.motor.map(voice) else {
+        return;
+    };
+    let revs = (IDLE + (MOST - IDLE) * car.gear().1).max(IDLE + 550.0 * car.gas());
+    heard.revs += (revs - heard.revs) * soft(7.0);
+    let gas = if car.is_changing() { 0.0 } else { car.gas() };
+    heard.gas += (gas - heard.gas) * soft(6.0);
     // No engine turns as evenly as a clock.
     let now = time.elapsed_secs();
     let uneven = 1.0 + 0.004 * (now * 5.3).sin() + 0.003 * (now * 12.7 + 1.0).sin();
@@ -276,11 +243,11 @@ fn bend(
         let (loud, pitch) = match of {
             _ if paused.0 => (0.0, 1.0),
             Loop::Engine(index) => {
-                let high = heard.revs / MOST;
-                let loud = 0.13 + 0.20 * heard.gas + 0.12 * high;
-                let share = shares.get(*index).copied().unwrap_or(0.0);
-                let made = MADE_AT.get(*index).copied().unwrap_or(IDLE);
-                (loud * share, heard.revs / made * uneven)
+                let [always, pushed, high] = LOUD;
+                let loud = always + pushed * heard.gas + high * heard.revs / MOST;
+                let at = made.get(*index).copied().unwrap_or(IDLE);
+                let pitch = bend_of(heard.revs, at, made.len() == 1);
+                (loud * share(made, *index, heard.revs), pitch * uneven)
             }
             Loop::Road => (0.42 * fast.sqrt() * fast.min(1.0), 0.8 + 0.7 * fast),
             Loop::Skid if dry => (0.34 * car.sliding(), 0.85 + 0.35 * fast),
@@ -309,34 +276,47 @@ mod tests {
     }
 
     #[test]
-    fn the_engine_closes_on_itself_and_is_not_an_organ() {
-        for revs in MADE_AT {
-            let sound = engine(revs);
-            assert!(sound.iter().all(|sample| sample.is_finite()));
-            let step = |pair: &[f32]| (pair[0] - pair[1]).abs();
-            let usual = sound.windows(2).map(step).fold(0.0, f32::max);
-            let seam = step(&[sound[sound.len() - 1], sound[0]]);
-            assert!(seam <= usual * 1.01, "{revs}: {seam} against {usual}");
-            // A chord is the same every two turns; bangs are alike, no more.
-            let turns = (RATE as f32 * 120.0 / revs).round() as usize;
-            let (mut alike, mut whole) = (0.0_f64, 0.0_f64);
-            for (one, other) in sound.iter().zip(&sound[turns..]) {
-                alike += f64::from(one * other);
-                whole += f64::from(one * one);
+    fn the_loops_of_the_engine_take_turns() {
+        for motor in Motor::ALL {
+            let (_, made) = voice(motor);
+            assert!(made.is_sorted());
+            for revs in [600.0, IDLE, 1000.0, 1900.0, 2600.0, MOST, 4300.0] {
+                let shares: Vec<f32> = (0..made.len())
+                    .map(|index| share(made, index, revs))
+                    .collect();
+                let power: f32 = shares.iter().map(|share| share * share).sum();
+                assert!((power - 1.0).abs() < 1e-4, "{motor:?} {revs}: {shares:?}");
+                assert!(shares.iter().filter(|share| **share > 0.0).count() <= 2);
             }
-            let alike = alike / whole;
-            assert!((0.4..0.92).contains(&alike), "{revs}: {alike}");
         }
     }
 
     #[test]
-    fn the_loops_of_the_engine_take_turns() {
-        for revs in [700.0, 850.0, 1000.0, 2050.0, 3500.0, 4300.0] {
-            let shares = shares(revs);
-            let power: f32 = shares.iter().map(|share| share * share).sum();
-            assert!((power - 1.0).abs() < 1e-4, "{revs}: {shares:?}");
-            assert!(shares.iter().filter(|share| **share > 0.0).count() <= 2);
+    fn no_loop_is_bent_until_it_is_something_else() {
+        for motor in Motor::ALL {
+            let (name, made) = voice(motor);
+            for step in 0..=20 {
+                let revs = IDLE + (MOST - IDLE) * step as f32 / 20.0;
+                for (index, at) in made.iter().enumerate() {
+                    if share(made, index, revs) > 0.02 {
+                        let bent = bend_of(revs, *at, made.len() == 1);
+                        assert!((0.38..1.7).contains(&bent), "{name} {revs}: {bent}");
+                    }
+                }
+            }
         }
-        assert_eq!(shares(MADE_AT[2])[2], 1.0);
+    }
+
+    #[test]
+    fn every_voice_has_its_files() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let folder = folder.join("../../assets/suoni/motore");
+        for motor in Motor::ALL {
+            let (name, made) = voice(motor);
+            for index in 1..=made.len() {
+                let file = folder.join(format!("{name}_{index}.wav"));
+                assert!(file.is_file(), "{}", file.display());
+            }
+        }
     }
 }

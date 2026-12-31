@@ -11,6 +11,7 @@ use game_app::session::Session;
 use game_domain::body::{Body, Moves, RADIUS, TALL};
 use game_domain::car::Bump;
 use game_domain::drive::{Drive, DriveEvent};
+use game_domain::math::to_world;
 use game_domain::matter::Matter;
 use game_domain::mind::Level;
 use game_domain::nav::Footpaths;
@@ -534,4 +535,73 @@ fn cars_go_around_the_real_city() {
     let each = started.elapsed().as_secs_f64() * 1000.0 / f64::from(steps);
     println!("{begun} cars, {driven:.0} m, {each:.4} ms a step");
     assert!(begun * 10 >= world.places().len() * 9);
+}
+
+/// Dropped from the sky over the houses, one stands on their roofs and
+/// walks about, never inside them.
+#[test]
+#[ignore = "needs the package of the map (GAME_MAP)"]
+fn the_roofs_carry_who_walks_on_them() {
+    let folder = std::env::var_os("GAME_MAP").expect("GAME_MAP says where the package is");
+    let world = Package(folder.into())
+        .read(&mut |_| ())
+        .expect("the city")
+        .world;
+    let middle = world.place("Piazza Cavour").expect("a place").at;
+    let mut rng = DetRng::new(11);
+    let ghost = Moves {
+        ghost: true,
+        ..Moves::default()
+    };
+    let up = Moves {
+        boost: true,
+        sprint: true,
+        ..Moves::default()
+    };
+    let (mut roofs, mut under, mut steps, mut slowest) = (0, 0, 0, 0.0_f32);
+    for _ in 0..400 {
+        let off = Vec2::new(rng.between(-350.0, 350.0), rng.between(-350.0, 350.0));
+        let mut body = Body::standing(&world, middle + off, rng.between(-3.0, 3.0));
+        body.step(&world, &ghost, false, &mut Vec::new());
+        for _ in 0..80 {
+            body.step(&world, &up, false, &mut Vec::new());
+        }
+        body.step(&world, &ghost, false, &mut Vec::new());
+        for _ in 0..400 {
+            body.step(&world, &Moves::default(), false, &mut Vec::new());
+        }
+        let ground = |body: &Body| world.walkable().terrain().height_at(body.at());
+        if body.feet() < ground(&body) + 3.0 {
+            continue;
+        }
+        roofs += 1;
+        let ahead = Moves {
+            forward: Axis::clamped(1.0),
+            ..Moves::default()
+        };
+        for _ in 0..240 {
+            let started = std::time::Instant::now();
+            body.step(&world, &ahead, false, &mut Vec::new());
+            slowest = slowest.max(started.elapsed().as_secs_f32());
+            steps += 1;
+        }
+        // On the ground again it must be outdoors: under an eave, not farther.
+        let roofed = |off: Vec2| {
+            let from = to_world(body.at() + off, body.feet() + 60.0);
+            let down = Ray::new(from, -Vec3::Y).expect("down");
+            let over = world.solid().first_hit(&down, 58.0);
+            over.is_some_and(|hit| hit.matter == Matter::Terracotta)
+        };
+        let around = (0..8).map(|turn| Vec2::from_angle(turn as f32 * 0.785) * 1.1);
+        let inside = body.feet() < ground(&body) + 1.0 && around.into_iter().all(roofed);
+        if inside {
+            println!("inside at {}, {:.2}", body.at(), body.feet());
+        }
+        under += usize::from(inside);
+    }
+    println!(
+        "{roofs} roofs, {steps} steps, the slowest {:.2} ms, {under} ended under one",
+        slowest * 1000.0
+    );
+    assert!(roofs > 100 && under <= roofs / 20);
 }
