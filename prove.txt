@@ -1,0 +1,297 @@
+   Compiling game-domain v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/domain)
+   Compiling ariminum-core v0.2.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/server-core)
+   Compiling xtask v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/xtask)
+   Compiling ariminum v0.2.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/server)
+   Compiling game-app v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/app)
+   Compiling game-map v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/map)
+   Compiling game-lite v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/lite)
+   Compiling game-browser v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/browser)
+    Finished `test` profile [unoptimized] target(s) in 8.60s
+     Running unittests src/main.rs (target/debug/build/ariminum/6e8960613b03c841/out/ariminum-6e8960613b03c841)
+
+running 25 tests
+test config::tests::a_config_like_the_installed_one_is_read ... ok
+test config::tests::a_password_written_in_clear_is_refused_and_not_repeated ... ok
+test config::tests::a_bad_config_says_what_is_wrong ... ok
+test config::tests::what_is_not_said_has_its_default_and_what_must_be_said_is_asked_for ... ok
+test files::tests::a_path_is_made_of_plain_names_and_a_folder_means_its_index ... ok
+test files::tests::a_path_that_tries_to_leave_the_folder_is_not_a_path ... ok
+test files::tests::the_extension_says_what_a_file_is ... ok
+test locks::tests::an_invented_password_is_long_and_never_the_same ... ok
+test locks::tests::a_signature_is_of_its_words_and_of_its_key ... ok
+test files::tests::a_file_is_found_with_its_length_and_a_tag_that_follows_its_content ... ok
+test site::tests::a_form_is_read_as_browsers_write_it ... ok
+test book::tests::what_is_written_is_read_back_and_nobody_else_reads_it ... ok
+test site::tests::what_changes_something_has_to_come_from_our_page ... ok
+test serve::tests::over_a_real_socket_the_answers_are_proper_http ... ok
+test locks::tests::the_right_password_and_only_that ... ok
+test site::tests::a_map_that_is_sent_is_the_one_of_everybody_and_who_plays_goes_on ... ok
+test site::tests::without_a_name_and_a_password_one_sees_the_door_and_nothing_else ... ok
+test site::tests::who_has_a_password_that_was_given_only_chooses_another ... ok
+test site::tests::who_keeps_trying_waits_even_with_the_right_one ... ok
+test workshop::tests::a_map_that_is_sent_is_prepared_used_and_remembered ... ok
+test workshop::tests::what_is_too_long_or_stops_half_way_is_not_taken ... ok
+test workshop::tests::what_the_cook_says_is_a_part_and_some_words ... ok
+test workshop::tests::one_at_a_time_and_one_can_give_up ... ok
+test workshop::tests::a_map_that_is_not_one_changes_nothing ... ok
+test site::tests::who_plays_plays_and_does_not_look_after_the_others ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.86s
+
+     Running unittests src/lib.rs (target/debug/build/ariminum-core/7bc089d10f5fb6d4/out/ariminum_core-7bc089d10f5fb6d4)
+
+running 12 tests
+test accounts::tests::a_session_is_good_until_its_date_and_cannot_be_made_up ... ok
+test accounts::tests::the_password_there_was_becomes_the_one_of_the_first_administrator ... ok
+test accounts::tests::somebody_always_keeps_the_keys ... ok
+test accounts::tests::what_is_not_written_has_not_happened ... ok
+test accounts::tests::who_is_new_chooses_a_password_before_anything_else ... ok
+test maps::tests::a_map_that_is_gone_or_of_another_version_is_not_used ... ok
+test accounts::tests::who_is_shut_out_or_removed_is_out_at_once ... ok
+test maps::tests::the_last_two_are_kept_and_one_goes_back_with_a_press ... ok
+test maps::tests::an_update_of_the_game_takes_over_only_with_a_newer_map ... ok
+test throttle::tests::who_keeps_trying_waits ... ok
+test user::tests::a_name_is_kept_in_small_letters_and_has_no_surprises ... ok
+test user::tests::a_password_is_long_enough_and_a_new_one ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/game-app/5f7c0a8de2712190/out/game_app-5f7c0a8de2712190)
+
+running 22 tests
+test chart::tests::a_triangle_covers_the_middles_it_holds ... ok
+test layers::tests::the_trim_goes_a_hair_over_what_it_coincides_with ... ok
+test pace::tests::a_quick_card_draws_everything ... ok
+test pace::tests::who_does_not_know_does_nothing ... ok
+test seen::tests::a_click_shorter_than_a_step_is_not_lost_and_counts_once ... ok
+test layers::tests::what_is_under_stays_under ... ok
+test seen::tests::nothing_shakes_while_the_game_waits ... ok
+test seen::tests::the_eyes_are_drawn_between_two_steps ... ok
+test pace::tests::a_slow_card_draws_less_and_settles ... ok
+test session::tests::a_run_starts_loaded_and_shooting_stops_a_sprint ... ok
+test session::tests::a_shot_at_the_head_brings_the_target_down ... ok
+test chart::tests::roads_are_where_they_are ... ok
+test session::tests::a_wall_is_hit_with_its_matter_and_stops_what_is_behind ... ok
+test session::tests::one_drives_from_a_street_near_the_place ... ok
+test session::tests::the_same_inputs_give_the_same_game ... ok
+test session::tests::unknown_places_are_refused ... ok
+test settings::tests::choices_go_around ... ok
+test settings::tests::nonsense_leaves_the_usual ... ok
+test settings::tests::what_is_written_is_read_back ... ok
+test session::tests::a_match_in_the_whole_city_needs_no_place ... ok
+test session::tests::a_match_is_played_and_played_again ... ok
+test session::tests::the_yard_is_an_arena ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/build/game-browser/f1a58824bb05cb77/out/game_browser-f1a58824bb05cb77)
+
+running 7 tests
+test commands::tests::a_row_becomes_what_was_asked ... ok
+test commands::tests::fewer_numbers_are_an_error ... ok
+test play::tests::a_game_that_does_not_begin_leaves_the_one_there_was ... ok
+test play::tests::the_mouse_is_seen_before_the_step_that_takes_it ... ok
+test play::tests::a_zone_that_arrives_is_added_without_a_copy_of_the_city ... ok
+test play::tests::time_passes_in_whole_steps_whatever_the_screen_does ... ok
+test play::tests::a_car_goes_and_the_page_sees_it ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/game-domain/b94ad8c8ae88a161/out/game_domain-b94ad8c8ae88a161)
+
+running 92 tests
+test body::tests::a_ghost_goes_through_the_house_and_falls_when_it_stops ... ok
+test body::tests::a_jump_goes_over_the_parapet_and_comes_down ... ok
+test body::tests::a_sprint_becomes_a_slide_that_ends_crouched ... ok
+test body::tests::a_held_jump_goes_much_higher_and_then_one_has_to_rest ... ok
+test body::tests::each_gait_has_its_pace_and_steps_are_heard ... ok
+test body::tests::a_wall_stops_and_lets_slide_along ... ok
+test body::tests::knees_up_one_gets_over_what_a_jump_does_not ... ok
+test body::tests::nonsense_does_not_turn_the_head_and_looking_has_a_limit ... ok
+test body::tests::steps_are_climbed_and_the_road_is_lower ... ok
+test body::tests::one_jumps_on_a_block_walks_on_it_and_off ... ok
+test body::tests::one_walks_up_a_roof_and_falls_off_its_edge ... ok
+test body::tests::who_jumps_against_a_floor_ends_on_it_and_never_inside ... ok
+test car::tests::a_street_corner_takes_little_more_than_a_second ... ok
+test car::tests::a_hedge_only_slows_it ... ok
+test car::tests::a_step_shakes_it_and_a_slope_does_not_move_it ... ok
+test car::tests::from_side_to_side_it_does_not_swing_out ... ok
+test car::tests::it_backs_with_the_pedal_that_brakes ... ok
+test car::tests::a_key_is_not_a_jerk_and_let_go_it_goes_straight ... ok
+test car::tests::braking_in_a_bend_it_still_turns_and_the_tail_stays_behind ... ok
+test car::tests::braking_it_keeps_its_line ... ok
+test car::tests::it_stands_still_until_somebody_drives ... ok
+test car::tests::it_changes_gear_once_and_not_back_and_forth ... ok
+test car::tests::it_takes_the_corners_of_an_old_town ... ok
+test car::tests::one_sees_the_wheels_turned ... ok
+test car::tests::the_hand_brake_turns_it_round_and_let_go_it_drives_on ... ok
+test car::tests::it_goes_and_stops_like_a_car ... ok
+test drive::tests::one_begins_in_the_nearest_street ... ok
+test drive::tests::one_begins_under_the_sky ... ok
+test drive::tests::who_ends_in_the_river_is_put_back_on_the_road ... ok
+test car::tests::walls_stop_it_and_are_heard ... ok
+test car::tests::the_same_pedals_give_the_same_road ... ok
+test drive::tests::who_is_stuck_asks_to_be_put_back ... ok
+test fighter::tests::a_shot_meets_head_trunk_or_legs ... ok
+test fighter::tests::three_shots_in_the_chest_or_one_in_the_head_bring_down ... ok
+test fighter::tests::who_is_left_alone_recovers ... ok
+test grid::tests::an_empty_grid_has_nothing ... ok
+test grid::tests::what_is_near_is_found_and_what_is_far_is_not ... ok
+test math::tests::angles_wrap_and_vectors_approach ... ok
+test math::tests::the_nearest_point_stays_on_the_segment ... ok
+test math::tests::yaw_and_direction_are_the_same_thing ... ok
+test math::tests::north_is_up_on_the_plan_and_minus_z_in_the_world ... ok
+test matter::tests::names_of_the_package_are_known_and_new_ones_are_other ... ok
+test car::tests::it_turns_in_a_street_and_does_not_spin ... ok
+test nav::tests::a_way_goes_around_the_parapet_one_stride_at_a_time ... ok
+test range::tests::a_run_goes_from_the_countdown_to_the_result ... ok
+test nav::tests::one_gets_everywhere_but_not_into_the_house ... ok
+test range::tests::nowhere_to_stand_is_said ... ok
+test range::tests::hits_are_counted_only_in_a_run_and_heads_are_worth_more ... ok
+test range::tests::targets_stand_free_in_sight_and_apart ... ok
+test rng::tests::the_same_seed_gives_the_same_numbers_within_range ... ok
+test range::tests::the_same_seed_lays_the_same_range ... ok
+test nav::tests::the_whole_yard_is_walked_from_any_point ... ok
+test skirmish::tests::before_the_clock_nobody_moves_and_everybody_is_apart ... ok
+test skirmish::tests::nobody_arrives_looking_at_a_wall ... ok
+test skirmish::tests::nobody_comes_back_at_the_players_shoulders ... ok
+test skirmish::tests::in_the_city_the_match_is_around_the_player ... ok
+test skirmish::tests::nobody_shoots_their_own_side ... ok
+test skirmish::tests::the_same_seed_gives_the_same_match ... ok
+test skirmish::tests::who_falls_in_the_water_goes_down_and_comes_back ... ok
+test skirmish::tests::who_leaves_the_arena_goes_down_after_a_while ... ok
+test solid::tests::a_face_has_one_side ... ok
+test solid::tests::a_part_that_comes_later_stops_shots_like_the_others ... ok
+test solid::tests::a_shot_stops_at_the_first_wall_and_knows_its_matter ... ok
+test solid::tests::bad_triangles_are_refused_and_flat_ones_left_out ... ok
+test solid::tests::the_tree_never_misses ... ok
+test streets::tests::one_is_in_the_nearest_street ... ok
+test target::tests::a_ray_meets_the_torso_the_head_or_nothing ... ok
+test target::tests::a_track_goes_back_and_forth ... ok
+test target::tests::enough_hurt_brings_it_down_and_lying_it_is_not_met ... ok
+test units::tests::a_control_is_never_pushed_too_far ... ok
+test units::tests::time_runs_out_once ... ok
+test walkable::tests::a_broken_ground_is_refused ... ok
+test walkable::tests::a_quay_is_lower_than_the_lattice ... ok
+test walkable::tests::a_wall_pushes_out_an_arch_lets_through_and_a_low_wall_is_jumped ... ok
+test walkable::tests::free_places_are_squares ... ok
+test walkable::tests::one_goes_through_a_hedge_and_not_through_a_fence ... ok
+test walkable::tests::one_stands_on_the_highest_floor_a_step_reaches ... ok
+test walkable::tests::the_ground_is_cut_from_south_east_to_north_west ... ok
+test weapon::tests::a_pistol_fires_once_for_each_pull ... ok
+test weapon::tests::a_rifle_fires_as_long_as_it_is_held_and_then_reloads ... ok
+test weapon::tests::aiming_is_precise_and_running_or_jumping_is_not ... ok
+test weapon::tests::changing_gun_loses_the_reload_and_far_shots_hurt_less ... ok
+test weapon::tests::kicks_lift_the_view_and_it_comes_back ... ok
+test weapon::tests::the_same_seed_gives_the_same_shots ... ok
+test world::tests::a_river_is_not_walked_on ... ok
+test world::tests::nobody_is_put_down_in_a_wall ... ok
+test world::tests::on_the_road_the_feet_are_on_the_asphalt ... ok
+test world::tests::roofs_and_blocks_carry_who_is_up_there_and_nobody_else ... ok
+test world::tests::up_there_the_drawn_walls_stop_too ... ok
+test skirmish::tests::a_harder_level_hurts_the_player_more ... ok
+test skirmish::tests::they_look_for_each_other_and_somebody_wins ... ok
+test skirmish::tests::an_easy_opponent_leaves_the_time_to_answer ... ok
+
+test result: ok. 92 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+
+     Running unittests src/lib.rs (target/debug/build/game-lite/da8c326dbbac004a/out/game_lite-da8c326dbbac004a)
+
+running 17 tests
+test cook::tests::a_name_of_the_package_never_leads_out_of_the_folder ... ok
+test cook::tests::a_tree_belongs_to_the_nearest_part ... ok
+test far::tests::a_normal_looks_one_of_six_ways ... ok
+test cook::tests::pieces_that_look_the_same_are_drawn_together_and_know_their_matter ... ok
+test far::tests::panes_stay_in_front_of_their_wall ... ok
+test cook::tests::a_large_picture_is_halved_and_a_small_one_left_alone ... ok
+test package::tests::a_file_that_is_not_the_one_of_the_sheet_is_refused ... ok
+test package::tests::a_zip_with_a_folder_is_read_by_the_names_of_the_contract ... ok
+test package::tests::the_zip_github_gives_has_the_package_inside_and_its_print ... ok
+test far::tests::a_floor_stays_a_floor_with_far_fewer_triangles ... ok
+test zone::tests::a_broken_file_is_an_error_and_not_a_fall ... ok
+test far::tests::ground_is_coarser_and_crumbs_go ... ok
+test zone::tests::parts_of_one_matter_in_a_row_are_one ... ok
+test zone::tests::what_is_written_stops_shots_where_it_was ... ok
+test package::tests::what_is_not_a_package_says_why ... ok
+test zone::tests::many_corners_are_named_with_four_bytes ... ok
+test package::tests::a_file_longer_than_the_sheet_says_is_not_even_read ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running unittests src/bin/cuoci.rs (target/debug/build/game-lite/a73ea42255f15014/out/cuoci-a73ea42255f15014)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/game-map/2c65b68135be95ee/out/game_map-2c65b68135be95ee)
+
+running 8 tests
+test lights::tests::lamps_lanterns_and_floodlights_are_told_apart ... ok
+test picture::tests::colours_are_mixed_as_light ... ok
+test picture::tests::every_smaller_copy_is_there ... ok
+test walk::tests::a_missing_column_is_said ... ok
+test parallel::tests::results_come_back_in_order ... ok
+test picture::tests::leaves_do_not_vanish_from_afar ... ok
+test picture::tests::what_is_not_a_picture_is_said ... ok
+test walk::tests::the_file_is_read_as_the_contract_says ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/package.rs (target/debug/build/game-map/314774e36b72d30f/out/package-314774e36b72d30f)
+
+running 9 tests
+test a_crowd_walks_the_real_city ... ignored, needs the package of the map (GAME_MAP)
+test cars_brake_straight_in_the_real_city ... ignored, needs the package of the map (GAME_MAP)
+test cars_go_around_the_real_city ... ignored, needs the package of the map (GAME_MAP)
+test the_real_city_is_one_to_play_in ... ignored, needs the package of the map (GAME_MAP)
+test the_real_squares_are_arenas ... ignored, needs the package of the map (GAME_MAP)
+test the_roofs_carry_who_walks_on_them ... ignored, needs the package of the map (GAME_MAP)
+test the_whole_city_is_walked_once ... ignored, needs the package of the map (GAME_MAP)
+test what_cannot_be_read_is_said_in_words ... ok
+test a_package_becomes_a_city_to_play_in ... ok
+
+test result: ok. 2 passed; 0 failed; 7 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/build/xtask/3a084925b35411b2/out/xtask-3a084925b35411b2)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests ariminum_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests game_app
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests game_browser
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests game_domain
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests game_lite
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests game_map
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
