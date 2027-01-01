@@ -1,0 +1,75 @@
+{
+  "site": "http://10.1.0.130:8119",
+  "menu_secondi": 0.351,
+  "pronti_secondi": 1.0567000000000117,
+  "pronti_megabyte": 16.952212,
+  "intorno_megabyte": 45.424091,
+  "a_piedi": {
+    "frames": 4.917871545195236,
+    "worst": 250,
+    "work": 582.8000000000117,
+    "calls": 296,
+    "triangles": 818391,
+    "pixels": 50,
+    "page": 106.848983,
+    "rules": 71.827456,
+    "zones": 168,
+    "near": 12,
+    "here": 12,
+    "solid": 12,
+    "pictures": 0,
+    "problem": null
+  },
+  "memoria_a_piedi": {
+    "browser": 48,
+    "zygote": 26,
+    "gpu-process": 296,
+    "utility": 59,
+    "renderer": 463,
+    "tutto": 892
+  },
+  "in_volo": {
+    "frames": 4.838865769863531,
+    "worst": 250,
+    "work": 6.440000000002328,
+    "calls": 291,
+    "triangles": 789984,
+    "pixels": 50,
+    "page": 107.074723,
+    "rules": 71.827456
+  },
+  "in_auto": {
+    "frames": 4.838865769863531,
+    "worst": 250,
+    "work": 9.419999999995344,
+    "calls": 329,
+    "triangles": 983816,
+    "pixels": 50,
+    "page": 110.170326,
+    "rules": 71.827456,
+    "zones": 168,
+    "near": 11,
+    "here": 11,
+    "solid": 12,
+    "pictures": 0,
+    "problem": null
+  },
+  "memoria_in_auto": {
+    "browser": 47,
+    "zygote": 26,
+    "gpu-process": 354,
+    "utility": 58,
+    "renderer": 454,
+    "tutto": 939
+  },
+  "bersagli": {
+    "frames": 4.9183553019869874,
+    "worst": 250,
+    "work": 6.720000000018627,
+    "calls": 322,
+    "triangles": 877499,
+    "pixels": 50,
+    "page": 111.788884,
+    "rules": 71.827456
+  }
+}

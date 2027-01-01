@@ -1,0 +1,23 @@
+4
+               total        used        free      shared  buff/cache   available
+Mem:           15983        1103       10565          48        4708       14880
+total 162864
+-rw-r--r-- 1 runner runner 166760586 Jan  1 23:33 rimini-mappa.zip
+-rw-r--r-- 1 runner runner        83 Jan  1 23:33 rimini-mappa.zip.sha256
+mappa intera: 32.53 s, 37.76 s di processore, picco 953720 KB
+provo i luoghi da cui si parte
+fatto: 5535024 triangoli da vicino, 1008432 da più in là, 435986 da lontano
+115	/tmp/misura
+citta.glb 8351 mesh 18149 nodi 676 MB
+alberi_lontani.glb 234 mesh 9976 nodi 7 MB
+{'confini': 'dict', 'formato': 'int', 'luoghi': 'list', 'nome': 'str', 'origine': 'dict', 'partenza': 'dict', 'sole': 'dict', 'strade': 'list'}
+una strada: {"fondo": "asphalt", "larghezza": 5.5, "nome": "Viale Tiberio", "ponte": false, "punti": [-321.33, 345.85, -285.86, 287.21], "tipo": "pedonale"}
+total 720628
+-rw-r--r-- 1 runner runner 686164168 Jan  1 23:35 citta.glb
+-rw-r--r-- 1 runner runner  39069646 Jan  1 23:35 camminabile.json
+-rw-r--r-- 1 runner runner  11285084 Jan  1 23:35 alberi_lontani.glb
+-rw-r--r-- 1 runner runner    924804 Jan  1 23:35 luoghi.json
+finta Rimini larga: 92.67 s, 132.24 s di processore, picco 1946560 KB
+provo i luoghi da cui si parte
+fatto: 16605072 triangoli da vicino, 3025323 da più in là, 1308022 da lontano
+312	/tmp/misura

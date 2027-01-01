@@ -1,0 +1,45 @@
+=== Ariminum 0.2.0 — installazione ===
+
+[1/6] Utente di sistema e cartelle  (0s)
+
+[2/6] Configurazione  (0s)
+  config esistente mantenuto
+
+[3/6] Programma e pagina  (0s)
+  ariminum 0.2.0, pagina: 92M
+
+[4/6] Servizio  (0s)
+
+[5/6] Accesso da fuori (Caddy)  (0s)
+  Caddy non c'è (o non usa /etc/caddy/conf.d): solo accesso in casa
+
+[6/6] Verifica  (0s)
+  risponde: {"app":"ariminum","version":"0.2.0"}
+
+=== Fatto in 2 secondi ===
+  In casa:   http://10.1.0.130:8119
+  Si entra come «admin»; gli altri utenti e la mappa si gestiscono da /admin
+{
+  "in_uso": "m1798846849",
+  "prima": "gioco",
+  "mappa_del_gioco": {
+    "commit": "857032a",
+    "data": "2026-12-31",
+    "versione": 1,
+    "zone": 168,
+    "byte": 93318609
+  },
+  "caricate": [
+    {
+      "cartella": "m1798846849",
+      "caricata": 1798846849,
+      "mappa": {
+        "commit": "8dd2dc1",
+        "data": "2027-01-01",
+        "versione": 1,
+        "zone": 168,
+        "byte": 119343967
+      }
+    }
+  ]
+}m1798846849
