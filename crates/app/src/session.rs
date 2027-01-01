@@ -14,7 +14,6 @@ use game_domain::event::PLAYER;
 pub use game_domain::event::{Event, MatchEvent, Struck, Who};
 use game_domain::fighter::Fighter;
 use game_domain::math::to_plan;
-use game_domain::nav::Footpaths;
 use game_domain::range::{Phase, Range, RangeError, RangeEvent};
 use game_domain::skirmish::{self, Field, REACH, Rules, Skirmish, SkirmishError};
 use game_domain::solid::Ray;
@@ -23,6 +22,7 @@ use game_domain::world::{Place, PlaceKind, World};
 use glam::Vec2;
 use thiserror::Error;
 
+use crate::parallel;
 use crate::settings::EVERYWHERE;
 
 /// What the player asks for in one step.
@@ -53,28 +53,11 @@ pub enum Mode {
 }
 
 /// The names of the places with room for a match, in the order of the map;
-/// of those that would share most of their arena only the first. Slow: every
-/// arena is walked.
+/// of those that would share most of their arena only the first.
 pub fn arenas(world: &World) -> Vec<String> {
     let named = |place: &&Place| place.kind != PlaceKind::Other;
     let places: Vec<&Place> = world.places().iter().filter(named).collect();
-    let threads = std::thread::available_parallelism().map_or(2, core::num::NonZero::get);
-    let many = places.len().div_ceil(threads).max(1);
-    let roomy: Vec<bool> = std::thread::scope(|scope| {
-        let walkers: Vec<_> = places
-            .chunks(many)
-            .map(|places| {
-                scope.spawn(|| {
-                    let roomy = |place: &&Place| skirmish::has_room(world, place);
-                    places.iter().map(roomy).collect::<Vec<bool>>()
-                })
-            })
-            .collect();
-        let joined = walkers
-            .into_iter()
-            .flat_map(std::thread::ScopedJoinHandle::join);
-        joined.flatten().collect()
-    });
+    let roomy = parallel::each(&places, |place| skirmish::has_room(world, place));
     let mut chosen: Vec<&Place> = Vec::new();
     for (place, roomy) in places.into_iter().zip(roomy) {
         let near = |other: &&Place| other.at.distance(place.at) < skirmish::ARENA * 0.8;
@@ -83,12 +66,6 @@ pub fn arenas(world: &World) -> Vec<String> {
         }
     }
     chosen.into_iter().map(|place| place.name.clone()).collect()
-}
-
-/// The paths of the whole city, from its first place. Slow: seconds.
-pub fn whole_city(world: &World) -> Arc<Footpaths> {
-    let from = world.places().first().map_or(Vec2::ZERO, |place| place.at);
-    Arc::new(Footpaths::everywhere(world, from))
 }
 
 /// Why a game does not begin.
@@ -140,18 +117,6 @@ impl Session {
         mode: Mode,
         seed: u64,
     ) -> Result<Self, BeginError> {
-        Self::begin_on(world, None, place, mode, seed)
-    }
-
-    /// The same, with the paths of the whole city if somebody has walked
-    /// them already: without, a match in the city walks them now (seconds).
-    pub fn begin_on(
-        world: Arc<World>,
-        city: Option<Arc<Footpaths>>,
-        place: &str,
-        mode: Mode,
-        seed: u64,
-    ) -> Result<Self, BeginError> {
         let named = |name: &str| {
             let place = world.place(name);
             place.ok_or_else(|| BeginError::NoSuchPlace(name.to_owned()))
@@ -172,8 +137,7 @@ impl Session {
                 }
             }
             Mode::Skirmish(rules) if rules.field == Field::City => {
-                let city = city.unwrap_or_else(|| whole_city(&world));
-                Game::Skirmish(Box::new(Skirmish::across(&world, city, rules, seed)))
+                Game::Skirmish(Box::new(Skirmish::across(&world, rules, seed)))
             }
             Mode::Skirmish(rules) => Game::Skirmish(Box::new(Skirmish::around(
                 &world,

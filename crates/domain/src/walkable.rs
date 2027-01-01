@@ -16,6 +16,8 @@ pub const STEP_RISE: f32 = 0.3;
 pub const TOE: f32 = 0.15;
 /// Side of the cells that file obstacles and floors, in metres.
 const CELL: f32 = 6.0;
+/// The same for the quays, that are long.
+const QUAY_CELL: f32 = 20.0;
 
 /// Why the data of the map are not a place to walk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -45,6 +47,8 @@ pub struct Terrain {
     rows: usize,
     heights: Vec<f32>,
     quays: Vec<Quay>,
+    /// Where the quays are: they are few, and asked for all the time.
+    quay_grid: Option<Grid>,
 }
 
 /// A stretch of ground lower than the lattice: triangles of (east, north, height).
@@ -82,6 +86,7 @@ impl Terrain {
             rows,
             heights,
             quays: Vec::new(),
+            quay_grid: None,
         })
     }
 
@@ -96,6 +101,8 @@ impl Terrain {
                 Area::around(points).map(|area| Quay { area, triangles })
             })
             .collect();
+        let areas: Vec<Area> = self.quays.iter().map(|quay| quay.area).collect();
+        self.quay_grid = (!areas.is_empty()).then(|| Grid::new(&areas, QUAY_CELL));
         self
     }
 
@@ -111,8 +118,10 @@ impl Terrain {
                 })
                 .flatten()
         };
-        self.quays
-            .iter()
+        // In the order of the map: where two overlap the first counts.
+        let here = Area { min: at, max: at };
+        let near = self.quay_grid.iter().flat_map(|grid| grid.near(here));
+        near.map(|index| &self.quays[index])
             .find_map(quay)
             .unwrap_or_else(|| self.lattice_at(at))
     }
@@ -470,6 +479,16 @@ impl Walkable {
                     best
                 }
             })
+    }
+
+    /// Every surface there is at a point: the ground, then its floors.
+    pub fn supports(&self, at: Vec2) -> impl Iterator<Item = f32> + '_ {
+        let floors = self.floor_grid.near(Area { min: at, max: at });
+        let floors = floors
+            .map(|index| &self.floors[index])
+            .filter(move |floor| floor.holds(at))
+            .map(|floor| floor.level);
+        core::iter::once(self.terrain.height_at(at)).chain(floors)
     }
 
     /// The highest surface at a point, whatever the height.

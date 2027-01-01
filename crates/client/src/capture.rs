@@ -16,6 +16,7 @@ use game_app::domain::weapon::Gun;
 use crate::config::{Capture, ClientConfig, Script};
 use crate::costs;
 use crate::flow::{Asked, Screen, Seen, Session, Step};
+use crate::start::Coming;
 
 /// Frames to wait after the last picture so that it is written.
 const FRAMES_AFTER_LAST: u32 = 30;
@@ -176,11 +177,16 @@ fn capture(
     time: Res<Time<Virtual>>,
     writing: Query<(), With<Capturing>>,
     diagnostics: Res<DiagnosticsStore>,
+    coming: Option<Res<Coming>>,
     mut progress: ResMut<Progress>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(plan) = &config.capture else { return };
+    // A picture shows the whole city, always the same.
+    if !coming.is_some_and(|coming| coming.arrived.is_whole()) {
+        return;
+    }
     let now = time.elapsed_secs();
     let appeared = *progress.appeared.get_or_insert(now);
     let Some(&at) = plan.at_seconds.get(progress.taken) else {

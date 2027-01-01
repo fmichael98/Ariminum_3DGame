@@ -44,6 +44,7 @@ La memoria del lavoro. **Ciò che resta sta nelle
 
 - [x] Superfici alla stessa quota: chi rifinisce si alza di un pelo dove coincide (`layers`), senza spinte di profondità
 - [x] Dettagli piccoli (persiane, ringhiere) disegnati solo da vicino
+- [x] Avvio veloce: il menu subito, prima la zona di partenza, il resto mentre si gioca, ciò che si calcola si tiene (ADR 0008)
 
 ## 4. Giocare contro qualcuno
 
@@ -53,7 +54,7 @@ La memoria del lavoro. **Ciò che resta sta nelle
 - [x] Avversari guidati dal computer (`mind`): vedono, sentono, si riparano, sbagliano come una mano che trema
 - [x] Personaggio 3D animato (`people`)
 - [x] Tutti contro tutti e a squadre, tre difficoltà, menu, tabellone
-- [x] Tutta la città come campo (`skirmish::Field::City`): i percorsi di tutta la mappa si camminano una volta al caricamento
+- [x] Tutta la città come campo (`skirmish::Field::City`): i percorsi si camminano intorno a chi gioca
 - [x] Balzo tenendo Spazio
 - [x] Minimappa disegnata dai triangoli della città (`chart`), grande con M
 - [x] Interfaccia ridisegnata: menu, punti, vita, colpi, cronaca
