@@ -19,7 +19,7 @@ use std::process::{Command, ExitCode};
 /// free of engines, file formats and I/O; the client never knows the map
 /// package, and the reader of the package never knows Bevy.
 const ALLOWED: &[(&str, &[&str])] = &[
-    ("game-domain", &["glam", "libm", "thiserror"]),
+    ("game-domain", &["glam", "libm", "rapier3d", "thiserror"]),
     ("game-app", &["game-domain", "glam", "thiserror"]),
     (
         "game-map",
