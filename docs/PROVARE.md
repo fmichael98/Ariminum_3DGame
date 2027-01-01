@@ -46,13 +46,16 @@ Il controller Xbox basta collegarlo, anche a gioco aperto; muove anche i menu. P
 |---|---|---|
 | W | RT | gas |
 | S | LT | freno; da fermi, retromarcia |
+| W + S | RT + LT | sgommata: le ruote dietro girano a vuoto, con lo sterzo l'auto gira intorno al muso |
 | A D | leva sinistra | sterzo |
-| Spazio | A | freno a mano |
+| Spazio | A o RB | freno a mano |
+| Maiusc, Ctrl | leva sinistra avanti, indietro | in volo: muso giù, muso su; lo sterzo inclina i fianchi |
 | Mouse | leva destra | guardarsi intorno |
+| X | R3 (leva destra premuta) | guardare dietro, finché si tiene |
 | C | Y | visuale: da dietro, da lontano, dal cofano, dal posto di guida |
 | F | X | fari |
 | N | croce in su | un altro suono del motore: rombo leggero, registrato, boxer, sei cilindri |
-| R | B | torna in strada: se ci si incastra o ci si ribalta |
+| R | B | torna in strada: se ci si incastra o ci si ribalta. Ribaltata e ferma da tre secondi, torna sulle ruote da sola |
 | M | View | la mappa grande, finché si tiene |
 | Esc | Menu | pausa |
 
@@ -79,5 +82,5 @@ In alto a sinistra, girata come si guarda. L'arancione sei tu; azzurri i compagn
 - I numeri di **F3** in piazza Cavour e in piazza Tre Martiri, con la grafica alta e con la media.
 - Se gli avversari sono troppo bravi o troppo scarsi: uno solo «facile» mette circa 15 secondi ad abbattere chi sta fermo allo scoperto, uno «normale» 5, uno «difficile» 2.
 - Se gli spari e i passi suonano bene: qui nessuno li ha ancora ascoltati.
-- Come si guida: se sterza troppo o troppo poco, se frena bene, se scivola quando non dovrebbe. Se il controller vibra e risponde: qui non ce n'è uno.
+- Come si guida: una rampa presa forte (deve fare un salto solo), i marciapiedi, una frenata da 100, la sgommata, l'auto sul tetto. Se pesa troppo o troppo poco, se sterza o frena come ci si aspetta. Se il controller vibra e risponde: qui non ce n'è uno.
 - Dove ci si incastra, o dove si incastra un avversario: F3 dà est e nord, bastano quelli.

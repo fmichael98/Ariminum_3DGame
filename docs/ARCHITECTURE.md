@@ -84,10 +84,12 @@ colpi, tutti insieme; poi chi torna, poi l'orologio.
 
 ## L'auto
 
-`car::Car` è un corpo rigido su quattro molle, con le gomme divise fra i due
-assi: il peso passa avanti frenando e indietro accelerando, una gomma che
-spinge tiene meno di lato. Sa dove poggia da `walkable` e contro che cosa
-sbatte dagli stessi ostacoli di chi cammina. `drive::Drive` ci mette intorno
+`car::Car` è un corpo vero, libero di girarsi in ogni modo (`around::Mass`), su
+quattro molle che seguono il suolo (`car/springs`) e spinto da gomme, motore e
+freni (`car/tyres`). Che cosa tocca la carrozzeria lo risolve Rapier, che della
+città riceve solo i quadrati di 8 metri intorno all'auto (`around::Around`) e
+sta in un file solo, `around/solids.rs` ([ADR 0007](adr/0007-il-corpo-dell-auto.md)).
+Con quali numeri, e perché: [`GUIDA.md`](GUIDA.md). `drive::Drive` ci mette intorno
 la città: da quale strada si parte (`streets`), chi finisce nel fiume, chi
 chiede di tornare in strada. Tastiera e controller diventano gli stessi
 `Pedals`; la guida automatica pure, e serve per le prove.
