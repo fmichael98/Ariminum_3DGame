@@ -6,9 +6,12 @@
 //!   as they are, and the same triangles for the shots;
 //! * [`far`] — the same city as it is seen from afar;
 //! * [`index`] — the sheet that says which files there are;
+//! * [`package`] — the package of the map, from a folder or from a zip that
+//!   nobody has to trust;
 //! * [`cook`] — makes all of them from the package of the map.
 
 pub mod cook;
 pub mod far;
 pub mod index;
+pub mod package;
 pub mod zone;

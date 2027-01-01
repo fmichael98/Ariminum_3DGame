@@ -1,8 +1,9 @@
 import { CarIcon, CrosshairIcon, FootprintsIcon, type LucideIcon } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { Engine, Play, State } from "@/game/engine"
+import { api, type Me } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { Credits } from "@/screens/credits"
 import { Preferences } from "@/screens/preferences"
@@ -19,6 +20,11 @@ export function Menu({ engine, state }: { engine: Engine; state: State }) {
   const [play, setPlay] = useState<Play>(state.play)
   const spots = engine.spots(play)
   const [name, setName] = useState(FIRST)
+  const [me, setMe] = useState<Me | null>(null)
+  useEffect(() => {
+    // without it one plays all the same
+    api<Me>("/api/me").then(setMe, () => undefined)
+  }, [])
   const spot = spots.find((one) => one.name === name) ?? spots.find((one) => one.name === FIRST) ?? spots[0]
   return (
     <main className="pointer-events-auto h-full overflow-y-auto bg-background">
@@ -79,7 +85,16 @@ export function Menu({ engine, state }: { engine: Engine; state: State }) {
           <span>© OpenStreetMap contributors (ODbL)</span>
           <span>Regione Emilia-Romagna (CC BY 4.0)</span>
           <Credits index={state.index} />
-          <form method="post" action="/uscita" className="ml-auto">
+          <span className="ml-auto">{me?.name}</span>
+          {me?.admin && (
+            <a href="/admin" className="text-primary underline-offset-4 hover:underline">
+              Pannello
+            </a>
+          )}
+          <a href="/parola" className="underline-offset-4 hover:underline">
+            Cambia password
+          </a>
+          <form method="post" action="/uscita">
             <button type="submit" className="underline-offset-4 hover:underline">
               Esci
             </button>

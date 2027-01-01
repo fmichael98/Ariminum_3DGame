@@ -12,7 +12,7 @@ const OURS: { what: string; whose: string; licence: string; where?: string }[] =
     where: "https://sketchfab.com/iori308408",
   },
   { what: "Disegno", whose: "three.js", licence: "MIT", where: "https://threejs.org" },
-  { what: "Interfaccia", whose: "React, shadcn/ui, Radix UI, Lucide", licence: "MIT e ISC" },
+  { what: "Interfaccia", whose: "React, shadcn/ui, Radix UI, Sonner, Lucide", licence: "MIT e ISC" },
   { what: "Caratteri", whose: "Geist, Vercel", licence: "SIL OFL 1.1" },
   {
     what: "Città",

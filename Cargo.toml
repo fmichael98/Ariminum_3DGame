@@ -23,6 +23,7 @@ game-app = { path = "crates/app" }
 game-map = { path = "crates/map" }
 game-client = { path = "crates/client" }
 game-lite = { path = "crates/lite" }
+ariminum-core = { path = "crates/server-core" }
 
 # --- pure-logic dependencies (allowed in the hexagon core) -----------------
 # Same glam release Bevy 0.20 uses, so vectors cross the boundary for free.
@@ -59,6 +60,10 @@ argon2 = { version = "0.5", features = ["std"] }
 hmac = "0.12"
 sha2 = "0.10"
 flate2 = "1"
+# Only to ask how much room a disk has.
+rustix = { version = "1", features = ["fs"] }
+# The package of the map as somebody sends it: read, never unpacked on the disk.
+zip = { version = "8.6", default-features = false, features = ["deflate"] }
 
 # --- test-only -------------------------------------------------------------
 proptest = "1"

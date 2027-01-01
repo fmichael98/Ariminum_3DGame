@@ -2,12 +2,14 @@
 # Installa / aggiorna Ariminum lite: il gioco nel browser.
 # Uso: sudo ./install.sh        (oppure: caricare lo zip in SMonitor, che lancia questo script)
 #
-# Si entra con una password sola, scelta qui. Il programma ne tiene l'impronta, mai la password.
+# La password scelta qui è quella dell'utente «admin», che dal pannello crea gli altri. Se ne tiene l'impronta, mai la
+# password.
 #
 # Da SMonitor:
 #   - prima installazione: la password arriva due volte sull'ingresso; le porte e l'indirizzo scelti là arrivano in
 #     SMONITOR_PORTA (in casa), SMONITOR_PORTA_HTTPS (da fuori, 0 = niente) e SMONITOR_HOST (indirizzo pubblico);
-#   - aggiornamento: ARIMINUM_UNATTENDED=1, nessuna domanda; la configurazione resta com'è.
+#   - aggiornamento: ARIMINUM_UNATTENDED=1, nessuna domanda; configurazione, utenti e mappe caricate restano come sono.
+#     Dalla 0.1.0, che aveva una password sola: quella diventa la password di «admin».
 # A mano (SSH): chiede la password e sceglie da solo una porta libera a partire dalla 8118.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -20,23 +22,25 @@ in_ascolto() { ss -ltnH "sport = :$1" 2>/dev/null | grep -q .; }
 get() { grep -E "^$1[[:space:]]*=" "$CFG" 2>/dev/null | tail -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$//; s/^[[:space:]]*"?//; s/"?[[:space:]]*$//' || true; }
 
 BIN=./ariminum
-chmod +x "$BIN" 2>/dev/null || true
+chmod +x "$BIN" ./cuoci 2>/dev/null || true
 NEWVER=$("$BIN" --version 2>/dev/null | awk '{print $2}') || true
 [ -n "$NEWVER" ] || { echo "Il programma non gira su questo sistema (serve Linux x86_64 recente: Ubuntu 22.04 o più nuovo)."; exit 1; }
-[ -f web/index.html.gz ] && [ -f web/dati/citta.json.gz ] || { echo "Nel pacchetto manca la pagina (cartella web): zip incompleto?"; exit 1; }
+[ -f web/index.html.gz ] && [ -f web/admin.html.gz ] && [ -f web/dati/citta.json.gz ] && [ -f cuoci ] || { echo "Nel pacchetto manca qualcosa (la cartella web, o cuoci): zip incompleto?"; exit 1; }
 echo "=== Ariminum $NEWVER — installazione ==="
 CFG=/etc/ariminum/config.toml
 SHARE=/usr/local/share/ariminum
+LIB=/usr/local/lib/ariminum
+UNIT=/etc/systemd/system/ariminum.service
 
 step 1 "Utente di sistema e cartelle"
 id ariminum >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin ariminum
-install -d -m 755 /etc/ariminum "$SHARE"
+install -d -m 755 /etc/ariminum "$SHARE" "$LIB"
 
 step 2 "Configurazione"
 if [ ! -f "$CFG" ]; then
   [ "${ARIMINUM_UNATTENDED:-0}" = 1 ] && { echo "  manca $CFG: la prima installazione va fatta con la password (da SMonitor: «Nuova app», o da SSH)"; exit 1; }
   while :; do
-    read -rsp "Password per entrare (almeno 8 caratteri): " PW || PW=""; [ -t 0 ] && echo
+    read -rsp "Password di «admin» (almeno 8 caratteri): " PW || PW=""; [ -t 0 ] && echo
     read -rsp "Ripetila: " PW2 || PW2=""; [ -t 0 ] && echo
     [ "$PW" = "$PW2" ] && [ ${#PW} -ge 8 ] && break
     # senza tastiera (password passata da SMonitor) non c'è nessuno a cui richiederla
@@ -72,7 +76,11 @@ public_port = $PUB
 # Cartella con la pagina e i dati della città
 web_dir = "$SHARE/web"
 
-# Impronta della password (una nuova: ariminum hash-password). Cambiandola si esce da tutti i browser.
+# Utenti e mappe caricate
+data_dir = "/var/lib/ariminum"
+
+# Impronta della prima password di «admin»: serve solo al primo avvio, poi le password sono in data_dir.
+# Dimenticata: sudo systemctl stop ariminum && sudo -u ariminum ariminum new-password admin && sudo systemctl start ariminum
 password_hash = "$HASH"
 # Per quanti giorni si resta dentro
 session_days = 30
@@ -91,6 +99,8 @@ chown root:ariminum "$CFG"; chmod 640 "$CFG"
 step 3 "Programma e pagina"
 [ -f /usr/local/bin/ariminum ] && cp -pf /usr/local/bin/ariminum /usr/local/bin/ariminum.prev
 install -m 755 "$BIN" /usr/local/bin/ariminum
+[ -f "$LIB/cuoci" ] && cp -pf "$LIB/cuoci" "$LIB/cuoci.prev"
+install -m 755 cuoci "$LIB/cuoci"
 # la pagina si scambia tutta insieme: mai una città a metà
 rm -rf "$SHARE/web.new" "$SHARE/web.prev"
 cp -r web "$SHARE/web.new"
@@ -101,7 +111,8 @@ mv "$SHARE/web.new" "$SHARE/web"
 echo "  $(/usr/local/bin/ariminum --version), pagina: $(du -sh "$SHARE/web" | cut -f1)"
 
 step 4 "Servizio"
-install -m 644 ariminum.service /etc/systemd/system/ariminum.service
+[ -f "$UNIT" ] && cp -pf "$UNIT" "$SHARE/ariminum.service.prev"
+install -m 644 ariminum.service "$UNIT"
 systemctl daemon-reload
 systemctl enable ariminum >/dev/null 2>&1 || true
 systemctl restart ariminum
@@ -148,11 +159,13 @@ if [ -z "$OK" ]; then
     echo "  torno alla versione precedente"
     install -m 755 /usr/local/bin/ariminum.prev /usr/local/bin/ariminum
     rm -rf "$SHARE/web"; mv "$SHARE/web.prev" "$SHARE/web"
+    [ -f "$LIB/cuoci.prev" ] && mv -f "$LIB/cuoci.prev" "$LIB/cuoci"
+    [ -f "$SHARE/ariminum.service.prev" ] && mv -f "$SHARE/ariminum.service.prev" "$UNIT" && systemctl daemon-reload
     systemctl restart ariminum || true
   fi
   exit 1
 fi
-rm -rf "$SHARE/web.prev"
+rm -rf "$SHARE/web.prev" "$SHARE/ariminum.service.prev" "$LIB/cuoci.prev"
 echo "  risponde: $(curl -fsS "http://127.0.0.1:$LAN/api/version")"
 
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
@@ -160,5 +173,6 @@ echo
 echo "=== Fatto in $(( $(date +%s) - T0 )) secondi ==="
 echo "  In casa:   http://${IP:-<server>}:$LAN"
 [ -n "$HOST" ] && [ "$PUB" != 0 ] && echo "  Da fuori:  https://$HOST:$PUB"
-[ "${NEW:-0}" = 1 ] && echo "  Config: $CFG"
+echo "  Si entra come «admin»; gli altri utenti e la mappa si gestiscono da /admin"
+[ "${NEW:-0}" = 1 ] && echo "  Config: $CFG · utenti e mappe: /var/lib/ariminum"
 exit 0

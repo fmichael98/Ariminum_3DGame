@@ -43,11 +43,14 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "game-domain",
             "game-app",
             "game-map",
+            "flate2",
             "glam",
             "image",
             "serde",
             "serde_json",
+            "sha2",
             "thiserror",
+            "zip",
         ],
     ),
     (
@@ -64,10 +67,22 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "wasm-bindgen",
         ],
     ),
-    // A server of files: it knows nothing of the game.
+    // The little server: it knows nothing of the game. Its rules are apart.
+    ("ariminum-core", &["thiserror"]),
     (
         "ariminum",
-        &["argon2", "flate2", "hmac", "sha2", "thiserror", "tiny_http"],
+        &[
+            "ariminum-core",
+            "argon2",
+            "flate2",
+            "hmac",
+            "rustix",
+            "serde",
+            "serde_json",
+            "sha2",
+            "thiserror",
+            "tiny_http",
+        ],
     ),
     ("xtask", &["serde_json"]),
 ];

@@ -5,10 +5,15 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::password;
+use crate::locks;
 
 /// Where the page and its data are, unless the config says otherwise.
 const DEFAULT_WEB_DIR: &str = "/usr/local/share/ariminum/web";
+
+/// Where the users and the maps that are sent are kept, unless it says otherwise.
+const DEFAULT_DATA_DIR: &str = "/var/lib/ariminum";
+/// The program that prepares a map, unless it says otherwise.
+const DEFAULT_COOK: &str = "/usr/local/lib/ariminum/cuoci";
 
 /// What is wrong with a config file.
 #[derive(Debug, thiserror::Error)]
@@ -44,7 +49,12 @@ pub struct Config {
     pub bind: SocketAddr,
     /// Folder with the page and its data.
     pub web_dir: PathBuf,
-    /// What is kept of the password: an Argon2 hash.
+    /// Folder with the users and the maps that are sent: the only one written.
+    pub data_dir: PathBuf,
+    /// The program that prepares a map.
+    pub cook: PathBuf,
+    /// The Argon2 hash of the password of the first administrator. Only the
+    /// first time: then the users are in `data_dir`.
     pub password_hash: String,
     /// How long one stays in without typing the password again.
     pub session: Duration,
@@ -81,6 +91,19 @@ fn line(number: usize, text: &str) -> Result<Option<(&str, &str)>, ConfigError> 
     Ok(Some((key, value)))
 }
 
+/// A path from the root: the service does not run from a folder of its own.
+fn absolute(key: &'static str, value: &str) -> Result<PathBuf, ConfigError> {
+    let path = PathBuf::from(value);
+    if path.is_absolute() {
+        Ok(path)
+    } else {
+        Err(ConfigError::Value {
+            key,
+            value: value.to_owned(),
+        })
+    }
+}
+
 /// A whole number from 1 to the most that makes sense.
 fn number(key: &'static str, value: &str, most: u32) -> Result<u32, ConfigError> {
     let number = value.parse().ok();
@@ -105,7 +128,10 @@ impl Config {
     /// Checks the text of a config file. Keys it does not know are for
     /// somebody else (the public address is the reverse proxy's business).
     pub fn parse(text: &str) -> Result<Self, ConfigError> {
-        let (mut bind, mut web_dir, mut password_hash) = (None, None, None);
+        let (mut bind, mut password_hash) = (None, None);
+        let mut web_dir = PathBuf::from(DEFAULT_WEB_DIR);
+        let mut data_dir = PathBuf::from(DEFAULT_DATA_DIR);
+        let mut cook = PathBuf::from(DEFAULT_COOK);
         let (mut days, mut max_fails, mut minutes) = (30, 5, 15);
         for (index, text) in text.lines().enumerate() {
             let Some((key, value)) = line(index + 1, text)? else {
@@ -119,8 +145,10 @@ impl Config {
                         value: value.to_owned(),
                     })?);
                 }
-                "web_dir" => web_dir = Some(PathBuf::from(value)),
-                "password_hash" if password::is_hash(value) => {
+                "web_dir" => web_dir = absolute("web_dir", value)?,
+                "data_dir" => data_dir = absolute("data_dir", value)?,
+                "cuoci" => cook = absolute("cuoci", value)?,
+                "password_hash" if locks::is_hash(value) => {
                     password_hash = Some(value.to_owned());
                 }
                 // What was written there is not repeated: it may be a password.
@@ -136,16 +164,11 @@ impl Config {
                 _ => {}
             }
         }
-        let web_dir = web_dir.unwrap_or_else(|| PathBuf::from(DEFAULT_WEB_DIR));
-        if !web_dir.is_absolute() {
-            return Err(ConfigError::Value {
-                key: "web_dir",
-                value: web_dir.display().to_string(),
-            });
-        }
         Ok(Self {
             bind: bind.ok_or(ConfigError::Missing("bind"))?,
             web_dir,
+            data_dir,
+            cook,
             password_hash: password_hash.ok_or(ConfigError::Missing("password_hash"))?,
             session: Duration::from_secs(u64::from(days) * 24 * 60 * 60),
             max_fails,
@@ -178,6 +201,8 @@ mod tests {
     fn what_is_not_said_has_its_default_and_what_must_be_said_is_asked_for() {
         let config = Config::parse(&with("")).expect("a good config");
         assert_eq!(config.web_dir, PathBuf::from(DEFAULT_WEB_DIR));
+        // The config of 0.1.0 had nothing else: it goes on being good.
+        assert_eq!(config.data_dir, PathBuf::from(DEFAULT_DATA_DIR));
         assert_eq!((config.max_fails, config.session.as_secs()), (5, 2_592_000));
         assert!(matches!(
             Config::parse("bind = \"127.0.0.1:8118\"\n"),
@@ -213,6 +238,7 @@ mod tests {
         }
         for (wrong, bad) in [
             ("web_dir", "web_dir = \"relativa/web\"\n"),
+            ("data_dir", "data_dir = \"dati\"\n"),
             ("bind", "bind = \"casa:porta\"\n"),
             ("max_fails", "max_fails = 0\n"),
             ("session_days", "session_days = tanti\n"),

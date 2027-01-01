@@ -11,7 +11,14 @@ ExecStart=/usr/local/bin/ariminum --config /etc/ariminum/config.toml
 Restart=on-failure
 RestartSec=3
 
-# sicurezza: il programma legge soltanto (la pagina e il suo config), non scrive da nessuna parte
+# se la preparazione di una mappa finisce la memoria si ferma lei, non il server
+OOMPolicy=continue
+
+# la sua cartella: utenti e mappe caricate (/var/lib/ariminum). Tutto il resto lo legge soltanto
+StateDirectory=ariminum
+StateDirectoryMode=0750
+
+# sicurezza
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

@@ -50,12 +50,14 @@ try {
   await page.goto(site)
   check(page.url().endsWith("/accesso"), "senza password si arriva alla porta")
   await shot("01-accesso")
+  await page.fill("#nome", "admin")
   await page.fill("#password", "sbagliata-di-sicuro")
   await page.click("button")
-  check(await page.getByText("Password sbagliata").isVisible(), "una password sbagliata non entra")
+  check(await page.getByText("Nome o password sbagliati").isVisible(), "una password sbagliata non entra")
   const closed = await page.request.get(`${site}/dati/citta.json`)
   check(closed.status() === 401, "i dati senza password non si scaricano")
   troubles.length = 0
+  await page.fill("#nome", "admin")
   await page.fill("#password", PAROLA)
   await page.click("button")
 

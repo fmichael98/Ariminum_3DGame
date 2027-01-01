@@ -1,26 +1,33 @@
 //! Makes the light city from the package of the map.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use flate2::Compression;
+use flate2::write::GzEncoder;
 use game_app::chart::Chart;
 use game_app::layers;
-use game_app::scenery::{Content, Cover, Crown, Mesh, Piece, Surface, Tree};
+use game_app::scenery::{Content, Cover, Crown, Mesh, Picture, Piece, Surface, Tree};
 use game_app::session::{self, Mode, Session};
+use game_domain::grid::Area;
 use game_domain::matter::Matter;
 use game_domain::solid::{Block, Solid};
 use game_domain::world::World;
 use game_map::glb::{self, Glb, GlbError};
 use game_map::walk::{self, WalkError};
-use game_map::{picture, places};
+use game_map::{parallel, picture, places};
 use glam::{Vec2, Vec3};
+use image::codecs::jpeg::JpegEncoder;
+use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use image::{ExtendedColorType, ImageEncoder};
-use serde::Deserialize;
 use thiserror::Error;
 
 use crate::far::{self, Grain, Seen};
 use crate::index::{File, Index, Look, Plan, Spot, VERSION, Zone};
+use crate::package::{Package, PackageError};
 use crate::zone::{self, Skin, ZoneError};
 
 /// The city from some way off, and from afar.
@@ -36,8 +43,17 @@ const FAR: Grain = Grain {
 };
 /// What goes this far beyond the city is the lawn up to the horizon.
 const OUTSKIRTS: f32 = 400.0;
-/// How many metres a pixel of the plan covers.
+/// How many metres a pixel of the plan covers, and how many pixels it has
+/// along a side at most: of a wide city each covers more.
 const PLAN_CELL: f32 = 2.0;
+const PLAN_SIDE: f32 = 2000.0;
+/// Pixels along the side of most pictures; a few cover more and have twice as
+/// many. A package for the real game has larger ones: they are halved.
+const PICTURE: u32 = 512;
+/// How good the pictures that are written again are, out of a hundred.
+const JPEG: u8 = 84;
+/// Longest name of a file, without its print.
+const LONGEST_NAME: usize = 40;
 /// The colours of the plan: what is open, then building, road, green, water.
 const PLAN_COLOURS: [[f32; 3]; 5] = [
     [214.0, 205.0, 188.0],
@@ -50,7 +66,10 @@ const PLAN_COLOURS: [[f32; 3]; 5] = [
 /// Why the city is not cooked.
 #[derive(Debug, Error)]
 pub enum CookError {
-    /// A file cannot be read or written.
+    /// The package is not one we take.
+    #[error(transparent)]
+    Package(#[from] PackageError),
+    /// A file cannot be written.
     #[error("{}: {problem}", file.display())]
     File {
         /// Which.
@@ -58,6 +77,12 @@ pub enum CookError {
         /// Why.
         problem: std::io::Error,
     },
+    /// Nobody could play there.
+    #[error("in questa città non c'è un posto da cui cominciare")]
+    NowhereToBegin,
+    /// The credits are what the licences ask for.
+    #[error("nel pacchetto i crediti sono vuoti: senza non si può mostrare")]
+    NoCredits,
     /// A table is not what the contract says.
     #[error("{file}: {problem}")]
     Table {
@@ -85,28 +110,25 @@ pub enum CookError {
     },
 }
 
-#[derive(Debug, Deserialize)]
-struct Sheet {
-    #[serde(default)]
-    commit: String,
-    #[serde(default)]
-    data: String,
-}
-
 /// The folder the files go in.
 struct Shelf<'a> {
     folder: &'a Path,
 }
 
 impl Shelf<'_> {
-    /// Keeps a file under a name that says what is inside it.
+    /// Keeps a file under a name that says what is inside it. What can be
+    /// pressed is pressed once and for all: the server gives it as it is.
     fn put(&self, name: &str, kind: &str, bytes: &[u8]) -> Result<File, CookError> {
         // FNV-1a: not against anybody, only to tell one file from the next.
         let print = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |print, byte| {
             (print ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
         });
-        let name = format!("{name}.{print:016x}.{kind}");
-        write(&self.folder.join(&name), bytes)?;
+        let name = format!("{}.{print:016x}.{kind}", plain(name));
+        if matches!(kind, "jpg" | "png") {
+            write(&self.folder.join(&name), bytes)?;
+        } else {
+            press(&self.folder.join(format!("{name}.gz")), bytes)?;
+        }
         Ok(File {
             name,
             bytes: bytes.len(),
@@ -114,16 +136,33 @@ impl Shelf<'_> {
     }
 }
 
-fn write(file: &Path, bytes: &[u8]) -> Result<(), CookError> {
-    std::fs::write(file, bytes).map_err(|problem| CookError::File {
-        file: file.to_owned(),
-        problem,
-    })
+/// Names of zones and surfaces come from the package, and go in the name of a
+/// file: only letters, digits and dashes of them.
+fn plain(name: &str) -> String {
+    name.chars()
+        .filter(|one| one.is_ascii_alphanumeric() || matches!(one, '_' | '-'))
+        .take(LONGEST_NAME)
+        .collect()
 }
 
-fn read(folder: &Path, name: &str) -> Result<Vec<u8>, CookError> {
-    let file = folder.join(name);
-    std::fs::read(&file).map_err(|problem| CookError::File { file, problem })
+fn written(file: &Path) -> impl Fn(std::io::Error) -> CookError + '_ {
+    |problem| CookError::File {
+        file: file.to_owned(),
+        problem,
+    }
+}
+
+fn write(file: &Path, bytes: &[u8]) -> Result<(), CookError> {
+    std::fs::write(file, bytes).map_err(written(file))
+}
+
+fn press(file: &Path, bytes: &[u8]) -> Result<(), CookError> {
+    let to = std::fs::File::create(file).map_err(written(file))?;
+    let mut to = GzEncoder::new(std::io::BufWriter::new(to), Compression::new(7));
+    to.write_all(bytes)
+        .and_then(|()| to.finish()?.into_inner().map_err(Into::into))
+        .map(drop)
+        .map_err(written(file))
 }
 
 /// The matter of a piece as the map names it: the last word of its name.
@@ -198,8 +237,46 @@ fn to_light(value: u8) -> f32 {
     }
 }
 
+/// A picture as it is kept: as it came, or smaller by some halvings.
+fn kept(
+    bytes: &[u8],
+    whole: &Picture,
+    halvings: u32,
+) -> Result<(&'static str, Cow<'_, [u8]>), String> {
+    let halvings = halvings.min(whole.levels.saturating_sub(1));
+    if halvings == 0 {
+        let jpeg = bytes.starts_with(&[0xff, 0xd8]);
+        return Ok((if jpeg { "jpg" } else { "png" }, Cow::Borrowed(bytes)));
+    }
+    // Its smaller copies are already there, mixed as light.
+    let pixels = |level: u32| (whole.size >> level) as usize * (whole.size >> level) as usize * 4;
+    let start: usize = (0..halvings).map(pixels).sum();
+    let level = whole.pixels.get(start..start + pixels(halvings));
+    let level = level.ok_or("ha meno copie del previsto")?;
+    let side = whole.size >> halvings;
+    let mut file = Vec::new();
+    let problem = |problem: image::ImageError| problem.to_string();
+    if whole.content == Content::Colour {
+        let (four, _) = level.as_chunks::<4>();
+        let colours: Vec<u8> = four.iter().flat_map(|[r, g, b, _]| [*r, *g, *b]).collect();
+        JpegEncoder::new_with_quality(&mut file, JPEG)
+            .write_image(&colours, side, side, ExtendedColorType::Rgb8)
+            .map_err(problem)?;
+        return Ok(("jpg", Cow::Owned(file)));
+    }
+    PngEncoder::new_with_quality(&mut file, CompressionType::Best, FilterType::Adaptive)
+        .write_image(level, side, side, ExtendedColorType::Rgba8)
+        .map_err(problem)?;
+    Ok(("png", Cow::Owned(file)))
+}
+
 /// How the surfaces look, with their pictures on the shelf.
-fn looks(city: &Glb, surfaces: &[Surface], shelf: &Shelf<'_>) -> Result<Vec<Look>, CookError> {
+fn looks(
+    city: &Glb,
+    surfaces: &[Surface],
+    halvings: u32,
+    shelf: &Shelf<'_>,
+) -> Result<Vec<Look>, CookError> {
     surfaces
         .iter()
         .map(|surface| {
@@ -224,12 +301,8 @@ fn looks(city: &Glb, surfaces: &[Surface], shelf: &Shelf<'_>) -> Result<Vec<Look
                         *part *= to_light(*value);
                     }
                 }
-                let kind = if bytes.starts_with(&[0xff, 0xd8]) {
-                    "jpg"
-                } else {
-                    "png"
-                };
-                picture = Some(shelf.put(&surface.name, kind, bytes)?);
+                let (kind, bytes) = kept(bytes, &whole, halvings).map_err(fault)?;
+                picture = Some(shelf.put(&surface.name, kind, &bytes)?);
             }
             Ok(Look {
                 name: surface.name.clone(),
@@ -286,7 +359,9 @@ fn crown_skins(crowns: &[Crown], leaves: Option<usize>) -> Vec<Skin> {
 
 /// The plan as a picture.
 fn plan(world: &World, shelf: &Shelf<'_>) -> Result<Plan, CookError> {
-    let chart = Chart::of(world, PLAN_CELL);
+    let (south_west, north_east) = world.walkable().free_places().bounds();
+    let side = (north_east - south_west).max_element();
+    let chart = Chart::of(world, PLAN_CELL.max(side / PLAN_SIDE));
     let (columns, rows) = chart.squares();
     let (spots, _) = chart.pixels().as_chunks::<4>();
     let pixels: Vec<u8> = spots
@@ -302,7 +377,7 @@ fn plan(world: &World, shelf: &Shelf<'_>) -> Result<Plan, CookError> {
         })
         .collect();
     let mut file = Vec::new();
-    image::codecs::png::PngEncoder::new(&mut file)
+    PngEncoder::new(&mut file)
         .write_image(
             &pixels,
             columns as u32,
@@ -397,103 +472,154 @@ impl Drawn {
     }
 }
 
-/// Reads the package in a folder and fills another with the light city;
-/// gives the sheet, also kept there as `citta.json`.
-pub fn cook(package: &Path, folder: &Path, say: &mut dyn FnMut(&str)) -> Result<Index, CookError> {
-    std::fs::create_dir_all(folder).map_err(|problem| CookError::File {
-        file: folder.to_owned(),
-        problem,
-    })?;
-    let shelf = Shelf { folder };
-    let table = |file| move |problem| CookError::Table { file, problem };
+/// What is being done, for who waits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    /// Reading the package, and checking the prints of its files.
+    Reading,
+    /// This zone, of this many.
+    Zone(usize, usize),
+    /// Trying the places one can begin from.
+    Places,
+    /// Done: triangles near, from some way off, from afar.
+    Done([usize; 3]),
+}
 
-    say("leggo il pacchetto");
-    let sheet: Sheet = serde_json::from_slice(&read(package, "pacchetto.json")?)
-        .map_err(table("pacchetto.json"))?;
-    let told_text = read(package, "luoghi.json")?;
-    let told = places::read(&told_text).map_err(table("luoghi.json"))?;
-    let walk_text = read(package, "camminabile.json")?;
-    let walkable = walk::read(&walk_text)?;
-    let city = Glb::open(&read(package, "citta.glb")?)?;
-    let far_trees = Glb::open(&read(package, "alberi_lontani.glb")?)?;
+/// Everything of the drawn city that goes on the shelf while it is read.
+struct City {
+    drawn: Drawn,
+    looks: Vec<Look>,
+    leaves: Option<usize>,
+    horizon: File,
+    crowns: File,
+    trees: File,
+}
+
+/// Cooks the drawn city, a zone at a time: whole, it would be in memory twice.
+fn city(
+    package: &mut Package,
+    bounds: Area,
+    shelf: &Shelf<'_>,
+    say: &mut dyn FnMut(Stage),
+) -> Result<City, CookError> {
+    let city = Glb::open(package.file("citta.glb")?)?;
+    let far_trees = Glb::open(package.file("alberi_lontani.glb")?)?;
     let surfaces = city.surfaces();
-    let (zone_names, mut pieces): (Vec<String>, Vec<Piece>) = city.pieces()?.into_iter().unzip();
     let (crowns, trees) = glb::crowns(&city, Some(&far_trees))?;
-    layers::part(&mut pieces, |piece| {
-        let surface = surfaces.get(piece.surface)?;
-        (surface.cover == Cover::Whole).then(|| layers::rank(&surface.name))
-    });
-    let looks = looks(&city, &surfaces, &shelf)?;
+    drop(far_trees);
+    let halvings = package.picture_side().unwrap_or(PICTURE) / PICTURE;
+    let looks = looks(&city, &surfaces, halvings.max(1).ilog2(), shelf)?;
 
-    say("scrivo le zone");
     let inside = |piece: &Piece| {
-        let (low, high) = (told.bounds.min - OUTSKIRTS, told.bounds.max + OUTSKIRTS);
+        let (low, high) = (bounds.min - OUTSKIRTS, bounds.max + OUTSKIRTS);
         piece.mesh.positions.iter().all(|[x, _, z]| {
             let at = Vec2::new(*x, -*z);
             at.cmpge(low).all() && at.cmple(high).all()
         })
     };
-    let mut parts: BTreeMap<&str, Vec<&Piece>> = BTreeMap::new();
-    let mut beyond = Vec::new();
-    for (zone, piece) in zone_names.iter().zip(&pieces) {
-        if inside(piece) {
-            parts.entry(zone).or_default().push(piece);
-        } else {
-            beyond.push(piece);
-        }
+    let mut zones: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (zone, piece) in city.outline() {
+        zones.entry(zone).or_default().push(piece);
     }
     let mut drawn = Drawn::default();
-    for (name, pieces) in &parts {
-        drawn.add(name, pieces, &surfaces, &looks, &shelf)?;
+    let mut beyond = Vec::new();
+    for (at, (name, places)) in zones.iter().enumerate() {
+        say(Stage::Zone(at + 1, zones.len()));
+        let pieces = parallel::each(places, |place| city.piece(*place));
+        let pieces: Vec<Piece> = pieces.into_iter().collect::<Result<_, _>>()?;
+        let (mut pieces, far): (Vec<Piece>, Vec<Piece>) = pieces.into_iter().partition(inside);
+        beyond.extend(far);
+        layers::part(&mut pieces, |piece| {
+            let surface = surfaces.get(piece.surface)?;
+            (surface.cover == Cover::Whole).then(|| layers::rank(&surface.name))
+        });
+        let pieces: Vec<&Piece> = pieces.iter().collect();
+        if !pieces.is_empty() {
+            drawn.add(name, &pieces, &surfaces, &looks, shelf)?;
+        }
     }
-    let trees_file = shelf.put("alberi", "bin", &drawn.plant(&trees))?;
-
-    say("provo i luoghi");
-    let world = World::new(walkable, Solid::new(drawn.blocks), told.places, told.start)
-        .with_streets(told.streets);
-    let world = Arc::new(world);
-    let credits = String::from_utf8_lossy(&read(package, "CREDITI.md")?).into_owned();
-    let index = Index {
-        version: VERSION,
-        commit: sheet.commit,
-        date: sheet.data,
-        credits,
-        sun: told.towards_sun.to_array(),
-        middle: shelf.put("intorno", "bin", &zone::write(&drawn.middle)?)?,
-        far: shelf.put("lontano", "bin", &zone::write(&drawn.afar)?)?,
+    let beyond: Vec<&Piece> = beyond.iter().collect();
+    let crowns = crown_skins(&crowns, city.leaves());
+    Ok(City {
+        looks,
+        leaves: city.leaves(),
         horizon: shelf.put(
             "orizzonte",
             "bin",
             &zone::write(&skins(&beyond, &surfaces))?,
         )?,
-        crowns: shelf.put(
-            "chiome",
-            "bin",
-            &zone::write(&crown_skins(&crowns, city.leaves()))?,
-        )?,
-        leaves: city.leaves(),
-        trees: trees_file,
-        walk: shelf.put("camminabile", "json", &walk_text)?,
+        crowns: shelf.put("chiome", "bin", &zone::write(&crowns)?)?,
+        trees: shelf.put("alberi", "bin", &drawn.plant(&trees))?,
+        drawn,
+    })
+}
+
+/// Fills a folder with the light city of a package; gives the sheet, also
+/// kept there as `citta.json.gz`, last of all: where it is, all is.
+pub fn cook(
+    package: &mut Package,
+    folder: &Path,
+    say: &mut dyn FnMut(Stage),
+) -> Result<Index, CookError> {
+    std::fs::create_dir_all(folder).map_err(written(folder))?;
+    let shelf = Shelf { folder };
+    let table = |file| move |problem| CookError::Table { file, problem };
+
+    say(Stage::Reading);
+    let credits = String::from_utf8_lossy(&package.file("CREDITI.md")?).into_owned();
+    if credits.trim().is_empty() {
+        return Err(CookError::NoCredits);
+    }
+    let told_text = package.file("luoghi.json")?;
+    let told = places::read(&told_text).map_err(table("luoghi.json"))?;
+    let walk_text = package.file("camminabile.json")?;
+    let walkable = walk::read(&walk_text)?;
+    let walk = shelf.put("camminabile", "json", &walk_text)?;
+    drop(walk_text);
+    let mut city = city(package, told.bounds, &shelf, say)?;
+
+    say(Stage::Places);
+    let blocks = std::mem::take(&mut city.drawn.blocks);
+    let world = World::new(walkable, Solid::new(blocks), told.places, told.start)
+        .with_streets(told.streets);
+    let world = Arc::new(world);
+    let spots = spots(&world);
+    if !spots.iter().any(|spot| spot.range || spot.street) {
+        return Err(CookError::NowhereToBegin);
+    }
+    let Drawn {
+        zones,
+        middle,
+        afar,
+        ..
+    } = city.drawn;
+    let index = Index {
+        version: VERSION,
+        commit: package.commit().to_owned(),
+        date: package.date().to_owned(),
+        credits,
+        sun: told.towards_sun.to_array(),
+        middle: shelf.put("intorno", "bin", &zone::write(&middle)?)?,
+        far: shelf.put("lontano", "bin", &zone::write(&afar)?)?,
+        horizon: city.horizon,
+        crowns: city.crowns,
+        leaves: city.leaves,
+        trees: city.trees,
+        walk,
         places: shelf.put("luoghi", "json", &told_text)?,
-        spots: spots(&world),
+        spots,
         plan: plan(&world, &shelf)?,
-        looks,
-        zones: drawn.zones,
+        looks: city.looks,
+        zones,
     };
     let sheet = serde_json::to_vec(&index).map_err(table("citta.json"))?;
-    write(&folder.join("citta.json"), &sheet)?;
-    let light: usize = index.zones.iter().map(|zone| zone.triangles).sum();
+    press(&folder.join("citta.json.gz"), &sheet)?;
     let count = |skins: &[Skin]| -> usize {
         let triangles = skins.iter().map(|skin| skin.mesh.indices.len() / 3);
         triangles.sum()
     };
-    say(&format!(
-        "{} zone, {light} triangoli da vicino, {} da più in là, {} da lontano, {} alberi",
-        index.zones.len(),
-        count(&drawn.middle),
-        count(&drawn.afar),
-        trees.len()
-    ));
+    let near = index.zones.iter().map(|zone| zone.triangles).sum();
+    say(Stage::Done([near, count(&middle), count(&afar)]));
     Ok(index)
 }
 
@@ -557,6 +683,30 @@ mod tests {
                 (Some(2), true, false, 1)
             ]
         );
+    }
+
+    #[test]
+    fn a_large_picture_is_halved_and_a_small_one_left_alone() {
+        let whole = |content| {
+            let pixels = [200, 100, 50, 255].repeat(64 * 64);
+            picture::with_copies(pixels, 64, content)
+        };
+        let (kind, same) = kept(b"\xff\xd8...", &whole(Content::Colour), 0).expect("as it is");
+        assert_eq!((kind, &*same), ("jpg", &b"\xff\xd8..."[..]));
+        for (content, wanted) in [(Content::Colour, "jpg"), (Content::CutOut, "png")] {
+            let whole = whole(content);
+            let (kind, file) = kept(b"", &whole, 1).expect("a picture");
+            let again = picture::decode(&file, content).expect("it is read back");
+            assert_eq!((kind, again.size), (wanted, 32));
+            assert!(again.pixels[0].abs_diff(200) < 6, "{}", again.pixels[0]);
+        }
+    }
+
+    #[test]
+    fn a_name_of_the_package_never_leads_out_of_the_folder() {
+        assert_eq!(plain("../../etc/pass wd\0è"), "etcpasswd");
+        assert_eq!(plain("zona_d-01"), "zona_d-01");
+        assert_eq!(plain(&"a".repeat(300)).len(), LONGEST_NAME);
     }
 
     #[test]

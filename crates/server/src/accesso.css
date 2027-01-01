@@ -6,7 +6,7 @@ main { width: 100%; max-width: 22rem; padding: 1.75rem; border: 1px solid #fffff
 h1 { margin: 0; font-size: 1.6rem; letter-spacing: -.01em; }
 p { margin: .35rem 0 1.25rem; color: #a89f96; }
 .errore { padding: .6rem .8rem; border: 1px solid #e0705a80; border-radius: .5rem; color: #f2a08e; }
-label { display: block; margin-bottom: .35rem; font-size: .875rem; font-weight: 500; }
+label { display: block; margin-top: .9rem; margin-bottom: .35rem; font-size: .875rem; font-weight: 500; }
 input, button { width: 100%; height: 2.6rem; border-radius: .5rem; font: inherit; }
 input { padding: 0 .75rem; border: 1px solid #ffffff26; background: #ffffff0d; color: inherit; }
 button { margin-top: 1rem; border: 0; background: #e39255; color: #2a1408; font-weight: 600; cursor: pointer; }

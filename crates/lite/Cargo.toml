@@ -12,11 +12,14 @@ repository.workspace = true
 game-domain.workspace = true
 game-app.workspace = true
 game-map.workspace = true
+flate2.workspace = true
 glam.workspace = true
 image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true

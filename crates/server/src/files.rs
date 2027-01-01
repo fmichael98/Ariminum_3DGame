@@ -93,12 +93,12 @@ pub struct Found {
     pub tag: String,
 }
 
-/// Opens a file of the site, or its compressed copy, which comes first.
+/// Opens a file of a folder by a name taken from a [`SitePath`], or its compressed copy, which comes first.
 /// Nothing if neither is there.
-pub fn open(root: &Path, path: &SitePath) -> std::io::Result<Option<Found>> {
-    match open_as(root, &format!("{}.gz", path.as_str()), true)? {
+pub fn open(root: &Path, name: &str) -> std::io::Result<Option<Found>> {
+    match open_as(root, &format!("{name}.gz"), true)? {
         Some(found) => Ok(Some(found)),
-        None => open_as(root, path.as_str(), false),
+        None => open_as(root, name, false),
     }
 }
 
@@ -200,7 +200,9 @@ mod tests {
         std::fs::create_dir_all(folder.join("dati")).expect("a folder");
         std::fs::write(folder.join("dati/citta.json"), b"{}").expect("a file");
         let path = SitePath::parse("/dati/citta.json").expect("a path");
-        let found = open(&folder, &path).expect("readable").expect("there");
+        let found = open(&folder, path.as_str())
+            .expect("readable")
+            .expect("there");
         assert_eq!(found.length, 2);
         assert!(
             found.tag.starts_with("\"2-") && found.tag.ends_with('"'),
@@ -209,19 +211,24 @@ mod tests {
         );
         std::fs::write(folder.join("dati/citta.json"), b"{\"a\":1}").expect("a file");
         assert_ne!(
-            open(&folder, &path).expect("readable").expect("there").tag,
+            open(&folder, path.as_str())
+                .expect("readable")
+                .expect("there")
+                .tag,
             found.tag
         );
         assert!(!found.packed);
         // A compressed copy comes first.
         std::fs::write(folder.join("dati/citta.json.gz"), b"gz!").expect("a file");
-        let found = open(&folder, &path).expect("readable").expect("there");
+        let found = open(&folder, path.as_str())
+            .expect("readable")
+            .expect("there");
         assert_eq!((found.length, found.packed), (3, true));
         // Not there, a folder, a file used as a folder: all "nothing".
         for address in ["/manca.txt", "/dati", "/dati/citta.json/x"] {
             let path = SitePath::parse(address).expect("a path");
             assert!(
-                open(&folder, &path).expect("readable").is_none(),
+                open(&folder, path.as_str()).expect("readable").is_none(),
                 "{address}"
             );
         }

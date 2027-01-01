@@ -1,0 +1,15 @@
+[package]
+name = "ariminum-core"
+description = "The rules of the little server: who may come in and do what, and which map is in use. No files, no network."
+version = "0.2.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[lints]
+workspace = true

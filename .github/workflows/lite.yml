@@ -19,6 +19,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: never
+  # un commit di Rimini3D dopo quello di mappa-commit.txt
+  MAPPA_NUOVA: 8dd2dc1
 
 jobs:
   controlli:
@@ -41,7 +43,7 @@ jobs:
         run: cp Cargo.lock esito/ && lite/prova/consegna.sh esito lite-prove-controlli
 
   mappa:
-    name: Pacchetto leggero della mappa
+    name: Pacchetti della mappa
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[lite]')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -49,13 +51,16 @@ jobs:
       commit: ${{ steps.quale.outputs.commit }}
     steps:
       - uses: actions/checkout@v5
+      # quella dello zip (leggera), e una più nuova, intera, da caricare dal pannello nella prova
       - id: quale
         run: echo "commit=$(tr -d '[:space:]' < mappa-commit.txt)" >> "$GITHUB_OUTPUT"
       - id: cache
         uses: actions/cache@v4
         with:
-          path: mappa
-          key: lite-mappa-${{ steps.quale.outputs.commit }}
+          path: |
+            mappa
+            mappa-nuova
+          key: lite-mappe-${{ steps.quale.outputs.commit }}-${{ env.MAPPA_NUOVA }}
       - if: steps.cache.outputs.cache-hit != 'true'
         env:
           COMMIT: ${{ steps.quale.outputs.commit }}
@@ -64,6 +69,10 @@ jobs:
           cd "$RUNNER_TEMP/rimini" && git checkout -q "$COMMIT" && rustup toolchain install
           scripts/pacchetto_mappa.sh --leggera "$RUNNER_TEMP/fatta"
           mv "$RUNNER_TEMP/fatta/rimini-mappa-leggera" "$GITHUB_WORKSPACE/mappa"
+          git checkout -q "$MAPPA_NUOVA"
+          scripts/pacchetto_mappa.sh "$RUNNER_TEMP/nuova"
+          mkdir -p "$GITHUB_WORKSPACE/mappa-nuova"
+          mv "$RUNNER_TEMP"/nuova/rimini-mappa.zip* "$GITHUB_WORKSPACE/mappa-nuova/"
 
   pacchetto:
     name: Pacchetto e prova col browser
@@ -74,8 +83,10 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/cache/restore@v4
         with:
-          path: mappa
-          key: lite-mappa-${{ needs.mappa.outputs.commit }}
+          path: |
+            mappa
+            mappa-nuova
+          key: lite-mappe-${{ needs.mappa.outputs.commit }}-${{ env.MAPPA_NUOVA }}
           fail-on-cache-miss: true
       - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
       - uses: actions/setup-node@v4
@@ -85,6 +96,8 @@ jobs:
           shared-key: lite-pacchetto
           cache-on-failure: true
       - name: Prova
+        env:
+          LARGA: ${{ contains(github.event.head_commit.message, '[larga]') && '1' || '' }}
         run: lite/prova/prova-ci.sh
       - if: always()
         uses: actions/upload-artifact@v4

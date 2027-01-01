@@ -84,7 +84,7 @@ impl Package {
     }
 
     fn drawn(&self, file: &'static str) -> Result<Glb, PackageError> {
-        Glb::open(&self.file(file)?).map_err(|problem| PackageError::Drawn { file, problem })
+        Glb::open(self.file(file)?).map_err(|problem| PackageError::Drawn { file, problem })
     }
 
     /// Reads everything.
