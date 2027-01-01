@@ -8,7 +8,7 @@ use game_app::chart::Chart;
 use game_app::layers;
 use game_app::scenery::{Content, Cover, Crown, Mesh, Piece, Surface, Tree};
 use game_app::session::{self, Mode, Session};
-use game_domain::solid::Solid;
+use game_domain::solid::{Block, Solid};
 use game_domain::world::World;
 use game_map::glb::{self, Glb, GlbError};
 use game_map::walk::{self, WalkError};
@@ -320,6 +320,58 @@ fn spots(world: &Arc<World>) -> Vec<Spot> {
         .collect()
 }
 
+/// The parts of the city, as they are written one after the other.
+#[derive(Default)]
+struct Drawn {
+    zones: Vec<Zone>,
+    boxes: Vec<(Vec3, Vec3)>,
+    /// Each of them from afar.
+    afar: Vec<Skin>,
+    /// What stops a shot.
+    blocks: Vec<Block>,
+}
+
+impl Drawn {
+    fn add(
+        &mut self,
+        name: &str,
+        pieces: &[&Piece],
+        surfaces: &[Surface],
+        looks: &[Look],
+        shelf: &Shelf<'_>,
+    ) -> Result<(), CookError> {
+        let skins = skins(pieces, surfaces);
+        let (low, high) = zone::bounds(&skins);
+        let file = zone::write(&skins)?;
+        // The rules are tried on what the browser will read, not on better.
+        self.blocks.push(zone::block(&file)?);
+        self.afar.push(from_afar(name, pieces, surfaces, looks));
+        self.boxes.push((low, high));
+        self.zones.push(Zone {
+            name: name.to_owned(),
+            file: shelf.put(name, "bin", &file)?,
+            low: low.to_array(),
+            high: high.to_array(),
+            triangles: pieces.iter().map(|one| one.mesh.indices.len() / 3).sum(),
+            trees: [0, 0],
+        });
+        Ok(())
+    }
+
+    /// Gives each tree to its zone; gives their table.
+    fn plant(&mut self, trees: &[Tree]) -> Vec<u8> {
+        let mut numbers = Vec::new();
+        let mut first = 0;
+        for (zone, trees) in self.zones.iter_mut().zip(by_zone(trees, &self.boxes)) {
+            zone.trees = [first, trees.len()];
+            first += trees.len();
+            let all = trees.iter().flat_map(tree_numbers);
+            numbers.extend(all.flat_map(f32::to_le_bytes));
+        }
+        numbers
+    }
+}
+
 /// Reads the package in a folder and fills another with the light city;
 /// gives the sheet, also kept there as `citta.json`.
 pub fn cook(package: &Path, folder: &Path, say: &mut dyn FnMut(&str)) -> Result<Index, CookError> {
@@ -365,33 +417,14 @@ pub fn cook(package: &Path, folder: &Path, say: &mut dyn FnMut(&str)) -> Result<
             beyond.push(piece);
         }
     }
-    let (mut zones, mut boxes, mut afar, mut blocks) = (vec![], vec![], vec![], vec![]);
+    let mut drawn = Drawn::default();
     for (name, pieces) in &parts {
-        let skins = skins(pieces, &surfaces);
-        let (low, high) = zone::bounds(&skins);
-        let file = zone::write(&skins)?;
-        // The rules are tried on what the browser will read, not on better.
-        blocks.push(zone::block(&file)?);
-        afar.push(from_afar(name, pieces, &surfaces, &looks));
-        boxes.push((low, high));
-        zones.push(Zone {
-            name: (*name).to_owned(),
-            file: shelf.put(name, "bin", &file)?,
-            low: low.to_array(),
-            high: high.to_array(),
-            triangles: pieces.iter().map(|one| one.mesh.indices.len() / 3).sum(),
-            trees: [0, 0],
-        });
+        drawn.add(name, pieces, &surfaces, &looks, &shelf)?;
     }
-    let mut numbers = Vec::new();
-    for (zone, trees) in zones.iter_mut().zip(by_zone(&trees, &boxes)) {
-        zone.trees = [numbers.len() / 44, trees.len()];
-        let all = trees.iter().flat_map(tree_numbers);
-        numbers.extend(all.flat_map(f32::to_le_bytes));
-    }
+    let trees_file = shelf.put("alberi", "bin", &drawn.plant(&trees))?;
 
     say("provo i luoghi");
-    let world = World::new(walkable, Solid::new(blocks), told.places, told.start)
+    let world = World::new(walkable, Solid::new(drawn.blocks), told.places, told.start)
         .with_streets(told.streets);
     let world = Arc::new(world);
     let credits = String::from_utf8_lossy(&read(package, "CREDITI.md")?).into_owned();
@@ -401,7 +434,7 @@ pub fn cook(package: &Path, folder: &Path, say: &mut dyn FnMut(&str)) -> Result<
         date: sheet.data,
         credits,
         sun: told.towards_sun.to_array(),
-        far: shelf.put("lontano", "bin", &zone::write(&afar)?)?,
+        far: shelf.put("lontano", "bin", &zone::write(&drawn.afar)?)?,
         horizon: shelf.put(
             "orizzonte",
             "bin",
@@ -413,18 +446,22 @@ pub fn cook(package: &Path, folder: &Path, say: &mut dyn FnMut(&str)) -> Result<
             &zone::write(&crown_skins(&crowns, city.leaves()))?,
         )?,
         leaves: city.leaves(),
-        trees: shelf.put("alberi", "bin", &numbers)?,
+        trees: trees_file,
         walk: shelf.put("camminabile", "json", &walk_text)?,
         places: shelf.put("luoghi", "json", &told_text)?,
         spots: spots(&world),
         plan: plan(&world, &shelf)?,
         looks,
-        zones,
+        zones: drawn.zones,
     };
     let sheet = serde_json::to_vec(&index).map_err(table("citta.json"))?;
     write(&folder.join("citta.json"), &sheet)?;
     let light: usize = index.zones.iter().map(|zone| zone.triangles).sum();
-    let distant: usize = afar.iter().map(|skin| skin.mesh.indices.len() / 3).sum();
+    let distant: usize = drawn
+        .afar
+        .iter()
+        .map(|skin| skin.mesh.indices.len() / 3)
+        .sum();
     say(&format!(
         "{} zone, {light} triangoli da vicino e {distant} da lontano, {} alberi",
         index.zones.len(),

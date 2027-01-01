@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Lo zip di Ariminum lite da caricare in SMonitor: il server, la pagina, la città cotta, gli script d'installazione.
+# Uso (dalla radice della repo, su Linux x86_64): lite/pacchetto.sh CARTELLA-DEL-PACCHETTO-LEGGERO [cartella-di-uscita]
+# Serve: la toolchain con wasm32-unknown-unknown, wasm-bindgen, Node 22, zip. La città già cotta in
+# CARTELLA-DI-USCITA/dati si tiene com'è.
+set -euo pipefail
+MAPPA=$(realpath "$1"); mkdir -p "${2:-dist}"; USCITA=$(realpath "${2:-dist}")
+cd "$(dirname "$0")/.."
+V=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "ariminum"))')
+TARGET=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
+NOME=ariminum-v$V
+
+echo "== nucleo e pagina"
+lite/wasm.sh
+(cd lite/pagina && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && npm run build)
+echo "== città"
+[ -f "$USCITA/dati/citta.json.gz" ] || lite/citta.sh "$MAPPA" "$USCITA/dati"
+echo "== server"
+cargo build --locked --profile dist -p ariminum
+[ "$("$TARGET/dist/ariminum" --version)" = "ariminum $V" ] || { echo "il programma non è la versione $V"; exit 1; }
+
+echo "== zip"
+LAVORO=$(mktemp -d); trap 'rm -rf "$LAVORO"' EXIT
+mkdir -p "$LAVORO/$NOME"
+cp lite/impacco/* LICENSE "$LAVORO/$NOME/"
+cp "$TARGET/dist/ariminum" "$LAVORO/$NOME/ariminum"
+cp -r lite/pagina/dist "$LAVORO/$NOME/web"
+cp -r "$USCITA/dati" "$LAVORO/$NOME/web/dati"
+# ciò che si comprime, una volta per tutte: il server dà il .gz
+find "$LAVORO/$NOME/web" -type f \( -name '*.js' -o -name '*.css' -o -name '*.wasm' -o -name '*.svg' -o -name '*.html' -o -name '*.glb' \) -print0 | xargs -0 gzip -9 -n
+chmod 755 "$LAVORO/$NOME/"*.sh "$LAVORO/$NOME/ariminum"
+rm -f "$USCITA/$NOME.zip"
+(cd "$LAVORO" && zip -q -r -X -n .gz:.jpg:.png:.woff2 "$USCITA/$NOME.zip" "$NOME")
+echo "fatto: $USCITA/$NOME.zip ($(stat -c %s "$USCITA/$NOME.zip") byte)"

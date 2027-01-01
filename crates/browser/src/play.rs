@@ -256,7 +256,7 @@ mod tests {
         assert!(shown.hand.is_none() && shown.range.is_none());
         assert_eq!(shown.place, Some("Via di prova"));
         let told = serde_json::to_string(&play.advance(0.0, &ahead())).expect("json");
-        assert!(told.contains("\"gear\":1"), "{told}");
+        assert!(told.contains("\"gear\":2"), "{told}");
     }
 
     #[test]

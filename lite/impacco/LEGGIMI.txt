@@ -1,0 +1,38 @@
+Ariminum lite
+=============
+
+Il gioco nel centro storico di Rimini, nel browser: a piedi, in auto, contro le
+sagome. Le regole sono quelle del gioco vero
+(https://github.com/fmichael98/Ariminum_3DGame), il disegno è più leggero.
+
+Installazione con SMonitor
+  «Nuova app» → questo zip. Scegli la porta e la password: con quella si entra
+  nel gioco. Per aggiornare: carica lo zip nuovo dalla pagina del servizio, la
+  configurazione resta com'è.
+
+Installazione a mano
+  unzip ariminum-vX.Y.Z.zip && cd ariminum-vX.Y.Z && sudo ./install.sh
+  Chiede la password e prende la prima porta libera dalla 8118.
+
+Che cosa serve per giocare
+  Un computer con Chrome, Edge o Firefox recenti, tastiera e mouse. Il
+  controller, in alcuni browser, funziona solo se la pagina è in HTTPS.
+  I comandi sono nella pagina di pausa (Esc).
+
+Dove finisce
+  /usr/local/bin/ariminum          il programma (un piccolo server, sola lettura)
+  /usr/local/share/ariminum/web    la pagina e la città
+  /etc/ariminum/config.toml        porta, indirizzo pubblico, impronta della password
+  /etc/caddy/conf.d/ariminum.caddy solo se si è scelto l'accesso da fuori
+  servizio systemd: ariminum       (utente di sistema: ariminum)
+
+Password nuova
+  ariminum hash-password           (scrivila, e metti la riga che esce nel config)
+  sudo systemctl restart ariminum
+
+Per toglierla: sudo ./disinstalla.sh
+
+Licenza e crediti
+  GNU GPL 3 o successiva (LICENSE). Mappa © OpenStreetMap contributors, ODbL;
+  Regione Emilia-Romagna e Agenzia delle Entrate, CC BY 4.0; materiali Poly
+  Haven, CC0. L'elenco intero è nella pagina, «Crediti e licenza».
