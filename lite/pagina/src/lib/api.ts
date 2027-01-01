@@ -31,7 +31,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
 }
 
 /** Sends a file as it is, and says which part of it has gone. */
-export function send(path: string, file: File, gone: (part: number) => void): Promise<void> {
+export function send(path: string, file: File, gone: (part: number) => void, stop: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const sender = new XMLHttpRequest()
     sender.open("POST", path)
@@ -50,6 +50,8 @@ export function send(path: string, file: File, gone: (part: number) => void): Pr
       reject(new Error(words))
     }
     sender.onerror = () => reject(new Error("il caricamento si è interrotto"))
+    sender.onabort = () => reject(new Error("caricamento annullato"))
+    stop.addEventListener("abort", () => sender.abort())
     sender.send(file)
   })
 }

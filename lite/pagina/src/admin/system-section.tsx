@@ -14,10 +14,11 @@ const FROM_SSH: [string, string][] = [
   ["Configurazione", "/etc/ariminum/config.toml"],
 ]
 
+const some = (count: number, one: string, more: string) => `${count} ${count === 1 ? one : more}`
+
 /** "2 giorni e 3 ore", "5 ore", "12 minuti" */
 function lasting(seconds: number) {
   const [days, hours, minutes] = [Math.floor(seconds / 86_400), Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60]
-  const some = (count: number, one: string, more: string) => `${count} ${count === 1 ? one : more}`
   if (days) return `${some(days, "giorno", "giorni")} e ${some(hours, "ora", "ore")}`
   return hours ? some(hours, "ora", "ore") : some(minutes, "minuto", "minuti")
 }
@@ -31,7 +32,7 @@ export function SystemSection() {
   const facts: [string, string][] = [
     ["Versione", told.version],
     ["Acceso da", lasting(told.up)],
-    ["Utenti", told.suspended ? `${told.users}, di cui ${told.suspended} sospesi` : String(told.users)],
+    ["Utenti", told.suspended ? `${told.users} (${some(told.suspended, "sospeso", "sospesi")})` : String(told.users)],
     ["Dati", told.dataDir],
     ["Spazio libero", told.free === null ? "non lo dice" : megabytes(told.free)],
   ]

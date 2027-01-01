@@ -60,7 +60,7 @@ jobs:
           path: |
             mappa
             mappa-nuova
-          key: lite-mappe-${{ steps.quale.outputs.commit }}-${{ env.MAPPA_NUOVA }}
+          key: lite-mappe-2-${{ steps.quale.outputs.commit }}-${{ env.MAPPA_NUOVA }}
       - if: steps.cache.outputs.cache-hit != 'true'
         env:
           COMMIT: ${{ steps.quale.outputs.commit }}
@@ -69,6 +69,9 @@ jobs:
           cd "$RUNNER_TEMP/rimini" && git checkout -q "$COMMIT" && rustup toolchain install
           scripts/pacchetto_mappa.sh --leggera "$RUNNER_TEMP/fatta"
           mv "$RUNNER_TEMP/fatta/rimini-mappa-leggera" "$GITHUB_WORKSPACE/mappa"
+          # vale il giorno della mappa e non quello del pacchetto: un aggiornamento del gioco non deve sembrare una mappa nuova
+          sed -i -E "s/(\"data\": *)\"[^\"]*\"/\1\"$(git log -1 --format=%cs)\"/" "$GITHUB_WORKSPACE/mappa/pacchetto.json"
+          grep '"data"' "$GITHUB_WORKSPACE/mappa/pacchetto.json"
           git checkout -q "$MAPPA_NUOVA"
           scripts/pacchetto_mappa.sh "$RUNNER_TEMP/nuova"
           mkdir -p "$GITHUB_WORKSPACE/mappa-nuova"
@@ -86,7 +89,7 @@ jobs:
           path: |
             mappa
             mappa-nuova
-          key: lite-mappe-${{ needs.mappa.outputs.commit }}-${{ env.MAPPA_NUOVA }}
+          key: lite-mappe-2-${{ needs.mappa.outputs.commit }}-${{ env.MAPPA_NUOVA }}
           fail-on-cache-miss: true
       - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
       - uses: actions/setup-node@v4

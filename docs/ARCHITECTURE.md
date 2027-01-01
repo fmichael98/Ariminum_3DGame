@@ -25,7 +25,8 @@ controlla a ogni CI con la tabella in `xtask/src/main.rs`.
 | `game` (radice) | riga di comando, mette insieme `game-map` e `game-client` | tutto il resto |
 | `game-lite` | cuoce la città leggera: zone, lontananze, indice; rilegge le zone per i colpi | Bevy, il browser |
 | `game-browser` | il nucleo in WebAssembly per la pagina: comandi, passi, che cosa si vede | three.js, la rete |
-| `ariminum` | il piccolo server della versione leggera: file e password | il gioco |
+| `ariminum-core` | chi entra e che cosa può fare, quale mappa vale: regole del server della versione leggera | file, rete, cifrari, il gioco |
+| `ariminum` | quel server: rotte, file, preparazione delle mappe in un processo a parte | il gioco |
 
 `game-client` e `game-map` non si conoscono. Per questo un giorno un altro
 motore (Unreal, per esempio) può stare al posto di `game-client` senza toccare

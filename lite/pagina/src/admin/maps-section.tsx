@@ -2,6 +2,7 @@ import { CircleAlertIcon, CircleCheckIcon, UploadIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Ask } from "@/admin/ask"
+import { useLast } from "@/admin/use-last"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -16,7 +17,8 @@ export function MapsSection() {
   const [choosing, setChoosing] = useState<MapLine | null>(null)
   /** which part has gone, while this page is sending one */
   const [gone, setGone] = useState<number | null>(null)
-  const sending = useRef(false)
+  const sending = useRef<AbortController | null>(null)
+  const chosen = useLast(choosing)
 
   const load = useCallback(async () => {
     try {
@@ -37,14 +39,15 @@ export function MapsSection() {
     if (!told || sending.current) return
     if (!/\.zip$/i.test(file.name)) return void toast.error("Serve uno zip: il pacchetto della mappa")
     if (file.size > told.longest) return void toast.error(`La mappa può pesare al massimo ${megabytes(told.longest)}`)
-    sending.current = true
+    const stop = new AbortController()
+    sending.current = stop
     setGone(0)
     try {
-      await send("/api/admin/maps", file, setGone)
+      await send("/api/admin/maps", file, setGone, stop.signal)
     } catch (problem) {
       toast.error(errorText(problem))
     }
-    sending.current = false
+    sending.current = null
     setGone(null)
     void load()
   }
@@ -58,6 +61,7 @@ export function MapsSection() {
     void load()
   }
   const stop = async () => {
+    if (sending.current) return sending.current.abort()
     try {
       await api("/api/admin/maps/stop", {})
     } catch (problem) {
@@ -131,7 +135,7 @@ export function MapsSection() {
         open={choosing !== null}
         onClose={() => setChoosing(null)}
         title="Cambiare mappa?"
-        words={choosing ? `Si usa quella del ${day(choosing.date)} (${choosing.commit}). L'altra resta, e si può rimettere.` : ""}
+        words={chosen ? `Si usa quella del ${day(chosen.date)} (${chosen.commit}). L'altra resta, e si può rimettere.` : ""}
         yes="Cambia"
         onYes={() => choosing && void use(choosing)}
       />
@@ -143,12 +147,12 @@ function MapFacts({ map, large }: { map: MapLine; large?: boolean }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className={cn("font-medium", large && "text-lg")}>Mappa del {day(map.date)}</span>
+        <span className={cn("font-medium", large && "text-lg")}>Mappa {map.commit || "senza commit"}</span>
         <Badge variant="outline">{map.sent === null ? "arrivata col gioco" : "caricata"}</Badge>
         {!map.fits && <Badge variant="outline" className="border-warn/40 text-warn">da ricaricare</Badge>}
       </div>
       <p className="text-sm text-muted-foreground">
-        commit <span className="select-all">{map.commit || "non detto"}</span> · {map.zones} zone · {megabytes(map.bytes)}
+        pacchetto del {day(map.date)} · {map.zones} zone · {megabytes(map.bytes)}
         {map.sent !== null && ` · caricata il ${when(map.sent)}`}
       </p>
       {!map.fits && (
@@ -202,7 +206,7 @@ function Drop({ disabled, onFile }: { disabled: boolean; onFile: (file: File) =>
 function Going({ work, gone, onStop }: { work: Work; gone: number | null; onStop: () => void }) {
   if (gone !== null || work.at === "coming") {
     const part = gone ?? (work.at === "coming" ? work.here / Math.max(1, work.whole) : 0)
-    return <Bar words={`Caricamento: ${Math.round(part * 100)}%. Non chiudere la pagina.`} part={part} onStop={gone === null ? onStop : undefined} />
+    return <Bar words={`Caricamento: ${Math.round(part * 100)}%. Non chiudere la pagina.`} part={part} onStop={onStop} />
   }
   if (work.at === "preparing") {
     const part = work.part === null ? "" : ` (${Math.round(work.part * 100)}%)`
@@ -227,16 +231,14 @@ function Going({ work, gone, onStop }: { work: Work; gone: number | null; onStop
 
 const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
 
-function Bar({ words, part, onStop }: { words: string; part: number | null; onStop?: () => void }) {
+function Bar({ words, part, onStop }: { words: string; part: number | null; onStop: () => void }) {
   return (
     <div className="grid gap-2" role="status">
       <div className="flex items-center justify-between gap-4 text-sm">
         <span>{words}</span>
-        {onStop && (
-          <Button size="sm" variant="ghost" onClick={onStop}>
-            Annulla
-          </Button>
-        )}
+        <Button size="sm" variant="ghost" onClick={onStop}>
+          Annulla
+        </Button>
       </div>
       <Progress value={part === null ? undefined : part * 100} className={cn(part === null && "animate-pulse")} />
     </div>

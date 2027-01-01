@@ -76,10 +76,12 @@ impl Maps {
             using,
             before,
         };
-        let newer = maps.of_the_game != *seen
-            && maps
-                .card()
-                .is_none_or(|card| maps.of_the_game.date > card.date);
+        // Packed again, the same map has a later date and is no newer.
+        let another = maps.of_the_game.commit != seen.commit;
+        let later = maps
+            .card()
+            .is_none_or(|card| maps.of_the_game.date > card.date);
+        let newer = another && later;
         if newer || !maps.fits(&maps.using) {
             maps.switch(MapId::OfTheGame);
         }
@@ -182,6 +184,9 @@ mod tests {
         }
     }
 
+    /// No folder to throw away.
+    const NONE: [String; 0] = [];
+
     fn sent(folder: &str) -> MapId {
         MapId::Sent(folder.to_owned())
     }
@@ -189,12 +194,12 @@ mod tests {
     #[test]
     fn the_last_two_are_kept_and_one_goes_back_with_a_press() {
         let mut maps = Maps::new(card("2027-01-01"));
-        assert!(maps.take(kept("a", "2027-01-02")).is_empty());
+        assert_eq!(maps.take(kept("a", "2027-01-02")), NONE);
         assert_eq!(
             (maps.using(), maps.before()),
             (&sent("a"), Some(&MapId::OfTheGame))
         );
-        assert!(maps.take(kept("b", "2027-01-03")).is_empty());
+        assert_eq!(maps.take(kept("b", "2027-01-03")), NONE);
         assert_eq!(maps.take(kept("c", "2027-01-04")), ["a"]);
         assert!(maps.choose(sent("b")));
         assert_eq!(
@@ -223,6 +228,13 @@ mod tests {
         assert_eq!(newer.using(), &MapId::OfTheGame);
         assert_eq!(newer.before(), Some(&sent("a")), "one can go back");
         assert_eq!(newer.kept().len(), 1);
+        let repacked = Card {
+            date: "2027-02-01".to_owned(),
+            ..card("2027-01-01")
+        };
+        let all = vec![kept("a", "2027-01-05")];
+        let same = Maps::again(repacked, &card("2027-01-01"), all, sent("a"), None);
+        assert_eq!(same.using(), &sent("a"), "the same map, packed later");
         // Chosen knowing of the newer one, at the next start it stays.
         let chosen = again("2027-02-01", "2027-02-01", sent("a"));
         assert_eq!(chosen.using(), &sent("a"));

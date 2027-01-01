@@ -62,6 +62,8 @@ const AFAR = 450
 /** From here on a crown is a ball of leaves; from there on it is not drawn. */
 const BALLS = 240
 const NO_CROWNS = 1600
+/** Farther than this all is haze (see `scene.ts`): of a wide city one does not draw what is not seen. */
+const HAZE = 3200
 /** Under a zone that is near stays its coarse ground, this much lower: between two slabs one would see the sky. */
 const UNDER = 0.45
 /** Zones that are asked for at once. */
@@ -176,7 +178,7 @@ export class City {
   /** Of the three ways to draw a zone, the best there is for how far it is. */
   private choose({ near, ground, middle, far, away }: Part) {
     const some = middle !== null && away < AFAR
-    if (far) far.visible = !near && !some
+    if (far) far.visible = !near && !some && away < HAZE
     if (middle) middle.visible = !near && some
     if (ground) {
       ground.visible = near !== null || some

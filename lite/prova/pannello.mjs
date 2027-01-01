@@ -51,7 +51,9 @@ try {
   await admin.getByRole("button", { name: "Crea" }).click()
   const given = await admin.getByTestId("given").innerText()
   check(/^\w{4}-\w{4}-\w{4}$/.test(given), "admin crea un utente e ne vede la password provvisoria")
+  await shot(admin, "29-password-provvisoria")
   await admin.getByRole("button", { name: "Fatto" }).click()
+  await admin.getByRole("dialog").waitFor({ state: "detached" })
   await shot(admin, "30-pannello-utenti")
 
   await enter(luisa, "luisa", given)

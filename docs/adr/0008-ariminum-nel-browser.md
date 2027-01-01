@@ -44,8 +44,9 @@ JavaScript, e non è il gioco.
 5. **La pagina** (`lite/pagina`): TypeScript, three.js per il disegno, React e
    shadcn per menu e impostazioni. Librerie fissate da `package-lock.json` e
    messe nel pacchetto: niente CDN.
-6. **`ariminum`** (`crates/server`): un programma solo che serve i file, con una
-   password e una sessione firmata; non scrive niente sul disco.
+6. **`ariminum`** (`crates/server`, regole in `crates/server-core`): un programma
+   solo che serve i file a chi ha un utente; scrive soltanto nella sua cartella
+   (vedi sotto, versione 0.2.0).
 7. **Tutto compresso in gzip, in anticipo**: in casa si entra senza HTTPS, e
    senza HTTPS i browser non accettano Brotli.
 
@@ -56,8 +57,63 @@ JavaScript, e non è il gioco.
 - Oltre le zone scaricate i colpi non trovano niente, e sulla strada manca lo
   scalino di 12 cm dell'asfalto. La partita comincia solo quando le zone
   intorno ci sono.
-- Le righe nuove nella tabella di `xtask`: `game-lite`, `game-browser`, `ariminum`.
+- Le righe nuove nella tabella di `xtask`: `game-lite`, `game-browser`, `ariminum-core`, `ariminum`.
 - Ogni modifica all'aspetto del gioco si vede in due posti.
+
+## Utenti e mappa dal pannello (versione 0.2.0, 2/1/2027)
+
+Chiesti dall'autore dopo aver avuto la 0.1.0, che aveva una password sola.
+
+### Gli utenti
+
+- Come nelle altre sue app: `admin` nasce all'installazione con la password data
+  da SMonitor, e dal pannello crea gli altri. Qui però chi amministra gioca
+  anche, e la prima password la inventa il server (nell'app delle foto è il nome
+  utente): si vede una volta, e serve solo a sceglierne un'altra.
+- **Un file** (`utenti.json`, riscritto tutto insieme, leggibile solo dal
+  servizio) invece di SQLite: sono poche righe, le scrive un programma solo, e
+  non serve una libreria in C.
+- **Niente elenco delle sessioni**: il cookie porta nome, scadenza e una firma
+  fatta con l'impronta della password. Password nuova, sospensione e rimozione
+  chiudono tutto alla richiesta dopo.
+- Ogni richiesta passa dallo stesso cancello (`Site::gate`); una prova chiede ogni
+  indirizzo di amministrazione da fuori e da giocatore, e vuole 401 e 403.
+
+### Quale zip
+
+| | Il pacchetto vero (`rimini-mappa.zip`) | Uno già leggero, fatto da un flusso |
+|---|---|---|
+| Per l'autore | lo stesso file del gioco per Windows | un file in più, da un altro flusso |
+| Il server | lo prepara lui: 16 s, picco 0,95 GB | lo copia |
+| Ciò che si vede | un quarto di triangoli in più da vicino | come oggi |
+
+**Il pacchetto vero.** Secondi e memoria sono ragionevoli, e quello leggero entra
+comunque dalla stessa porta: è lo stesso formato. Si accetta anche lo zip che si
+scarica da GitHub, con dentro quello vero e la sua impronta.
+
+### Come si prepara
+
+- Il server scrive lo zip a flusso in un file suo (2 GB al massimo, e solo se sul
+  disco c'è posto), poi lancia **`cuoci`**, lo stesso programma che cuoce la città
+  dello zip del gioco, con priorità 19. Se finisce la memoria si ferma lui: è il
+  primo che il sistema sacrifica, e prima di cominciare guarda se ce n'è.
+- **Dello zip non ci si fida.** I nomi dei file servono solo a cercare quelli del
+  contratto e non diventano mai percorsi; niente si estrae. Di ogni file si legge
+  al massimo quanto dichiara `pacchetto.json`, e l'impronta SHA-256 deve tornare.
+- La mappa nuova vale quando è tutta pronta e ricontrollata: si cambia riscrivendo
+  un file piccolo (`mappe.json`). Chi sta giocando continua: i nomi delle zone
+  dicono che cosa c'è dentro, e si cercano in tutte le mappe che ci sono.
+- Di quelle caricate restano quella in uso e quella di prima. Quella arrivata col
+  gioco c'è sempre.
+
+### Quando si aggiorna il gioco
+
+Lo zip del gioco porta la sua mappa e non tocca quelle caricate. Prende il posto di
+quella in uso solo se è **un altro commit e più recente**; e si può tornare
+indietro. Di quella nello zip vale il giorno del commit, di quelle caricate il
+giorno del pacchetto: nel dubbio vince ciò che ha caricato l'autore. Se una
+versione nuova cambia il formato delle zone, quelle caricate vanno ricaricate: il
+pannello lo dice.
 
 ## Misure
 
@@ -86,6 +142,19 @@ Mbit al secondo sono circa un secondo e mezzo in più, per conto e non per prova
 Chi gira tutta la città tiene in memoria tutte le zone per i colpi: 150 MB in
 più dei numeri qui sopra, oltre l'obiettivo di 1 GB. Se pesa, si tolgono le
 più lontane.
+
+Preparare una mappa (4 processori di GitHub, priorità 19):
+
+| | Rimini di oggi, intera | finta Rimini larga (il centro tre volte) |
+|---|---|---|
+| Zip o cartella | 167 MB | 760 MB non compressi |
+| Triangoli | 5,5 milioni | 16,6 milioni |
+| Secondi (di processore) | 16 (20) | 45 (74) |
+| Picco di memoria | 0,95 GB | 1,95 GB |
+| Preparata | 128 MB | 350 MB |
+
+Su un server di casa con due processori lenti si può contare su qualche minuto.
+La Rimini larga vera non è stata provata, né a prepararla né a giocarci.
 
 Che cosa hanno cambiato le misure rispetto all'idea di partenza: le zone
 arrivano già ordinate per i colpi (ordinarle nel browser fermava l'immagine

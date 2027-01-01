@@ -2,6 +2,7 @@ import { BanIcon, CopyIcon, EllipsisVerticalIcon, KeyRoundIcon, PlusIcon, Trash2
 import { type FormEvent, useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Ask } from "@/admin/ask"
+import { useLast } from "@/admin/use-last"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -31,6 +32,8 @@ export function UsersSection() {
   const [removing, setRemoving] = useState<UserLine | null>(null)
   const [resetting, setResetting] = useState<UserLine | null>(null)
   const [given, setGiven] = useState<Given | null>(null)
+
+  const [resettingName, removingName] = [useLast(resetting)?.name, useLast(removing)?.name]
 
   const load = useCallback(() => {
     api<{ users: UserLine[] }>("/api/admin/users").then(
@@ -141,7 +144,7 @@ export function UsersSection() {
       <Ask
         open={resetting !== null}
         onClose={() => setResetting(null)}
-        title={`Nuova password per ${resetting?.name}?`}
+        title={`Nuova password per ${resettingName}?`}
         words="Quella di adesso smette di valere, e chi è dentro con quella esce."
         yes="Dagliene una nuova"
         onYes={() => resetting && void reset(resetting.name)}
@@ -149,7 +152,7 @@ export function UsersSection() {
       <Ask
         open={removing !== null}
         onClose={() => setRemoving(null)}
-        title={`Togliere ${removing?.name}?`}
+        title={`Togliere ${removingName}?`}
         words="Non si torna indietro. Per non farlo entrare per un po', sospendilo."
         yes="Togli"
         destructive
@@ -227,7 +230,8 @@ function NewUser({ open, onClose, onMade }: { open: boolean; onClose: () => void
 }
 
 /** The password to hand over: it is seen only here and only now. */
-function GivenPassword({ given, onClose }: { given: Given | null; onClose: () => void }) {
+function GivenPassword({ given: now, onClose }: { given: Given | null; onClose: () => void }) {
+  const given = useLast(now)
   const copy = () => {
     // without HTTPS a browser may not let us: the password is there to be read
     navigator.clipboard?.writeText(given?.password ?? "").then(
@@ -236,7 +240,7 @@ function GivenPassword({ given, onClose }: { given: Given | null; onClose: () =>
     ) ?? toast.error("Il browser non la lascia copiare: trascrivila")
   }
   return (
-    <Dialog open={given !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={now !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Password provvisoria di {given?.name}</DialogTitle>

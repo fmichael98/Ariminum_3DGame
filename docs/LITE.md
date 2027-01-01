@@ -8,7 +8,7 @@ Perché così: [ADR 0008](adr/0008-ariminum-nel-browser.md).
 pacchetto leggero della mappa ──cuoci──► zone, lontananze, indice ─┐
 game-domain + game-app ──wasm32──► game-browser ─┐                 │
 lite/pagina (TypeScript, three.js, React) ───────┴──► web/ ◄───────┘
-crates/server ──► ariminum (un programma solo) ──► zip per SMonitor
+crates/server ──► ariminum (il server) + cuoci ──► zip per SMonitor
 ```
 
 ## Le cartelle
@@ -17,8 +17,9 @@ crates/server ──► ariminum (un programma solo) ──► zip per SMonitor
 |---|---|
 | `crates/browser` | la porta fra le regole e la pagina: `commands`, `play`, `shown` |
 | `crates/lite` | il formato delle zone e il programma `cuoci` |
-| `crates/server` | il server `ariminum` |
-| `lite/pagina` | la pagina: `src/game` disegna, `src/screens` è React |
+| `crates/server-core` | le regole del server: utenti, sessioni, quale mappa vale |
+| `crates/server` | il server `ariminum`: rotte, file, preparazione delle mappe |
+| `lite/pagina` | la pagina: `src/game` disegna, `src/screens` è React, `src/admin` è il pannello |
 | `lite/impacco` | ciò che va nello zip: `install.sh`, servizio, `smonitor.toml` |
 | `lite/prova` | la prova col browser vero |
 
@@ -46,10 +47,27 @@ del nome dello zip, e quella che SMonitor confronta.
 
 ## Installarla
 
-SMonitor → **Nuova app** → lo zip → porta e password. Dettagli e file in
-`lite/impacco/LEGGIMI.txt`. Aggiornare = caricare lo zip nuovo: la
-configurazione resta. La password non è in nessun file: il server tiene la sua
-impronta (Argon2).
+SMonitor → **Nuova app** → lo zip → porta e password. È la password di **admin**.
+Dettagli e file in `lite/impacco/LEGGIMI.txt`. Aggiornare = caricare lo zip nuovo:
+configurazione, utenti e mappe caricate restano. Dalla 0.1.0, che aveva una password
+sola: si entra come `admin` con quella.
+
+## Il pannello
+
+Dal menu del gioco, **Pannello** (o `/admin`); lo vede solo chi amministra.
+
+- **Utenti**: nuovo utente (la prima password la inventa il server e si vede una
+  volta sola; al primo accesso se ne sceglie una), nuova password, sospendi, togli.
+- **Mappa**: quale si usa (commit, giorno), e una nuova in quattro mosse:
+  1. in Rimini3D: Actions → `Pacchetto mappa` → Run workflow;
+  2. si scarica l'artefatto `rimini-mappa` (o si fa `scripts/pacchetto_mappa.sh`);
+  3. si trascina quello zip nel pannello, così com'è;
+  4. il server la controlla e la prepara; quando è pronta la usa.
+  «Rimetti quella di prima» torna indietro. Chi sta giocando non si accorge di niente.
+- **Sistema**: versione, spazio, comandi da SSH.
+
+I dati sono in `/var/lib/ariminum`: `utenti.json` (solo impronte), `mappe.json` e una
+cartella per mappa in `mappe/`.
 
 ## Quando cambia il gioco
 
@@ -57,7 +75,10 @@ impronta (Argon2).
 - **Come si legge una cosa dal nucleo** (`car::Pose`, `range::Phase`…): cambia
   solo `crates/browser/src/shown.rs`, e il compilatore dice dove.
 - **Un comando nuovo**: un numero in `commands.rs` e in `controls.ts`.
-- **La mappa**: `mappa-commit.txt`, e si rifà lo zip.
+- **La mappa**: si carica dal pannello. Quella dello zip è il commit di
+  `mappa-commit.txt`.
+- **Il formato delle zone** (`crates/lite/src/zone.rs`, `index.rs`): si alza
+  `index::VERSION`, e `FORMAT` in `engine.ts`; le mappe caricate vanno ricaricate.
 
 ## Guardarla e misurarla
 

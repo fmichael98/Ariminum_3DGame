@@ -158,7 +158,7 @@ fn write(file: &Path, bytes: &[u8]) -> Result<(), CookError> {
 
 fn press(file: &Path, bytes: &[u8]) -> Result<(), CookError> {
     let to = std::fs::File::create(file).map_err(written(file))?;
-    let mut to = GzEncoder::new(std::io::BufWriter::new(to), Compression::new(7));
+    let mut to = GzEncoder::new(std::io::BufWriter::new(to), Compression::best());
     to.write_all(bytes)
         .and_then(|()| to.finish()?.into_inner().map_err(Into::into))
         .map(drop)

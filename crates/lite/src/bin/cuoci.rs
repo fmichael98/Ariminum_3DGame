@@ -14,8 +14,8 @@ use game_lite::package::Package;
 
 /// What is held besides the drawn city, in bytes, and how many times over
 /// that is: measured, docs/adr/0008.
-const BESIDES: u64 = 400 << 20;
-const TIMES: u64 = 2;
+const BESIDES: u64 = 100 << 20;
+const TIMES: u64 = 3;
 
 fn main() -> ExitCode {
     let paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
