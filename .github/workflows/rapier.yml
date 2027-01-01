@@ -13,4 +13,4 @@ jobs:
       - run: bash guarda.sh || true
       - run: |
           rm -rf prova && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -q --orphan uscita && git add -A . && git rm -rq --cached .github && git commit -qm "Firme di Rapier [skip ci]" && git push -q --force origin HEAD:34-prove-rapier-firme
+          git checkout -q --orphan uscita && git add -A . && git rm -rq --cached .github && git commit -qm "Prova di Rapier [skip ci]" && git push -q --force origin HEAD:34-prove-rapier-firme
