@@ -264,11 +264,7 @@ fn ride(drive: &Drive, pose: &Pose) -> Ride {
         wheels: pose.wheels.map(|wheel| [wheel.turn, wheel.pressed]),
         speed: car.speed(),
         velocity: car.velocity().to_array(),
-        gear: if car.is_reversing() {
-            0
-        } else {
-            car.gear().0
-        },
+        gear: if car.is_reversing() { 0 } else { car.gear().0 },
         sliding: car.sliding(),
         gas: car.gas(),
         braking: car.is_braking(),

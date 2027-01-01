@@ -240,7 +240,9 @@ export class City {
     const material = this.looks.of(this.index.leaves)
     const ball = new IcosahedronGeometry(1, 1)
     const leaves = this.index.leaves === null ? undefined : this.index.looks[this.index.leaves]
-    const green = new MeshLambertMaterial({ color: new Color(...(leaves?.mean ?? [0.1, 0.16, 0.06])) })
+    const green = new MeshLambertMaterial({ color: new Color(...(leaves?.mean ?? [1, 1, 1])) })
+    /** each crown has its green in its corners */
+    const tints = crowns.skins.map(({ geometry }) => meanTint(geometry.getAttribute("color").array))
     /** the ball as large as each crown */
     const round = crowns.skins.map(({ geometry }) => {
       const { boundingBox: box } = geometry
@@ -262,7 +264,9 @@ export class City {
       const near: InstancedMesh[] = []
       const far: InstancedMesh[] = []
       for (let tree = first; tree < first + count; tree++) {
-        balls.setMatrixAt(tree - first, standing(table, tree, place).multiply(round[table[tree * 11] * 2 + 1]))
+        const crown = table[tree * 11] * 2 + 1
+        balls.setMatrixAt(tree - first, standing(table, tree, place).multiply(round[crown]))
+        balls.setColorAt(tree - first, tints[crown])
       }
       for (const [crown, trees] of byCrown) {
         for (const [which, into] of [near, far].entries()) {
@@ -333,4 +337,13 @@ function standing(table: Float32Array, tree: number, place: Matrix4) {
     new Quaternion(row[4], row[5], row[6], row[7]),
     new Vector3(row[8], row[9], row[10]),
   )
+}
+
+function meanTint(tints: ArrayLike<number>) {
+  const sum = [0, 0, 0]
+  for (let corner = 0; corner < tints.length; corner += 4) {
+    for (let part = 0; part < 3; part++) sum[part] += tints[corner + part]
+  }
+  const whole = Math.max(1, tints.length / 4) * 255
+  return new Color(sum[0] / whole, sum[1] / whole, sum[2] / whole)
 }
