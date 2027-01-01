@@ -1,6 +1,7 @@
 // La pagina guidata da un browser vero: si entra con la password, si cammina, si guida, si spara; schermate e numeri in
 // OUT. Senza scheda video: i fotogrammi dicono poco, il lavoro della pagina e i byte sì.
 import { mkdir, writeFile } from "node:fs/promises"
+import { readdir, readFile } from "node:fs/promises"
 import path from "node:path"
 import { chromium } from "playwright-core"
 
@@ -25,6 +26,19 @@ const check = (right, words) => {
   if (!right) process.exitCode = 1
 }
 const far = (one, other) => Math.hypot(one[0] - other[0], one[2] - other[2])
+/** Megabytes of every process of the browser: the one that draws, without a card, holds what the card would. */
+const memory = async () => {
+  const found = {}
+  for (const name of await readdir("/proc")) {
+    if (!/^\d+$/.test(name)) continue
+    const line = await readFile(`/proc/${name}/cmdline`, "utf8").catch(() => "")
+    if (!line.includes("chrom") && !line.includes("headless")) continue
+    const kind = /--type=([\w-]+)/.exec(line)?.[1] ?? "browser"
+    const held = await readFile(`/proc/${name}/smaps_rollup`, "utf8").catch(() => "")
+    found[kind] = Math.round((found[kind] ?? 0) + Number(/Pss:\s+(\d+)/.exec(held)?.[1] ?? 0) / 1000)
+  }
+  return { ...found, tutto: Object.values(found).reduce((sum, one) => sum + one, 0) }
+}
 /** Bytes that came over the network since the last time. */
 let bytes = 0
 const session = await context.newCDPSession(page)
@@ -78,6 +92,7 @@ try {
   const walked = await report()
   check(far(before, walked.shown.eyes.at) > 1, `si cammina: ${far(before, walked.shown.eyes.at).toFixed(1)} m`)
   numbers.a_piedi = { ...walked.measures, ...walked.city }
+  numbers.memoria_a_piedi = await memory()
   await shot("04-piu-avanti")
 
   // in volo
@@ -118,6 +133,7 @@ try {
   const driven = await report()
   check(far(parked, driven.shown.car.at) > 5, `si guida: ${far(parked, driven.shown.car.at).toFixed(1)} m, ${(driven.shown.car.speed * 3.6).toFixed(0)} km/h`)
   numbers.in_auto = { ...driven.measures, ...driven.city }
+  numbers.memoria_in_auto = await memory()
   await page.keyboard.press("KeyP")
   await page.getByRole("button", { name: "Torna al menu" }).click()
 
@@ -145,7 +161,6 @@ try {
     await shot("12-crediti")
   }
   await credits()
-  numbers.memoria_processi = await session.send("Performance.getMetrics").catch(() => undefined)
   check(troubles.length === 0, `nessun errore nella pagina ${troubles.slice(0, 5).join(" | ")}`)
 } catch (problem) {
   console.log(`NO  la prova si è fermata: ${problem}`)
