@@ -10,21 +10,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
-      - run: |
-          rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
-          cargo new --lib prova && cd prova
-          cargo add rapier3d --no-default-features --features dim3,f32,enhanced-determinism 2>&1 | tee ../aggiunta.txt || cargo add rapier3d --features enhanced-determinism 2>&1 | tee -a ../aggiunta.txt
-          cargo tree -e normal > ../albero.txt 2>&1
-          /usr/bin/time -f "%es" cargo build > ../compila.txt 2>&1 || true
-          cargo metadata --format-version 1 | python3 -c "
-          import json,sys
-          for p in json.load(sys.stdin)['packages']: print(p['name'],p['version'],p['license'],p['manifest_path'])" > ../pacchetti.txt
-          mkdir -p ../firme
-          for nome in rapier3d parry3d glamx; do
-            cartella=$(dirname $(awk -v n=$nome '$1==n{print $NF}' ../pacchetti.txt)); cp $cartella/Cargo.toml ../firme/$nome.Cargo.toml; cp $cartella/LICENSE* ../firme/ 2>/dev/null
-            (cd $cartella && grep -rnE '^\s*pub (const )?(unsafe )?(fn|struct|enum|type|trait|const)|^\s*const [A-Z_]+: |^impl|^\s{8,}[a-z_]+: .*,$|^\s*\) ->|^\s*\) \{' src --include=*.rs) > ../firme/$nome.txt
-          done
-          ls -la ../firme
+      - run: bash guarda.sh || true
       - run: |
           rm -rf prova && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -q --orphan uscita && git add -A . && git rm -rq --cached .github && git commit -qm "Firme di Rapier [skip ci]" && git push -q --force origin HEAD:34-prove-rapier-firme
