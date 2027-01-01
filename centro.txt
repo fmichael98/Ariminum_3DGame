@@ -1,0 +1,58 @@
+0.426235 [2m2027-01-01T19:00:28.561007Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "Linux (Ubuntu 26.04)", kernel: "7.0.0-1024-azure", cpu: "AMD EPYC 9V74 80-Core Processor", core_count: "2", memory: "15.6 GiB" }
+0.438000 [2m2027-01-01T19:00:28.572876Z[0m [33m WARN[0m [2mwinit::platform_impl::linux::x11::xdisplay[0m[2m:[0m error setting XSETTINGS; Xft options won't reload automatically
+0.716748 [2m2027-01-01T19:00:28.851358Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "llvmpipe (LLVM 22.1.2, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, device_pci_bus_id: "", driver: "llvmpipe", driver_info: "Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)", backend: Vulkan, subgroup_min_size: 8, subgroup_max_size: 8, transient_saves_memory: Some(false), limit_bucket: None }
+0.716820 [2m2027-01-01T19:00:28.851628Z[0m [33m WARN[0m [2mbevy_render::renderer[0m[2m:[0m The selected adapter is using a driver that only supports software rendering. This is likely to be very slow. See https://bevy.org/learn/errors/b0006/
+0.883425 ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+0.883492 ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+0.883504 ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+0.883512 ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+0.883518 ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+0.883524 ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+0.883530 ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+0.883536 ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+0.885100 [2m2027-01-01T19:00:29.019978Z[0m [33m WARN[0m [2mbevy_audio::audio_output[0m[2m:[0m No audio device found.
+0.903599 [2m2027-01-01T19:00:29.038472Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+0.903639 [2m2027-01-01T19:00:29.038509Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+0.904303 [2m2027-01-01T19:00:29.039189Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window ARIMINUM (67v0)
+0.904461 [2m2027-01-01T19:00:29.039354Z[0m [33m WARN[0m [2mwinit::platform_impl::linux::x11::util::randr[0m[2m:[0m XRandR reported that the display's 0mm in size, which is certifiably insane
+0.904617 [2m2027-01-01T19:00:29.039509Z[0m [32m INFO[0m [2mwinit::platform_impl::linux::x11::window[0m[2m:[0m Guessed window scale factor: 1
+0.996772 TEMPO camminabile 0.09
+2.065044 TEMPO glb aperto 1.16
+2.312059 TEMPO pezzi 1.40
+4.750253 TEMPO immagini 3.84
+5.604303 TEMPO alberi dei colpi 4.70
+5.630347 TEMPO fase letta 4.72
+9.345451 TEMPO fase pianta 8.44
+10.190305 TEMPO fase arene 9.28
+17.929681 TEMPO   sollevate 7.74
+17.929785 [2m2027-01-01T19:00:46.064672Z[0m [32m INFO[0m [2mgame_client::city[0m[2m:[0m 1800 faces lay at the very height of another
+20.868508 TEMPO   pezzi vestiti 10.68
+21.477970 TEMPO fase vestita 20.57
+50.998708 TEMPO fase percorsi 50.09
+51.007791 [2m2027-01-01T19:01:19.142658Z[0m [32m INFO[0m [2mgame_client::loading[0m[2m:[0m map 857032a of 2027-01-01: 5701382 triangles, 3356 pieces, 3248 trees
+51.022473 TEMPO consegna 0.01
+51.915803 TEMPO primo fotogramma
+56.630676 [2m2027-01-01T19:01:24.765537Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m picture uscita/centro/01-00.10s.png
+58.961701 [2m2027-01-01T19:01:27.096564Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to uscita/centro/01-00.10s.png
+73.636406 [2m2027-01-01T19:01:41.771265Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost on the card    69.84 ms  main_opaque_pass_3d
+73.636508 [2m2027-01-01T19:01:41.771283Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost on the card    37.34 ms  bloom
+73.636521 [2m2027-01-01T19:01:41.771286Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost on the card    28.54 ms  early prepass
+73.636530 [2m2027-01-01T19:01:41.771289Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost on the card    12.46 ms  fxaa
+73.636537 [2m2027-01-01T19:01:41.771291Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost on the card    12.20 ms  ui
+73.636548 [2m2027-01-01T19:01:41.771292Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost on the card    11.80 ms  fxaa/fxaa
+73.636555 [2m2027-01-01T19:01:41.771296Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost on the card    10.71 ms  tonemapping
+73.636562 [2m2027-01-01T19:01:41.771297Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost on the card     2.31 ms  upscaling
+73.636569 [2m2027-01-01T19:01:41.771299Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost on the card     1.79 ms  clustering
+73.636574 [2m2027-01-01T19:01:41.771301Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost on the card     0.20 ms  uniform_allocation
+73.636579 [2m2027-01-01T19:01:41.771302Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost on the card     0.17 ms  auxiliary_views
+73.636586 [2m2027-01-01T19:01:41.771304Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost on the card     0.11 ms  bin_unpacking
+73.636593 [2m2027-01-01T19:01:41.771306Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost on the card     0.10 ms  early_mesh_preprocessing
+73.636599 [2m2027-01-01T19:01:41.771307Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost on the card     0.05 ms  main_opaque_pass_2d
+73.636606 [2m2027-01-01T19:01:41.771309Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost on the card     0.03 ms  per_view_shadow_pass
+73.636613 [2m2027-01-01T19:01:41.771314Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost of asking       0.05 ms  bloom
+73.636620 [2m2027-01-01T19:01:41.771316Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost of asking       0.02 ms  clustering
+73.636626 [2m2027-01-01T19:01:41.771318Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost of asking       0.02 ms  ui
+73.636632 [2m2027-01-01T19:01:41.771320Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost of asking       0.01 ms  early prepass
+73.636638 [2m2027-01-01T19:01:41.771321Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost of asking       0.01 ms  main_opaque_pass_3d
+73.636645 [2m2027-01-01T19:01:41.771323Z[0m [32m INFO[0m [2mgame_client::capture[0m[2m:[0m cost of asking       0.00 ms  auxiliary_views
+75.465772 75.48s, 5957132 KB

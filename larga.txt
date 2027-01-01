@@ -1,0 +1,32 @@
+0.193512 [2m2027-01-01T19:01:43.907839Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "Linux (Ubuntu 26.04)", kernel: "7.0.0-1024-azure", cpu: "AMD EPYC 9V74 80-Core Processor", core_count: "2", memory: "15.6 GiB" }
+0.205658 [2m2027-01-01T19:01:43.920077Z[0m [33m WARN[0m [2mwinit::platform_impl::linux::x11::xdisplay[0m[2m:[0m error setting XSETTINGS; Xft options won't reload automatically
+0.432671 [2m2027-01-01T19:01:44.146814Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "llvmpipe (LLVM 22.1.2, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, device_pci_bus_id: "", driver: "llvmpipe", driver_info: "Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)", backend: Vulkan, subgroup_min_size: 8, subgroup_max_size: 8, transient_saves_memory: Some(false), limit_bucket: None }
+0.432764 [2m2027-01-01T19:01:44.147087Z[0m [33m WARN[0m [2mbevy_render::renderer[0m[2m:[0m The selected adapter is using a driver that only supports software rendering. This is likely to be very slow. See https://bevy.org/learn/errors/b0006/
+0.540108 ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+0.540173 ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+0.540180 ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+0.540185 ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+0.540189 ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+0.540194 ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+0.540200 ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+0.540205 ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+0.542460 [2m2027-01-01T19:01:44.256888Z[0m [33m WARN[0m [2mbevy_audio::audio_output[0m[2m:[0m No audio device found.
+0.560817 [2m2027-01-01T19:01:44.275236Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+0.560857 [2m2027-01-01T19:01:44.275275Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+0.561635 [2m2027-01-01T19:01:44.276027Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window ARIMINUM (67v0)
+0.561784 [2m2027-01-01T19:01:44.276218Z[0m [33m WARN[0m [2mwinit::platform_impl::linux::x11::util::randr[0m[2m:[0m XRandR reported that the display's 0mm in size, which is certifiably insane
+0.561942 [2m2027-01-01T19:01:44.276380Z[0m [32m INFO[0m [2mwinit::platform_impl::linux::x11::window[0m[2m:[0m Guessed window scale factor: 1
+0.889848 TEMPO camminabile 0.33
+2.689344 TEMPO glb aperto 2.13
+3.503834 TEMPO pezzi 2.94
+5.917763 TEMPO immagini 5.35
+8.530918 TEMPO alberi dei colpi 7.97
+8.573879 TEMPO fase letta 8.01
+31.976762 TEMPO fase arene 31.41
+46.819558 TEMPO   sollevate 14.84
+46.819665 [2m2027-01-01T19:02:30.534094Z[0m [32m INFO[0m [2mgame_client::city[0m[2m:[0m 5805 faces lay at the very height of another
+59.548688 TEMPO   pezzi vestiti 27.57
+60.249054 TEMPO fase vestita 59.69
+128.315049 TEMPO fase pianta 127.75
+1499.977381 Command exited with non-zero status 124
+1499.977454 1500.01s, 7536 KB
