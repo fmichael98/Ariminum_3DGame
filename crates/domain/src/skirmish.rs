@@ -9,8 +9,6 @@ use thiserror::Error;
 use crate::body::{Moves, RADIUS, TALL};
 use crate::event::{Event, MatchEvent, PLAYER, Struck, Who};
 use crate::fighter::{Fighter, Zone};
-use alloc::sync::Arc;
-
 use crate::math::{TAU, facing, sin_cos, to_world, yaw_towards};
 use crate::mind::{self, Level, Mind, View};
 use crate::nav::{Footpaths, Spot};
@@ -133,16 +131,17 @@ pub enum Phase {
     Over,
 }
 
-/// Whether a place has room for a good match. Slow: the arena is walked.
+/// Whether a place has room for a good match: its arena is walked until that
+/// is known.
 pub fn has_room(world: &World, place: &Place) -> bool {
-    Footpaths::around(world, place.at, ARENA).spots().len() >= ROOMY
+    Footpaths::has_so_many(world, place.at, ARENA, ROOMY)
 }
 
 /// See the [module docs](self).
 #[derive(Debug, Clone)]
 pub struct Skirmish {
     rules: Rules,
-    paths: Arc<Footpaths>,
+    paths: Footpaths,
     middle: Vec2,
     fighters: Vec<Fighter>,
     /// One for each fighter but the player.
@@ -174,23 +173,25 @@ impl Skirmish {
             field: Field::Square,
             ..rules
         };
-        Ok(Self::on(world, Arc::new(paths), middle, rules, seed))
+        Ok(Self::on(world, paths, middle, rules, seed))
     }
 
-    /// A match in the whole city, on paths walked before
-    /// ([`Footpaths::everywhere`]): it begins at one of its places.
-    pub fn across(world: &World, paths: Arc<Footpaths>, rules: Rules, seed: u64) -> Self {
+    /// A match in the whole city: it begins at one of its places, and more of
+    /// the city is walked as the player goes on.
+    pub fn across(world: &World, rules: Rules, seed: u64) -> Self {
         let mut rng = DetRng::new(seed ^ 0x5EED_C17A);
-        let reached: Vec<Vec2> = world
-            .places()
-            .iter()
-            .filter_map(|place| Some(paths.at(paths.near(place.at)?)))
-            .collect();
-        let middle = rng
-            .below(reached.len())
-            .and_then(|pick| reached.get(pick).copied())
-            .or_else(|| paths.any(&mut rng).map(|spot| paths.at(spot)))
-            .unwrap_or_default();
+        let mut places: Vec<Vec2> = world.places().iter().map(|place| place.at).collect();
+        let mut from = world.start();
+        // At the first of them, by chance, where there is room to run.
+        while let Some(pick) = rng.below(places.len()) {
+            let at = places.swap_remove(pick);
+            if Footpaths::has_so_many(world, at, ARENA, FEWEST_SPOTS) {
+                from = at;
+                break;
+            }
+        }
+        let paths = Footpaths::open(world, from);
+        let middle = paths.near(from).map_or(from, |spot| paths.at(spot));
         let rules = Rules {
             field: Field::City,
             ..rules
@@ -198,7 +199,7 @@ impl Skirmish {
         Self::on(world, paths, middle, rules, seed)
     }
 
-    fn on(world: &World, paths: Arc<Footpaths>, middle: Vec2, rules: Rules, seed: u64) -> Self {
+    fn on(world: &World, paths: Footpaths, middle: Vec2, rules: Rules, seed: u64) -> Self {
         let mut rng = DetRng::new(seed);
         let count = rules.fighters.clamp(2, MOST);
         let sides = (0..count)
@@ -449,6 +450,10 @@ impl Skirmish {
     /// Advances by one step; the player asks for `moves` and `hands`.
     pub fn step(&mut self, world: &World, moves: &Moves, hands: Hands, events: &mut Vec<Event>) {
         self.now += 1;
+        let player = self.fighters[PLAYER].body();
+        if !player.is_ghost() {
+            self.paths.follow(world, player.at(), player.feet());
+        }
         let running = matches!(self.phase, Phase::Running(_));
         let asked = self.asked(world, moves, hands, running);
         let mut shots: Vec<(Who, Ray)> = Vec::new();
@@ -726,9 +731,8 @@ mod tests {
     #[test]
     fn in_the_city_the_match_is_around_the_player() {
         let world = fixtures::world();
-        let paths = Arc::new(Footpaths::everywhere(&world, Vec2::ZERO));
         let rules = Rules::usual(Format::Everyone, Level::Normal);
-        let mut game = Skirmish::across(&world, paths, rules, 6);
+        let mut game = Skirmish::across(&world, rules, 6);
         assert_eq!(game.rules().field, Field::City);
         let events = play(&mut game, &world, 60);
         assert!(downs(&events) >= 3, "{} in a minute", downs(&events));
@@ -741,9 +745,8 @@ mod tests {
     #[test]
     fn nobody_comes_back_at_the_players_shoulders() {
         let world = fixtures::world();
-        let paths = Arc::new(Footpaths::everywhere(&world, Vec2::ZERO));
         let rules = Rules::usual(Format::Everyone, Level::Normal);
-        let mut game = Skirmish::across(&world, paths, rules, 11);
+        let mut game = Skirmish::across(&world, rules, 11);
         // The player in a corner of the yard, that looks to its middle.
         let corner = Vec2::new(-24.0, -14.0);
         let looks = yaw_towards(-corner);

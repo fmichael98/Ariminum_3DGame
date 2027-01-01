@@ -1,6 +1,8 @@
 //! Pictures and their smaller copies: engines do not make them for JPEG and
 //! PNG, and without them the city shimmers from afar.
 
+use std::sync::LazyLock;
+
 use game_app::scenery::{Content, Picture};
 
 /// Leaves less opaque than this are a hole.
@@ -46,6 +48,7 @@ pub fn with_copies(pixels: Vec<u8>, size: u32, content: Content) -> Picture {
 /// mixed as light, and what is transparent lends no colour.
 fn halved(pixels: &[u8], side: usize, content: Content) -> Vec<u8> {
     let half = side / 2;
+    let lights = &*LIGHT;
     let mut out = Vec::with_capacity(half * half * 4);
     for y in 0..half {
         for x in 0..half {
@@ -67,9 +70,9 @@ fn halved(pixels: &[u8], side: usize, content: Content) -> Vec<u8> {
             for channel in 0..3 {
                 let light: f32 = four
                     .iter()
-                    .map(|at| to_light(pixels[at + channel]) * weight(*at))
+                    .map(|at| lights.of[usize::from(pixels[at + channel])] * weight(*at))
                     .sum();
-                out.push(from_light(light / whole));
+                out.push(lights.back(light / whole));
             }
             out.push(mean(3));
         }
@@ -77,14 +80,28 @@ fn halved(pixels: &[u8], side: usize, content: Content) -> Vec<u8> {
     out
 }
 
-/// sRGB to light, close enough for a mean (a power of 2.2 by squares).
-fn to_light(value: u8) -> f32 {
-    let value = f32::from(value) / 255.0;
-    value.powf(2.2)
+/// sRGB to light and back, close enough for a mean (a power of 2.2). Powers
+/// are slow and a city has hundreds of millions of pixels: they are worked
+/// out once.
+struct Light {
+    /// The light of each value.
+    of: [f32; 256],
+    /// From how much light on the next value is nearer.
+    until: [f32; 255],
 }
 
-fn from_light(light: f32) -> u8 {
-    (light.powf(1.0 / 2.2) * 255.0).round() as u8
+static LIGHT: LazyLock<Light> = LazyLock::new(|| {
+    let light = |value: f32| (value / 255.0).powf(2.2);
+    Light {
+        of: core::array::from_fn(|value| light(value as f32)),
+        until: core::array::from_fn(|value| light(value as f32 + 0.5)),
+    }
+});
+
+impl Light {
+    fn back(&self, light: f32) -> u8 {
+        self.until.partition_point(|until| *until <= light) as u8
+    }
 }
 
 /// Which part of a picture is not a hole, its opacity multiplied by `by`.
@@ -136,6 +153,21 @@ mod tests {
             "{}",
             picture.pixels[16]
         );
+    }
+
+    #[test]
+    fn every_value_comes_back_from_light() {
+        for value in 0..=255u8 {
+            assert_eq!(LIGHT.back(LIGHT.of[usize::from(value)]), value);
+        }
+        for step in 0..1000 {
+            let light = step as f32 / 999.0;
+            let slowly = (light.powf(1.0 / 2.2) * 255.0).round() as i32;
+            assert!(
+                (i32::from(LIGHT.back(light)) - slowly).abs() <= 1,
+                "{light}"
+            );
+        }
     }
 
     #[test]

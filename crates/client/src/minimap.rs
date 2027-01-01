@@ -14,6 +14,7 @@ use game_app::chart::Chart;
 use game_app::domain::event::PLAYER;
 use game_app::domain::fighter::Fighter;
 use game_app::domain::skirmish::MOST;
+use game_app::domain::world::World;
 use game_app::session::{Event, Session as Game};
 
 use crate::config::{Choices, Hour};
@@ -23,8 +24,6 @@ use crate::look::{Fonts, palette, written};
 use crate::pad;
 use crate::scene::{self, field_of_view};
 
-/// Metres of a square of the chart.
-pub const SQUARE: f32 = 1.0;
 /// How far one sees on it, from the middle to the top, small and large.
 const REACH: [f32; 2] = [75.0, 330.0];
 /// Its height on the screen, small and large.
@@ -63,18 +62,32 @@ impl UiMaterial for Paper {
     }
 }
 
-/// The chart, ready to be drawn.
+/// The chart, ready to be drawn; or where it will be, until it is.
 #[derive(Resource, Debug, Clone)]
 pub struct Sheet {
+    /// Whether the picture is there. Until then nothing is seen of it.
+    pub is_drawn: bool,
     image: Handle<Image>,
     corner: Vec2,
     metres: Vec2,
 }
 
 impl Sheet {
-    /// Hands a chart to the renderer.
-    pub fn of(chart: &Chart, images: &mut Assets<Image>) -> Self {
+    /// A chart that somebody is still drawing.
+    pub fn promised(world: &World, images: &Assets<Image>) -> Self {
+        let (corner, metres) = Chart::frame(world);
+        Self {
+            is_drawn: false,
+            image: images.reserve_handle(),
+            corner,
+            metres,
+        }
+    }
+
+    /// Hands it to the renderer.
+    pub fn draw(&mut self, chart: Chart, images: &mut Assets<Image>) {
         let (columns, rows) = chart.squares();
+        (self.corner, self.metres) = (chart.corner(), chart.metres());
         let size = Extent3d {
             width: columns as u32,
             height: rows as u32,
@@ -83,15 +96,14 @@ impl Sheet {
         let mut image = Image::new(
             size,
             TextureDimension::D2,
-            chart.pixels().to_vec(),
+            chart.into_pixels(),
             TextureFormat::Rgba8Unorm,
             RenderAssetUsages::RENDER_WORLD,
         );
         image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::linear());
-        Self {
-            image: images.add(image),
-            corner: chart.corner(),
-            metres: chart.metres(),
+        match images.insert(self.image.id(), image) {
+            Ok(()) => self.is_drawn = true,
+            Err(problem) => warn!("the chart has lost its place: {problem}"),
         }
     }
 

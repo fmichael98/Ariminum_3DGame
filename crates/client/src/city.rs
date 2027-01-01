@@ -1,9 +1,12 @@
 //! The city as Bevy draws it.
 //!
-//! Everything heavy (tangents, packing the vertices) happens in
-//! [`prepare`], away from the main thread; [`spawn`] only hands the results
-//! to the renderer. Vertices are packed to less than half their size: the whole
-//! city must fit beside its pictures in the memory of the card.
+//! Everything heavy happens in a [`Wardrobe`], away from the main thread and
+//! a batch at a time; [`Fitting`] hands what is ready to the renderer, as
+//! much of it in a frame as the frame can bear. Vertices are packed to less
+//! than half their size: the whole city must fit beside its pictures in the
+//! memory of the card.
+
+use std::collections::VecDeque;
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::VisibilityRange;
@@ -15,12 +18,16 @@ use bevy::mesh::{
 };
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat, TextureUsages};
-use bevy::tasks::ComputeTaskPool;
 use game_app::domain::matter::Matter;
 use game_app::domain::rng::DetRng;
-use game_app::layers;
+use game_app::errands::{Batch, Errand};
+use game_app::kept::CityLifts;
+use game_app::layers::{self, Layers, Lifts};
+use game_app::ports::{Gallery, SourceError};
 use game_app::scenery::{self, Content, Cover, Lamp, Picture, Scenery, Surface, Tree};
+use game_app::{parallel, tangents};
 
+use crate::config::Hour;
 use crate::night::{self, HourlyLooks, Lamps, PaintedSky};
 
 /// From how far a tree is a dot and is not drawn, in metres.
@@ -35,6 +42,22 @@ pub enum CityPiece {
     Large,
     /// Railings, shutters, beams: dots from afar.
     Fine,
+}
+
+impl CityPiece {
+    /// From how far it is drawn: by night the haze hides what is far.
+    pub fn seen(self, hour: Hour) -> VisibilityRange {
+        let farthest = match (self, hour) {
+            (Self::Large, Hour::Night) => 760.0,
+            (Self::Large, Hour::Day) => 30_000.0,
+            (Self::Fine, Hour::Night) => 230.0,
+            (Self::Fine, Hour::Day) => 420.0,
+        };
+        VisibilityRange {
+            use_aabb: true,
+            ..VisibilityRange::abrupt(0.0, farthest)
+        }
+    }
 }
 
 /// How rooms with somebody in shine at night: lamps, candles, a screen.
@@ -57,31 +80,36 @@ pub struct Dressed {
     size: CityPiece,
     /// Panes with a light behind, as a place in [`SHINES`].
     shine: Option<usize>,
-    /// One walks on it: by night it is wet.
-    paved: bool,
     /// Flat ground shades nothing.
     casts_shadow: bool,
 }
 
-/// A city ready to be shown.
+/// What all the pieces of a city have in common, and who is to come.
 #[derive(Debug)]
-pub struct Prepared {
-    /// Its geometry.
-    pub pieces: Vec<Dressed>,
-    /// Where trees stand.
-    pub trees: Vec<Tree>,
-    /// How many triangles it has, each crown counted once.
+pub struct Cloth {
+    /// How many triangles the city has, each crown counted once.
     pub triangles: usize,
-    crowns: Vec<[Mesh; 2]>,
+    /// How many pictures are to come.
+    pub pictures: usize,
     surfaces: Vec<Surface>,
-    pictures: Vec<Image>,
-    /// For each surface with panes, what shines of it.
-    rooms: Vec<(usize, Option<Image>)>,
+    /// The surfaces one walks on: by night they are wet.
+    paved: Vec<usize>,
+    /// For each surface with panes, the picture of what shines of it.
+    rooms: Vec<(usize, Option<usize>)>,
+    crowns: Vec<[Mesh; 2]>,
     leaves: Option<usize>,
     far_from: f32,
     towards_sun: Vec3,
     lamps: Vec<Lamp>,
-    sky: PaintedSky,
+}
+
+/// Something ready to be handed to the renderer.
+#[derive(Debug)]
+pub enum Parcel {
+    /// A picture, by its place; of a window, also what shines of it.
+    Picture(usize, Box<Image>, Option<Box<Image>>),
+    /// A batch of the city.
+    Batch(usize, Vec<Dressed>, Vec<Tree>),
 }
 
 /// Which way the sun is, as the map suggests.
@@ -104,6 +132,7 @@ fn extent<const N: usize>(points: &[[f32; N]]) -> f32 {
 
 /// A mesh with tangents and packed vertices.
 fn dress(from: scenery::Mesh) -> Mesh {
+    let along = tangents::of(&from);
     let mut packing = MeshCompressionArgs::regular();
     // Packed positions make the pieces vanish in Bevy 0.20.1 (seen on this
     // map), and would save four bytes only.
@@ -119,6 +148,7 @@ fn dress(from: scenery::Mesh) -> Mesh {
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, from.positions)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, from.normals)
     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, from.uvs)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, along)
     .with_inserted_indices(Indices::U32(from.indices));
     if !from.tints.is_empty() {
         let tints: Vec<[f32; 4]> = from
@@ -130,10 +160,6 @@ fn dress(from: scenery::Mesh) -> Mesh {
             Mesh::ATTRIBUTE_COLOR,
             VertexAttributeValues::Float32x4(tints),
         );
-    }
-    if let Err(problem) = mesh.generate_tangents() {
-        // Without them the relief is flat: seen, not fatal.
-        warn!("a piece without tangents: {problem}");
     }
     match mesh.compressed_mesh(&packing) {
         Ok(mesh) => mesh,
@@ -267,99 +293,184 @@ fn room_of(picture: &Picture) -> Picture {
     room
 }
 
-/// Does the heavy work. Slow: call it from a thread of its own.
-pub fn prepare(mut scenery: Scenery) -> Prepared {
-    let triangles = scenery.triangles();
-    let surfaces = &scenery.surfaces;
-    let lifted = layers::part(&mut scenery.pieces, |piece| {
-        let surface = surfaces.get(piece.surface)?;
-        (surface.cover == Cover::Whole).then(|| rank(&surface.name))
-    });
-    info!("{lifted} faces lay at the very height of another");
-    let pool = ComputeTaskPool::get();
-    let surfaces = &scenery.surfaces;
-    let pieces = pool
-        .scope(|scope| {
-            for piece in scenery.pieces {
-                let name = surfaces
-                    .get(piece.surface)
-                    .map_or("", |surface| surface.name.as_str());
-                let film = surfaces
-                    .get(piece.surface)
-                    .is_some_and(|surface| surface.cover == Cover::Film);
-                let size = match name {
-                    _ if film => CityPiece::Fine,
-                    "metal" | "shutter" | "wood" => CityPiece::Fine,
-                    _ => CityPiece::Large,
-                };
-                let awake = match name {
-                    "window" => AWAKE,
-                    "glass" => OPEN,
-                    _ => 0.0,
-                };
-                scope.spawn(async move { dress_piece(piece, size, awake, film) });
-            }
-        })
-        .into_iter()
-        .flatten()
-        .collect();
-    let rooms = scenery
-        .surfaces
-        .iter()
-        .enumerate()
-        .filter(|(_, surface)| matches!(surface.name.as_str(), "window" | "glass"))
-        .map(|(index, surface)| {
-            let picture = surface.colour.filter(|_| surface.name == "window");
-            let picture = picture.and_then(|picture| scenery.pictures.get(picture));
-            (index, picture.map(|picture| image_of(room_of(picture))))
-        })
-        .collect();
-    let crowns = pool.scope(|scope| {
-        for crown in scenery.crowns {
-            scope.spawn(async move { [dress(crown.near), dress(crown.far)] });
+/// Where the city is prepared, by as many as one likes at once.
+#[derive(Debug)]
+pub struct Wardrobe<'a> {
+    scenery: &'a Scenery,
+    gallery: &'a dyn Gallery,
+    batches: &'a [Batch],
+    lifts: Known<'a>,
+}
+
+/// Where one knows from which faces are to be lifted.
+#[derive(Debug)]
+enum Known<'a> {
+    /// It was worked out another time.
+    Kept(CityLifts),
+    /// It is to be worked out.
+    Scratch(Layers<'a>),
+}
+
+impl<'a> Wardrobe<'a> {
+    /// For a city already divided; with what is to be lifted, if somebody
+    /// has kept it.
+    pub fn new(
+        scenery: &'a Scenery,
+        gallery: &'a dyn Gallery,
+        batches: &'a [Batch],
+        kept: Option<CityLifts>,
+    ) -> Self {
+        let kept = kept.filter(|kept| kept.fit(&scenery.pieces));
+        let lifts = kept.map_or_else(
+            || {
+                Known::Scratch(Layers::new(&scenery.pieces, |piece| {
+                    let surface = scenery.surfaces.get(piece.surface)?;
+                    (surface.cover == Cover::Whole).then(|| rank(&surface.name))
+                }))
+            },
+            Known::Kept,
+        );
+        Self {
+            scenery,
+            gallery,
+            batches,
+            lifts,
         }
-    });
-    Prepared {
-        pieces,
-        crowns,
-        triangles,
-        rooms,
-        trees: scenery.trees,
-        surfaces: scenery.surfaces,
-        pictures: scenery.pictures.into_iter().map(image_of).collect(),
-        leaves: scenery.leaves,
-        far_from: scenery.far_from,
-        towards_sun: scenery.towards_sun,
-        lamps: scenery.lamps,
-        sky: night::paint_sky(),
+    }
+
+    /// How many pieces the city has.
+    pub fn pieces(&self) -> usize {
+        self.scenery.pieces.len()
+    }
+
+    /// How many pictures it has.
+    pub fn pictures(&self) -> usize {
+        self.gallery.count()
+    }
+
+    /// Whether what is lifted is being worked out now: then it is worth
+    /// keeping.
+    pub fn is_from_scratch(&self) -> bool {
+        matches!(self.lifts, Known::Scratch(_))
+    }
+
+    /// Does one of the things to be done; of a batch says also what was
+    /// lifted of its pieces.
+    pub fn run(&self, errand: Errand) -> Result<(Parcel, Vec<Lifts>), SourceError> {
+        match errand {
+            Errand::Picture(index) => {
+                let picture = self.gallery.picture(index)?;
+                let is_window = |(_, shown): &(usize, Option<usize>)| *shown == Some(index);
+                let room = rooms(&self.scenery.surfaces).iter().any(is_window);
+                let room = room.then(|| Box::new(image_of(room_of(&picture))));
+                let picture = Box::new(image_of(picture));
+                Ok((Parcel::Picture(index, picture, room), Vec::new()))
+            }
+            Errand::Batch(index) => {
+                let (pieces, trees) = self
+                    .batches
+                    .get(index)
+                    .map_or((&[][..], &[][..]), |batch| (&batch.pieces, &batch.trees));
+                let lifts = match &self.lifts {
+                    Known::Kept(kept) => {
+                        let of = |piece: &usize| kept.0.get(*piece).cloned().unwrap_or_default();
+                        pieces.iter().map(of).collect()
+                    }
+                    Known::Scratch(layers) => layers.lifts(pieces),
+                };
+                let pieces = pieces.iter().zip(&lifts).filter_map(|(piece, lifts)| {
+                    Some(self.dress_piece(self.scenery.pieces.get(*piece)?, lifts))
+                });
+                let pieces = pieces.flatten().collect();
+                let trees = trees
+                    .iter()
+                    .filter_map(|tree| self.scenery.trees.get(*tree));
+                let trees = trees.copied().collect();
+                Ok((Parcel::Batch(index, pieces, trees), lifts))
+            }
+        }
+    }
+
+    /// A piece of the package, whole, or divided by who is awake behind it.
+    fn dress_piece(&self, piece: &scenery::Piece, lifts: &Lifts) -> Vec<Dressed> {
+        let surface = self.scenery.surfaces.get(piece.surface);
+        let film = surface.is_some_and(|surface| surface.cover == Cover::Film);
+        let name = surface.map_or("", |surface| surface.name.as_str());
+        let size = match name {
+            _ if film => CityPiece::Fine,
+            "metal" | "shutter" | "wood" => CityPiece::Fine,
+            _ => CityPiece::Large,
+        };
+        let awake = match name {
+            "window" => AWAKE,
+            "glass" => OPEN,
+            _ => 0.0,
+        };
+        let mut mesh = piece.mesh.clone();
+        layers::raise(&mut mesh, lifts);
+        if film {
+            farther_out(&mut mesh);
+        }
+        let casts_shadow = !film && !is_flat_ground(piece);
+        let whole = |mesh, shine| Dressed {
+            surface: piece.surface,
+            mesh: dress(mesh),
+            size,
+            shine,
+            casts_shadow,
+        };
+        if awake <= 0.0 {
+            return vec![whole(mesh, None)];
+        }
+        lit_panes(&mesh, awake)
+            .iter()
+            .enumerate()
+            .filter(|(_, indices)| !indices.is_empty())
+            .map(|(kind, indices)| whole(only(&mesh, indices), kind.checked_sub(1)))
+            .collect()
     }
 }
 
-/// A piece of the package, whole, or divided by who is awake behind it.
-fn dress_piece(mut piece: scenery::Piece, size: CityPiece, awake: f32, film: bool) -> Vec<Dressed> {
-    if film {
-        farther_out(&mut piece.mesh);
-    }
-    let casts_shadow = !film && !is_flat_ground(&piece);
-    let paved = !film && matches!(piece.matter, Matter::Paving | Matter::Asphalt);
-    let surface = piece.surface;
-    let whole = |mesh, shine| Dressed {
-        surface,
-        mesh: dress(mesh),
-        size,
-        shine,
-        paved,
-        casts_shadow,
-    };
-    if awake <= 0.0 {
-        return vec![whole(piece.mesh, None)];
-    }
-    lit_panes(&piece.mesh, awake)
+/// The surfaces with panes, each with the picture of its rooms if it has one.
+fn rooms(surfaces: &[Surface]) -> Vec<(usize, Option<usize>)> {
+    let panes =
+        |(_, surface): &(usize, &Surface)| matches!(surface.name.as_str(), "window" | "glass");
+    surfaces
         .iter()
         .enumerate()
-        .filter(|(_, indices)| !indices.is_empty())
-        .map(|(kind, indices)| whole(only(&piece.mesh, indices), kind.checked_sub(1)))
+        .filter(panes)
+        .map(|(index, surface)| (index, surface.colour.filter(|_| surface.name == "window")))
         .collect()
+}
+
+impl Cloth {
+    /// What a city has in common. Dresses the crowns: from a thread of its
+    /// own.
+    pub fn of(scenery: &Scenery, gallery: &dyn Gallery) -> Self {
+        let mut paved: Vec<usize> = Vec::new();
+        for piece in &scenery.pieces {
+            let surface = scenery.surfaces.get(piece.surface);
+            let film = surface.is_some_and(|surface| surface.cover == Cover::Film);
+            let walked = matches!(piece.matter, Matter::Paving | Matter::Asphalt);
+            if walked && !film && !paved.contains(&piece.surface) {
+                paved.push(piece.surface);
+            }
+        }
+        Self {
+            triangles: scenery.triangles(),
+            pictures: gallery.count(),
+            surfaces: scenery.surfaces.clone(),
+            paved,
+            rooms: rooms(&scenery.surfaces),
+            crowns: parallel::each(&scenery.crowns, |crown| {
+                [dress(crown.near.clone()), dress(crown.far.clone())]
+            }),
+            leaves: scenery.leaves,
+            far_from: scenery.far_from,
+            towards_sun: scenery.towards_sun,
+            lamps: scenery.lamps.clone(),
+        }
+    }
 }
 
 /// Who is seen when two flat things of the map lie at the very same height:
@@ -429,91 +540,181 @@ fn material_of(surface: &Surface, pictures: &[Handle<Image>]) -> StandardMateria
     }
 }
 
-/// Hands a prepared city to the renderer.
-pub fn spawn(
-    commands: &mut Commands,
-    prepared: Prepared,
-    meshes: &mut Assets<Mesh>,
-    images: &mut Assets<Image>,
-    materials: &mut Assets<StandardMaterial>,
-) {
-    let pictures: Vec<Handle<Image>> = prepared
-        .pictures
-        .into_iter()
-        .map(|image| images.add(image))
-        .collect();
-    let looks: Vec<Handle<StandardMaterial>> = prepared
-        .surfaces
-        .iter()
-        .map(|surface| materials.add(material_of(surface, &pictures)))
-        .collect();
-    // For each surface with panes, a look for each way a room shines.
-    let mut hourly = HourlyLooks::default();
-    let mut rooms: Vec<(usize, [Handle<StandardMaterial>; SHINES.len()])> = Vec::new();
-    for (surface, picture) in prepared.rooms {
-        let Some(plain) = prepared.surfaces.get(surface) else {
-            continue;
-        };
-        let shown = picture.map(|picture| images.add(picture));
-        // A shop front has no picture of its room: it shines less, evenly.
-        let strength = if shown.is_some() { 1.0 } else { 0.3 };
-        let shining = SHINES.map(|shine| {
-            let look = materials.add(StandardMaterial {
-                emissive_texture: shown.clone(),
-                ..material_of(plain, &pictures)
-            });
-            hourly.lit.push((look.clone(), shine * strength));
-            look
-        });
-        rooms.push((surface, shining));
-    }
-    for (index, (look, surface)) in looks.iter().zip(&prepared.surfaces).enumerate() {
-        if prepared
-            .pieces
+/// The looks of the city, ready for its pieces, and the parcels that wait
+/// to be handed to the renderer.
+#[derive(Resource, Debug)]
+pub struct Fitting {
+    pictures: Vec<Handle<Image>>,
+    /// For each picture of a window, what shines of it.
+    shining: Vec<(usize, Handle<Image>)>,
+    looks: Vec<Handle<StandardMaterial>>,
+    /// For each surface with panes, a look for each way a room shines.
+    rooms: Vec<(usize, [Handle<StandardMaterial>; SHINES.len()])>,
+    crowns: Vec<[Handle<Mesh>; 2]>,
+    leaves: Option<Handle<StandardMaterial>>,
+    far_from: f32,
+    waiting: VecDeque<Parcel>,
+}
+
+/// What a tree costs to hand over, in bytes: it has no mesh of its own, but
+/// it is two things more for the engine.
+const TREE: usize = 4096;
+
+impl Fitting {
+    /// Hangs the sky, the lamps and the looks; the pictures are only
+    /// promised, and what needs one is not seen until it comes.
+    pub fn begin(
+        commands: &mut Commands,
+        cloth: Cloth,
+        sky: PaintedSky,
+        meshes: &mut Assets<Mesh>,
+        images: &mut Assets<Image>,
+        materials: &mut Assets<StandardMaterial>,
+    ) -> Self {
+        let pictures: Vec<Handle<Image>> = (0..cloth.pictures)
+            .map(|_| images.reserve_handle())
+            .collect();
+        let looks: Vec<Handle<StandardMaterial>> = cloth
+            .surfaces
             .iter()
-            .any(|piece| piece.surface == index && piece.paved)
-        {
-            hourly.paved.push((look.clone(), surface.roughness));
+            .map(|surface| materials.add(material_of(surface, &pictures)))
+            .collect();
+        let mut hourly = HourlyLooks::default();
+        let (mut rooms, mut shining) = (Vec::new(), Vec::<(usize, Handle<Image>)>::new());
+        for (surface, picture) in cloth.rooms {
+            let Some(plain) = cloth.surfaces.get(surface) else {
+                continue;
+            };
+            let shown = picture.map(|picture| {
+                let mut known = shining.iter();
+                let known = known.find(|(of, _)| *of == picture);
+                if let Some((_, known)) = known {
+                    return known.clone();
+                }
+                let shown = images.reserve_handle();
+                shining.push((picture, shown.clone()));
+                shown
+            });
+            // A shop front has no picture of its room: it shines less, evenly.
+            let strength = if shown.is_some() { 1.0 } else { 0.3 };
+            let looks = SHINES.map(|shine| {
+                let look = materials.add(StandardMaterial {
+                    emissive_texture: shown.clone(),
+                    ..material_of(plain, &pictures)
+                });
+                hourly.lit.push((look.clone(), shine * strength));
+                look
+            });
+            rooms.push((surface, looks));
+        }
+        for surface in cloth.paved {
+            if let (Some(look), Some(plain)) = (looks.get(surface), cloth.surfaces.get(surface)) {
+                hourly.paved.push((look.clone(), plain.roughness));
+            }
+        }
+        commands.insert_resource(hourly);
+        commands.insert_resource(TowardsSun(cloth.towards_sun));
+        commands.insert_resource(Lamps(cloth.lamps));
+        night::hang_sky(commands, sky, images);
+        let crowns = cloth.crowns.into_iter();
+        Self {
+            leaves: cloth.leaves.and_then(|index| looks.get(index)).cloned(),
+            crowns: crowns
+                .map(|pair| pair.map(|mesh| meshes.add(mesh)))
+                .collect(),
+            pictures,
+            shining,
+            looks,
+            rooms,
+            far_from: cloth.far_from,
+            waiting: VecDeque::new(),
         }
     }
-    commands.insert_resource(hourly);
-    commands.insert_resource(TowardsSun(prepared.towards_sun));
-    commands.insert_resource(Lamps(prepared.lamps));
-    night::hang_sky(commands, prepared.sky, images);
-    for piece in prepared.pieces {
+
+    /// Takes a parcel, to be handed over when there is time.
+    pub fn take(&mut self, parcel: Parcel) {
+        self.waiting.push_back(parcel);
+    }
+
+    /// Hands over what waits, up to about some bytes but always something;
+    /// says what is now there to the last piece.
+    pub fn hand_over(
+        &mut self,
+        most: usize,
+        hour: Hour,
+        commands: &mut Commands,
+        meshes: &mut Assets<Mesh>,
+        images: &mut Assets<Image>,
+    ) -> Vec<Errand> {
+        let (mut given, mut done) = (0, Vec::new());
+        let most = most.max(1);
+        while given < most
+            && let Some(parcel) = self.waiting.pop_front()
+        {
+            match parcel {
+                Parcel::Picture(index, picture, room) => {
+                    let shown = self.shining.iter().find(|(of, _)| *of == index);
+                    let room = shown.map(|(_, handle)| handle).zip(room);
+                    let picture = self.pictures.get(index).zip(Some(picture));
+                    for (handle, picture) in picture.into_iter().chain(room) {
+                        given += bytes_in(&picture);
+                        if let Err(problem) = images.insert(handle.id(), *picture) {
+                            warn!("a picture has lost its place: {problem}");
+                        }
+                    }
+                    done.push(Errand::Picture(index));
+                }
+                Parcel::Batch(index, mut pieces, mut trees) => {
+                    while given < most
+                        && let Some(piece) = pieces.pop()
+                    {
+                        given += bytes_of(&piece.mesh);
+                        self.lay(piece, hour, commands, meshes);
+                    }
+                    while given < most
+                        && let Some(tree) = trees.pop()
+                    {
+                        given += TREE;
+                        self.plant(&tree, commands);
+                    }
+                    if pieces.is_empty() && trees.is_empty() {
+                        done.push(Errand::Batch(index));
+                    } else {
+                        let rest = Parcel::Batch(index, pieces, trees);
+                        self.waiting.push_front(rest);
+                    }
+                }
+            }
+        }
+        done
+    }
+
+    fn lay(&self, piece: Dressed, hour: Hour, commands: &mut Commands, meshes: &mut Assets<Mesh>) {
         let shining = piece.shine.and_then(|shine| {
-            let (_, looks) = rooms
-                .iter()
-                .find(|(surface, _)| *surface == piece.surface)?;
+            let mut rooms = self.rooms.iter();
+            let (_, looks) = rooms.find(|(surface, _)| *surface == piece.surface)?;
             looks.get(shine)
         });
-        let Some(look) = shining.or(looks.get(piece.surface)) else {
-            continue;
+        let Some(look) = shining.or(self.looks.get(piece.surface)) else {
+            return;
         };
         let mut spawned = commands.spawn((
             Mesh3d(meshes.add(piece.mesh)),
             MeshMaterial3d(look.clone()),
             piece.size,
-            VisibilityRange::abrupt(0.0, f32::MAX),
+            piece.size.seen(hour),
         ));
         if !piece.casts_shadow {
             spawned.insert(NotShadowCaster);
         }
     }
-    let Some(leaves) = prepared.leaves.and_then(|index| looks.get(index)) else {
-        return;
-    };
-    let crowns: Vec<[Handle<Mesh>; 2]> = prepared
-        .crowns
-        .into_iter()
-        .map(|pair| pair.map(|mesh| meshes.add(mesh)))
-        .collect();
-    // At once and not little by little: crowns full of holes fade to ghosts.
-    let ranges = [(0.0, prepared.far_from), (prepared.far_from, NO_CROWNS)];
-    for tree in &prepared.trees {
-        let Some(crown) = crowns.get(tree.crown) else {
-            continue;
+
+    fn plant(&self, tree: &Tree, commands: &mut Commands) {
+        let (Some(leaves), Some(crown)) = (&self.leaves, self.crowns.get(tree.crown)) else {
+            return;
         };
+        // At once and not little by little: crowns full of holes fade to ghosts.
+        let ranges = [(0.0, self.far_from), (self.far_from, NO_CROWNS)];
         for (mesh, (from, to)) in crown.iter().zip(ranges) {
             commands.spawn((
                 Mesh3d(mesh.clone()),
@@ -527,6 +728,14 @@ pub fn spawn(
             ));
         }
     }
+}
+
+fn bytes_of(mesh: &Mesh) -> usize {
+    mesh.get_vertex_buffer_size() + mesh.get_index_buffer_bytes().map_or(0, <[u8]>::len)
+}
+
+fn bytes_in(image: &Image) -> usize {
+    image.data.as_ref().map_or(0, Vec::len)
 }
 
 #[cfg(test)]
@@ -564,6 +773,141 @@ mod tests {
         // Repeated many times, the coordinates stay whole too.
         assert_eq!(bytes(&large), 12 + 4 + 8 + 4);
         assert!(matches!(small.indices(), Some(Indices::U16(_))));
+    }
+
+    /// How the pictures run is worked out here faster than the engine does:
+    /// on what is flat, and a city is, it must come to the same.
+    #[test]
+    fn the_relief_lies_as_the_engine_would_lay_it() {
+        let turned = |mirrored: bool| {
+            let mut pane = square(3.0, false);
+            for (place, uv) in pane.positions.iter_mut().zip(&mut pane.uvs) {
+                let [x, _, z] = *place;
+                *place = [x * 0.8 - z * 0.6, 1.0, x * 0.6 + z * 0.8];
+                if mirrored {
+                    uv[0] = -uv[0];
+                }
+            }
+            pane
+        };
+        for pane in [square(4.0, false), turned(false), turned(true)] {
+            let ours = tangents::of(&pane);
+            let mut theirs = Mesh::new(PrimitiveTopology::TriangleList, default())
+                .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pane.positions)
+                .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, pane.normals)
+                .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, pane.uvs)
+                .with_inserted_indices(Indices::U32(pane.indices));
+            theirs.generate_tangents().expect("tangents");
+            let Some(VertexAttributeValues::Float32x4(theirs)) =
+                theirs.attribute(Mesh::ATTRIBUTE_TANGENT)
+            else {
+                panic!("four numbers each");
+            };
+            for (one, other) in ours.iter().zip(theirs) {
+                let apart = Vec4::from(*one).distance(Vec4::from(*other));
+                assert!(apart < 1e-3, "{one:?} {other:?}");
+            }
+        }
+    }
+
+    #[derive(Debug)]
+    struct Wall;
+
+    impl Gallery for Wall {
+        fn count(&self) -> usize {
+            1
+        }
+
+        fn picture(&self, _: usize) -> Result<Picture, SourceError> {
+            Ok(Picture {
+                size: 1,
+                levels: 1,
+                content: Content::Colour,
+                pixels: vec![90, 90, 90, 255],
+            })
+        }
+    }
+
+    #[test]
+    fn a_city_comes_whole_a_little_at_a_time() {
+        let pane = |surface| scenery::Piece {
+            name: String::new(),
+            surface,
+            matter: Matter::Paving,
+            mesh: square(9.0, false),
+        };
+        let surface = |name: &str| Surface {
+            name: name.to_owned(),
+            base: [1.0; 4],
+            roughness: 1.0,
+            colour: Some(0),
+            relief: None,
+            occlusion_roughness: None,
+            cover: Cover::Whole,
+        };
+        let scenery = Scenery {
+            // The marble lies at the very height of the slabs.
+            pieces: vec![pane(0), pane(1), pane(2)],
+            surfaces: vec![surface("slabs"), surface("marble"), surface("window")],
+            crowns: vec![scenery::Crown {
+                near: square(1.0, false),
+                far: square(1.0, false),
+            }],
+            trees: vec![
+                Tree {
+                    crown: 0,
+                    at: Vec3::new(2.0, 0.0, 2.0),
+                    turn: Quat::IDENTITY,
+                    scale: Vec3::ONE,
+                };
+                3
+            ],
+            leaves: Some(0),
+            ..Scenery::default()
+        };
+        let batches = game_app::errands::batches(&scenery);
+        let wardrobe = Wardrobe::new(&scenery, &Wall, &batches, None);
+        assert!(wardrobe.is_from_scratch());
+        let (picture, _) = wardrobe.run(Errand::Picture(0)).expect("a picture");
+        assert!(matches!(&picture, Parcel::Picture(0, _, Some(_))), "a room");
+        let (batch, lifts) = wardrobe.run(Errand::Batch(0)).expect("a batch");
+        assert!(lifts[0].is_empty() && lifts[1].len() == 2, "{lifts:?}");
+        // With what was kept it comes out the same.
+        let again = Wardrobe::new(&scenery, &Wall, &batches, Some(CityLifts(lifts.clone())));
+        assert!(!again.is_from_scratch());
+        let (_, same) = again.run(Errand::Batch(0)).expect("a batch");
+        assert_eq!(same, lifts);
+        // What was kept of another city is not believed.
+        let other = Some(CityLifts(vec![Lifts::new()]));
+        assert!(Wardrobe::new(&scenery, &Wall, &batches, other).is_from_scratch());
+
+        let mut world = World::new();
+        let (mut meshes, mut images) = (Assets::<Mesh>::default(), Assets::<Image>::default());
+        let mut materials = Assets::<StandardMaterial>::default();
+        let mut queue = bevy::ecs::world::CommandQueue::default();
+        let mut commands = Commands::new(&mut queue, &world);
+        let cloth = Cloth::of(&scenery, &Wall);
+        let sky = PaintedSky::default();
+        let mut fitting = Fitting::begin(
+            &mut commands,
+            cloth,
+            sky,
+            &mut meshes,
+            &mut images,
+            &mut materials,
+        );
+        fitting.take(picture);
+        fitting.take(batch);
+        let (mut done, mut turns) = (Vec::new(), 0);
+        while done.len() < 2 && turns < 100 {
+            done.extend(fitting.hand_over(1, Hour::Day, &mut commands, &mut meshes, &mut images));
+            turns += 1;
+        }
+        assert_eq!(done, [Errand::Picture(0), Errand::Batch(0)]);
+        assert!(turns > 4, "a thing at a time: {turns}");
+        queue.apply(&mut world);
+        let drawn = world.query::<&Mesh3d>().iter(&world).count();
+        assert!(drawn >= 3 + 3 * 2, "{drawn}");
     }
 
     #[test]

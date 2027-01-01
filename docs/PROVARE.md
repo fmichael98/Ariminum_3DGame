@@ -67,6 +67,8 @@ Il controller Xbox basta collegarlo, anche a gioco aperto; muove anche i menu. P
 
 Le impostazioni (mouse, campo visivo, volume, grafica) restano salvate in `%APPDATA%\Ariminum\impostazioni.txt`.
 
+Il menu si apre subito; in alto a destra dice quanta città è pronta. GIOCA si può premere anche prima: si entra appena c'è la zona di partenza, e il resto arriva mentre si gioca. Ciò che il gioco calcola della mappa resta in `%LOCALAPPDATA%\Ariminum\pronto` (pochi MB) e vale per le volte dopo: cancellare la cartella non fa danni, si rifà.
+
 ## Opzioni da riga di comando
 
 `--quality low|medium|high`, `--windowed`, `--size 1920x1080`, `--vsync`, `--map CARTELLA`, `--now` (salta il menu), `--mode tutti|squadre|poligono|guida`, `--place "Piazza Tre Martiri"`, `--level facili|normali|difficili`, `--hour notte|giorno`, `--seed N`.

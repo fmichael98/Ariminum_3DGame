@@ -306,3 +306,30 @@ pub fn kerb(from: f32, high: f32) -> World {
     let block = Block::new(drawn.0, drawn.1).expect("sound triangles");
     World::new(walkable, Solid::new(vec![block]), Vec::new(), Vec2::ZERO)
 }
+
+/// A bridge three metres high from west to east, with a way under it and a
+/// stair at its west end.
+///
+/// # Panics
+/// Never: the numbers are written here.
+#[expect(clippy::expect_used, reason = "a bridge made for a test")]
+pub fn bridge() -> World {
+    let half = 40.0;
+    let corner = Vec2::splat(-half);
+    let ground = Terrain::new(corner, half, 3, 3, vec![0.0; 9]).expect("a flat ground");
+    let free = FreePlaces::new(corner, half, &[vec![true; 2], vec![true; 2]]).expect("squares");
+    let deck = (Vec2::ZERO, Vec2::new(10.5, 3.0), 3.0);
+    let stair = (1..12).map(|step| {
+        let east = -22.0 + step as f32;
+        (
+            Vec2::new(east, 0.0),
+            Vec2::new(0.55, 3.0),
+            step as f32 * 0.25,
+        )
+    });
+    let floors = core::iter::once(deck)
+        .chain(stair)
+        .filter_map(|(at, half, level)| Floor::new(square(at, half), level, Matter::Stone));
+    let walkable = Walkable::new(ground, floors.collect(), Vec::new(), free, 0.3);
+    World::new(walkable, Solid::default(), Vec::new(), Vec2::ZERO)
+}

@@ -438,7 +438,7 @@ impl Mind {
         if wish == Vec2::ZERO
             || !view
                 .paths
-                .is_straight(at, at + wish.normalize_or_zero() * 1.4)
+                .is_straight(at, me.body().feet(), at + wish.normalize_or_zero() * 1.4)
         {
             // A wall: the other way at the next chance.
             self.dodge.1 = self.dodge.1.min(6);
@@ -472,7 +472,7 @@ impl Mind {
         let here = view
             .fighters
             .get(view.me)
-            .and_then(|me| view.paths.near(me.body().at()));
+            .and_then(|me| view.paths.standing(me.body().at(), me.body().feet()));
         self.way = here
             .and_then(|here| view.paths.way(here, goal))
             .unwrap_or_default();
@@ -522,7 +522,7 @@ impl Mind {
     }
 
     fn travel(&mut self, view: &View<'_>, me: &Fighter, mood: Mood) -> (Moves, Hands) {
-        let at = me.body().at();
+        let (at, feet) = (me.body().at(), me.body().feet());
         self.patience = self.patience.saturating_sub(1);
         while self
             .way
@@ -542,7 +542,7 @@ impl Mind {
             let ahead = (1..=6).rev().find(|ahead| {
                 self.way
                     .get(self.next + ahead)
-                    .is_some_and(|spot| view.paths.is_straight(at, view.paths.at(*spot)))
+                    .is_some_and(|spot| view.paths.is_straight(at, feet, view.paths.at(*spot)))
             });
             self.next += ahead.unwrap_or(0);
         }

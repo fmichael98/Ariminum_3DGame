@@ -14,10 +14,10 @@ pub const TITLE: &str = "ARIMINUM";
 pub const SUBTITLE: &str = "Rimini, centro storico";
 /// The first thing said while waiting.
 pub const STARTING: &str = "Un momento…";
-/// While arenas are looked for.
-pub const LAYING: &str = "Cerco dove si può giocare…";
-/// While meshes and pictures are handed to the renderer.
+/// While the pieces of the city are prepared.
 pub const DRESSING: &str = "Vesto la città…";
+/// While one waits for what is around the place where one begins.
+pub const WAITING: &str = "Un momento: si comincia appena la zona è pronta";
 /// The licence of the map asks for this line.
 pub const CREDIT: &str = "Mappa © OpenStreetMap contributors (ODbL) · rilievi: Regione Emilia-Romagna (CC BY 4.0) · catasto: Agenzia delle Entrate (CC BY 4.0) · texture: Poly Haven (CC0)";
 /// When the city cannot be shown.
@@ -69,8 +69,6 @@ pub const DRIVE_KEYS: [(&str, &str); 15] = [
 pub const OVER: &str = "R  ·  B  rimetti in strada, o dondola con lo sterzo";
 /// Those of the range.
 pub const RANGE_KEYS: [(&str, &str); 2] = [("E", "inizia la prova"), ("T", "torna al poligono")];
-/// When the chart of the city could not be drawn.
-pub const NO_CHART: &str = "Non riesco a disegnare la pianta della città";
 /// Going down.
 pub const DOWN: &str = "A TERRA";
 /// Out of the arena.
@@ -291,9 +289,13 @@ pub fn clock(seconds: f32) -> String {
 pub fn stage(stage: Stage) -> &'static str {
     match stage {
         Stage::Reading => "Leggo la mappa…",
-        Stage::Pictures => "Preparo i materiali…",
         Stage::Sorting => "Preparo muri e strade per i colpi…",
     }
+}
+
+/// How much of the city has been dressed, from 0 to 1.
+pub fn dressed(part: f32) -> String {
+    format!("Vesto la città: {:.0}%", (part * 100.0).floor())
 }
 
 /// The name of a gun.
