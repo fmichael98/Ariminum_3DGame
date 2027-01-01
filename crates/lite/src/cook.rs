@@ -8,6 +8,7 @@ use game_app::chart::Chart;
 use game_app::layers;
 use game_app::scenery::{Content, Cover, Crown, Mesh, Piece, Surface, Tree};
 use game_app::session::{self, Mode, Session};
+use game_domain::matter::Matter;
 use game_domain::solid::{Block, Solid};
 use game_domain::world::World;
 use game_map::glb::{self, Glb, GlbError};
@@ -18,12 +19,21 @@ use image::{ExtendedColorType, ImageEncoder};
 use serde::Deserialize;
 use thiserror::Error;
 
-use crate::far::{self, Seen};
+use crate::far::{self, Grain, Seen};
 use crate::index::{File, Index, Look, Plan, Spot, VERSION, Zone};
 use crate::zone::{self, Skin, ZoneError};
 
-/// Corners of the city from afar are no closer than this, in metres.
-const FAR_CELL: f32 = 1.6;
+/// The city from some way off, and from afar.
+const MIDDLE: Grain = Grain {
+    cell: 1.6,
+    ground: 5.0,
+    least: 0.1,
+};
+const FAR: Grain = Grain {
+    cell: 4.0,
+    ground: 10.0,
+    least: 2.0,
+};
 /// What goes this far beyond the city is the lawn up to the horizon.
 const OUTSKIRTS: f32 = 400.0;
 /// How many metres a pixel of the plan covers.
@@ -141,13 +151,13 @@ fn skins(pieces: &[&Piece], surfaces: &[Surface]) -> Vec<Skin> {
     found.into_values().collect()
 }
 
-/// The same pieces from afar.
-fn from_afar(name: &str, pieces: &[&Piece], surfaces: &[Surface], looks: &[Look]) -> Skin {
+/// The same pieces as who is far sees them.
+fn from_afar<'a>(pieces: &[&'a Piece], surfaces: &[Surface], looks: &[Look]) -> Vec<Seen<'a>> {
     let worth = |piece: &&&Piece| {
         let surface = surfaces.get(piece.surface);
         surface.is_some_and(|surface| !surface.is_fine() && surface.cover == Cover::Whole)
     };
-    let things: Vec<Seen<'_>> = pieces
+    pieces
         .iter()
         .filter(worth)
         .filter_map(|piece| {
@@ -165,10 +175,18 @@ fn from_afar(name: &str, pieces: &[&Piece], surfaces: &[Surface], looks: &[Look]
                         | "lit_lettering"
                         | "lit_board"
                 ),
+                ground: is_ground(piece.matter),
             })
         })
-        .collect();
-    far::simplify(name, &things, FAR_CELL)
+        .collect()
+}
+
+/// What one walks on.
+fn is_ground(matter: Matter) -> bool {
+    matches!(
+        matter,
+        Matter::Paving | Matter::Asphalt | Matter::Gravel | Matter::Earth | Matter::Water
+    )
 }
 
 fn to_light(value: u8) -> f32 {
@@ -325,6 +343,8 @@ fn spots(world: &Arc<World>) -> Vec<Spot> {
 struct Drawn {
     zones: Vec<Zone>,
     boxes: Vec<(Vec3, Vec3)>,
+    /// Each of them from some way off, ground and the rest.
+    middle: Vec<Skin>,
     /// Each of them from afar.
     afar: Vec<Skin>,
     /// What stops a shot.
@@ -344,8 +364,13 @@ impl Drawn {
         let (low, high) = zone::bounds(&skins);
         let file = zone::write(&skins)?;
         // The rules are tried on what the browser will read, not on better.
-        self.blocks.push(zone::block(&file)?);
-        self.afar.push(from_afar(name, pieces, surfaces, looks));
+        self.blocks.extend(zone::blocks(&file)?);
+        let things = from_afar(pieces, surfaces, looks);
+        let (ground, rest): (Vec<_>, Vec<_>) =
+            things.iter().copied().partition(|thing| thing.ground);
+        self.middle.push(far::simplify(name, &ground, MIDDLE));
+        self.middle.push(far::simplify(name, &rest, MIDDLE));
+        self.afar.push(far::simplify(name, &things, FAR));
         self.boxes.push((low, high));
         self.zones.push(Zone {
             name: name.to_owned(),
@@ -434,6 +459,7 @@ pub fn cook(package: &Path, folder: &Path, say: &mut dyn FnMut(&str)) -> Result<
         date: sheet.data,
         credits,
         sun: told.towards_sun.to_array(),
+        middle: shelf.put("intorno", "bin", &zone::write(&drawn.middle)?)?,
         far: shelf.put("lontano", "bin", &zone::write(&drawn.afar)?)?,
         horizon: shelf.put(
             "orizzonte",
@@ -457,14 +483,15 @@ pub fn cook(package: &Path, folder: &Path, say: &mut dyn FnMut(&str)) -> Result<
     let sheet = serde_json::to_vec(&index).map_err(table("citta.json"))?;
     write(&folder.join("citta.json"), &sheet)?;
     let light: usize = index.zones.iter().map(|zone| zone.triangles).sum();
-    let distant: usize = drawn
-        .afar
-        .iter()
-        .map(|skin| skin.mesh.indices.len() / 3)
-        .sum();
+    let count = |skins: &[Skin]| -> usize {
+        let triangles = skins.iter().map(|skin| skin.mesh.indices.len() / 3);
+        triangles.sum()
+    };
     say(&format!(
-        "{} zone, {light} triangoli da vicino e {distant} da lontano, {} alberi",
+        "{} zone, {light} triangoli da vicino, {} da più in là, {} da lontano, {} alberi",
         index.zones.len(),
+        count(&drawn.middle),
+        count(&drawn.afar),
         trees.len()
     ));
     Ok(index)
@@ -472,7 +499,6 @@ pub fn cook(package: &Path, folder: &Path, say: &mut dyn FnMut(&str)) -> Result<
 
 #[cfg(test)]
 mod tests {
-    use game_domain::matter::Matter;
     use glam::Quat;
 
     use super::*;

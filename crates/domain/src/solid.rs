@@ -209,6 +209,78 @@ impl Block {
         })
     }
 
+    /// The same from triangles already in the order [`new`](Self::new) gives
+    /// them (see [`names`](Self::names)): many times quicker, for who sorted
+    /// them yesterday. In another order nothing is wrong, only slower to hit.
+    pub fn in_order(
+        corners: Vec<Vec3>,
+        triangles: Vec<([u32; 3], Matter)>,
+    ) -> Result<Self, SolidError> {
+        if let Some(corner) = corners.iter().position(|corner| !corner.is_finite()) {
+            return Err(SolidError::NotAPoint { corner });
+        }
+        let missing = |(names, _): &([u32; 3], Matter)| {
+            names.iter().any(|corner| *corner as usize >= corners.len())
+        };
+        if let Some(triangle) = triangles.iter().position(missing) {
+            return Err(SolidError::MissingCorner { triangle });
+        }
+        let empty = Node {
+            around: Boxed::NOTHING,
+            next: 0,
+            count: 0,
+        };
+        let mut nodes: Vec<Node> = Vec::with_capacity(triangles.len() / 2 + 1);
+        // The same cuts as in `new`, or the order would be another.
+        let mut waiting = vec![(0..triangles.len(), None::<usize>)];
+        while let Some((range, fork)) = waiting.pop() {
+            if range.is_empty() {
+                continue;
+            }
+            let here = nodes.len();
+            if let Some(fork) = fork {
+                let fork: &mut Node = &mut nodes[fork];
+                fork.next = here as u32;
+            }
+            if range.len() <= LEAF {
+                nodes.push(Node {
+                    next: range.start as u32,
+                    count: range.len() as u32,
+                    ..empty
+                });
+                continue;
+            }
+            nodes.push(empty);
+            let cut = range.start + range.len() / 2;
+            waiting.push((cut..range.end, Some(here)));
+            waiting.push((range.start..cut, None));
+        }
+        // Branches come after their fork: backwards, each box is made once.
+        for index in (0..nodes.len()).rev() {
+            let node = nodes[index];
+            nodes[index].around = if node.count == 0 {
+                let (one, other) = (nodes[index + 1].around, nodes[node.next as usize].around);
+                one.with(other.low).with(other.high)
+            } else {
+                let leaf = node.next as usize..(node.next + node.count) as usize;
+                let names = triangles[leaf].iter().flat_map(|(names, _)| names);
+                names.fold(Boxed::NOTHING, |around, corner| {
+                    around.with(corners[*corner as usize])
+                })
+            };
+        }
+        Ok(Self {
+            corners,
+            triangles,
+            nodes,
+        })
+    }
+
+    /// The corners of each triangle by their place, in the order they are kept.
+    pub fn names(&self) -> impl Iterator<Item = [u32; 3]> {
+        self.triangles.iter().map(|(names, _)| *names)
+    }
+
     /// How many triangles it has.
     pub fn len(&self) -> usize {
         self.triangles.len()
@@ -405,6 +477,17 @@ mod tests {
             with(broken, [0, 1, 2]).err(),
             Some(SolidError::NotAPoint { corner: 0 })
         );
+        let named = |corners: Vec<Vec3>, names| {
+            Block::in_order(corners, vec![(names, Matter::Stone)]).map(|block| block.len())
+        };
+        let missing = SolidError::MissingCorner { triangle: 0 };
+        assert_eq!(named(vec![Vec3::ZERO], [0, 0, 1]), Err(missing));
+        assert_eq!(named(vec![Vec3::ZERO], [0, 0, 0]), Ok(1));
+        assert!(
+            Block::in_order(Vec::new(), Vec::new())
+                .expect("nothing")
+                .is_empty()
+        );
     }
 
     proptest! {
@@ -430,8 +513,13 @@ mod tests {
                 let reach = slow.map_or(200.0, |hit| hit.distance);
                 slow = sorted.meet(&ray, *corner, *matter, reach).or(slow);
             }
-            let fast = Solid::new(vec![sorted]).first_hit(&ray, 200.0);
-            prop_assert_eq!(fast.map(|hit| hit.distance), slow.map(|hit| hit.distance));
+            // And so does the one made again from its order.
+            let named = sorted.names().map(|names| (names, Matter::Stone)).collect();
+            let again = Block::in_order(corners, named).expect("a block");
+            for city in [Solid::new(vec![sorted]), Solid::new(vec![again])] {
+                let fast = city.first_hit(&ray, 200.0);
+                prop_assert_eq!(fast.map(|hit| hit.distance), slow.map(|hit| hit.distance));
+            }
         }
     }
 }

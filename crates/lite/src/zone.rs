@@ -46,11 +46,15 @@ pub enum ZoneError {
     Solid(#[from] SolidError),
 }
 
-/// Triangles of a skin made of one matter.
+/// Triangles of a skin made of one matter: they have corners of their own,
+/// and are in the order a [`Block`] keeps them, so that to shoot at them
+/// nobody has to sort them again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Part {
     /// The matter, as the map names it.
     pub matter: String,
+    /// How many corners.
+    pub corners: u32,
     /// How many triangles.
     pub triangles: u32,
 }
@@ -89,10 +93,15 @@ impl Skin {
         let named = mesh.indices.iter().map(|corner| first + corner);
         self.mesh.indices.extend(named);
         let triangles = (mesh.indices.len() / 3) as u32;
+        let corners = mesh.positions.len() as u32;
         match self.parts.last_mut() {
-            Some(last) if last.matter == matter => last.triangles += triangles,
+            Some(last) if last.matter == matter => {
+                last.triangles += triangles;
+                last.corners += corners;
+            }
             _ => self.parts.push(Part {
                 matter: matter.to_owned(),
+                corners,
                 triangles,
             }),
         }
@@ -135,10 +144,52 @@ pub fn bounds(skins: &[Skin]) -> (Vec3, Vec3) {
     }
 }
 
+/// Where the steps of a file are counted from, and how long they are.
+fn steps(skins: &[Skin]) -> (Vec3, Vec3) {
+    let (low, high) = bounds(skins);
+    (low, ((high - low) / LAST).max(Vec3::splat(1e-6)))
+}
+
+/// Puts the corners where the file will have them, and sorts the triangles
+/// that stop a shot, part by part; those left without an area go.
+fn settle(skins: &[Skin]) -> Result<Vec<Skin>, ZoneError> {
+    let (low, step) = steps(skins);
+    let settled = skins.iter().map(|skin| -> Result<Skin, ZoneError> {
+        let mut skin = skin.clone();
+        if !skin.stops {
+            return Ok(skin);
+        }
+        let places: Vec<Vec3> = skin
+            .mesh
+            .positions
+            .iter()
+            .map(|at| low + ((Vec3::from(*at) - low) / step).round() * step)
+            .collect();
+        let (mut corner, mut name) = (0, 0);
+        let mut indices = Vec::with_capacity(skin.mesh.indices.len());
+        for part in &mut skin.parts {
+            let names = &skin.mesh.indices[name..name + part.triangles as usize * 3];
+            name += names.len();
+            let own = names.as_chunks::<3>().0.iter().map(|names| {
+                let of_it = names.map(|one| one - corner);
+                (of_it, Matter::Other)
+            });
+            let places = places[corner as usize..(corner + part.corners) as usize].to_vec();
+            let block = Block::new(places, own.collect())?;
+            part.triangles = block.len() as u32;
+            indices.extend(block.names().flatten().map(|one| one + corner));
+            corner += part.corners;
+        }
+        skin.mesh.indices = indices;
+        Ok(skin)
+    });
+    settled.collect()
+}
+
 /// Writes the file.
 pub fn write(skins: &[Skin]) -> Result<Vec<u8>, ZoneError> {
-    let (low, high) = bounds(skins);
-    let step = ((high - low) / LAST).max(Vec3::splat(1e-6));
+    let (low, step) = steps(skins);
+    let skins = &settle(skins)?;
     let mut numbers: Vec<u8> = Vec::new();
     let mut entries = Vec::new();
     for skin in skins {
@@ -213,50 +264,49 @@ fn open(file: &[u8]) -> Result<(Sheet, &[u8]), ZoneError> {
     Ok((sheet, numbers))
 }
 
-/// The triangles of a file that stop a shot.
-pub fn block(file: &[u8]) -> Result<Block, ZoneError> {
+/// What of a file stops a shot, a block for each matter of each skin.
+pub fn blocks(file: &[u8]) -> Result<Vec<Block>, ZoneError> {
     let (sheet, numbers) = open(file)?;
     let (origin, step) = (Vec3::from(sheet.origin), Vec3::from(sheet.step));
-    let (mut corners, mut triangles) = (Vec::new(), Vec::new());
+    let mut blocks = Vec::new();
     for skin in sheet.skins.iter().filter(|skin| skin.stops) {
-        let first = corners.len() as u32;
-        let count: usize = skin.parts.iter().map(|part| part.triangles as usize).sum();
-        let places = skin.at..skin.at + skin.corners * 8;
         let before = 8 + 4 + 4 + if skin.flat { 0 } else { 8 };
         let wide = if skin.corners < SHORT { 2 } else { 4 };
-        let names = skin.at + skin.corners * before;
-        let names = names..names + count * 3 * wide;
-        let places = numbers.get(places).ok_or(ZoneError::Cut)?;
-        let names = numbers.get(names).ok_or(ZoneError::Cut)?;
-        corners.extend(
-            places
-                .as_chunks::<8>()
-                .0
-                .iter()
-                .map(|[a, b, c, d, e, f, ..]| {
-                    let steps = [[*a, *b], [*c, *d], [*e, *f]];
-                    let steps = steps.map(|two| f32::from(u16::from_le_bytes(two)));
-                    origin + Vec3::from(steps) * step
-                }),
-        );
-        let named: Vec<u32> = if wide == 2 {
-            let (two, _) = names.as_chunks::<2>();
-            two.iter()
-                .map(|two| u16::from_le_bytes(*two).into())
-                .collect()
-        } else {
-            let (four, _) = names.as_chunks::<4>();
-            four.iter().map(|four| u32::from_le_bytes(*four)).collect()
-        };
-        let (named, _) = named.as_chunks::<3>();
-        let mut named = named.iter();
+        let mut place = skin.at;
+        let mut name = skin.at + skin.corners * before;
+        let mut first = 0;
         for part in &skin.parts {
+            let places = place..place + part.corners as usize * 8;
+            let names = name..name + part.triangles as usize * 3 * wide;
+            (place, name) = (places.end, names.end);
+            let places = numbers.get(places).ok_or(ZoneError::Cut)?;
+            let names = numbers.get(names).ok_or(ZoneError::Cut)?;
+            let corner = |[a, b, c, d, e, f, ..]: &[u8; 8]| {
+                let steps = [[*a, *b], [*c, *d], [*e, *f]];
+                let steps = steps.map(|two| f32::from(u16::from_le_bytes(two)));
+                origin + Vec3::from(steps) * step
+            };
+            let corners = places.as_chunks::<8>().0.iter().map(corner).collect();
             let matter = Matter::named(&part.matter);
-            let of_it = named.by_ref().take(part.triangles as usize);
-            triangles.extend(of_it.map(|name| (name.map(|corner| first + corner), matter)));
+            // A corner of another part is a corner that does not exist.
+            let own = |names: [u32; 3]| (names.map(|one| one.wrapping_sub(first)), matter);
+            let triangles = if wide == 2 {
+                let (names, _) = names.as_chunks::<6>();
+                let two = |[a, b, c, d, e, f]: &[u8; 6]| {
+                    own([[*a, *b], [*c, *d], [*e, *f]].map(|two| u16::from_le_bytes(two).into()))
+                };
+                names.iter().map(two).collect()
+            } else {
+                let (fours, _) = names.as_chunks::<4>();
+                let (names, _) = fours.as_chunks::<3>();
+                let four = |names: &[[u8; 4]; 3]| own(names.map(u32::from_le_bytes));
+                names.iter().map(four).collect()
+            };
+            first += part.corners;
+            blocks.push(Block::in_order(corners, triangles)?);
         }
     }
-    Ok(Block::new(corners, triangles)?)
+    Ok(blocks)
 }
 
 #[cfg(test)]
@@ -302,7 +352,7 @@ mod tests {
     fn what_is_written_stops_shots_where_it_was() {
         let file = write(&two_walls()).expect("a file");
         assert_eq!(file.len() % 4, 0);
-        let city = Solid::new(vec![block(&file).expect("a block")]);
+        let city = Solid::new(blocks(&file).expect("blocks"));
         let along = Ray::new(Vec3::new(0.0, 1.0, 0.3), Vec3::X).expect("a ray");
         let hit = city.first_hit(&along, 200.0).expect("a wall");
         assert_eq!(hit.matter, Matter::Marble, "not the veil in front of it");
@@ -335,23 +385,21 @@ mod tests {
         for at in 0..17_000u16 {
             skin.add("stone", &wall(f32::from(at) * 0.01));
         }
-        let found = block(&write(&[skin]).expect("a file")).expect("a block");
-        assert_eq!(found.len(), 34_000);
+        let found = blocks(&write(&[skin]).expect("a file")).expect("blocks");
+        let triangles: usize = found.iter().map(Block::len).sum();
+        assert_eq!(triangles, 34_000);
     }
 
     #[test]
     fn a_broken_file_is_an_error_and_not_a_fall() {
         let file = write(&two_walls()).expect("a file");
-        assert_eq!(block(b"glTF").err(), Some(ZoneError::NotAZone));
-        assert_eq!(block(&file[..6]).err(), Some(ZoneError::Cut));
-        assert_eq!(block(&file[..file.len() - 40]).err(), Some(ZoneError::Cut));
+        assert_eq!(blocks(b"glTF").err(), Some(ZoneError::NotAZone));
+        assert_eq!(blocks(&file[..6]).err(), Some(ZoneError::Cut));
+        assert_eq!(blocks(&file[..file.len() - 40]).err(), Some(ZoneError::Cut));
         let mut odd = file.clone();
         odd[9] = b'!';
-        assert!(matches!(block(&odd), Err(ZoneError::Sheet(_))));
-        assert!(
-            block(&write(&[]).expect("nothing"))
-                .expect("nothing")
-                .is_empty()
-        );
+        assert!(matches!(blocks(&odd), Err(ZoneError::Sheet(_))));
+        let nothing = write(&[]).expect("nothing");
+        assert!(blocks(&nothing).expect("nothing").is_empty());
     }
 }

@@ -25,10 +25,26 @@ pub struct Seen<'a> {
     pub colour: [f32; 3],
     /// Whether it lies on a wall.
     pub on_a_wall: bool,
+    /// Whether what of it looks up is ground.
+    pub ground: bool,
+}
+
+/// How coarse the city is made.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Grain {
+    /// Corners are no closer than this, in metres.
+    pub cell: f32,
+    /// The same for the ground, that is flat and can do with less.
+    pub ground: f32,
+    /// Triangles smaller than this are not worth it, in square metres.
+    pub least: f32,
 }
 
 /// Corners are one when they are here, look this way and are of this colour.
-type Key = ([i32; 3], u8, [u8; 3]);
+type Key = ([i32; 3], u8, [u8; 3], bool);
+
+/// Ground looks up at least this much.
+const UP: f32 = 0.7;
 
 #[derive(Debug, Default, Clone, Copy)]
 struct Heap {
@@ -51,8 +67,8 @@ fn way(normal: Vec3) -> u8 {
     axis * 2 + u8::from(normal[axis as usize] < 0.0)
 }
 
-/// The same things with corners no closer than `cell` metres.
-pub fn simplify(name: &str, things: &[Seen<'_>], cell: f32) -> Skin {
+/// The same things, as coarse as that.
+pub fn simplify(name: &str, things: &[Seen<'_>], grain: Grain) -> Skin {
     let mut heaps: Vec<Heap> = Vec::new();
     let mut places: HashMap<Key, u32> = HashMap::new();
     let mut indices: Vec<u32> = Vec::new();
@@ -73,10 +89,15 @@ pub fn simplify(name: &str, things: &[Seen<'_>], cell: f32) -> Skin {
             let [Some(a), Some(b), Some(c)] = triangle.map(corner) else {
                 continue;
             };
+            if (b.0 - a.0).cross(c.0 - a.0).length() < grain.least * 2.0 {
+                continue;
+            }
             let names = [a, b, c].map(|(place, normal, tint)| {
+                let ground = thing.ground && normal.y > UP;
+                let cell = if ground { grain.ground } else { grain.cell };
                 let cube = (place / cell).floor().to_array().map(|one| one as i32);
                 let heap = *places
-                    .entry((cube, way(normal), colour))
+                    .entry((cube, way(normal), colour, ground))
                     .or_insert_with(|| {
                         heaps.push(Heap::default());
                         heaps.len() as u32 - 1
@@ -139,6 +160,12 @@ fn used(heaps: &[Heap], indices: &[u32]) -> Mesh {
 mod tests {
     use super::*;
 
+    const GRAIN: Grain = Grain {
+        cell: 1.0,
+        ground: 5.0,
+        least: 0.001,
+    };
+
     /// A floor cut in squares of ten centimetres.
     fn floor() -> Mesh {
         let mut mesh = Mesh::default();
@@ -167,8 +194,9 @@ mod tests {
             mesh: &mesh,
             colour: [0.5, 0.25, 1.0],
             on_a_wall: false,
+            ground: false,
         };
-        let far = simplify("e00n00", &[seen], 1.0);
+        let far = simplify("e00n00", &[seen], GRAIN);
         let triangles = far.mesh.indices.len() / 3;
         assert!((100..400).contains(&triangles), "{triangles}");
         assert!(far.mesh.positions.iter().all(|at| at[1] == 0.0));
@@ -187,6 +215,24 @@ mod tests {
     }
 
     #[test]
+    fn ground_is_coarser_and_crumbs_go() {
+        let mesh = floor();
+        let seen = Seen {
+            mesh: &mesh,
+            colour: [1.0; 3],
+            on_a_wall: false,
+            ground: true,
+        };
+        let triangles = |grain| simplify("", &[seen], grain).mesh.indices.len() / 3;
+        assert!(triangles(GRAIN) < 20, "{}", triangles(GRAIN));
+        let most = Grain {
+            least: 0.1,
+            ..GRAIN
+        };
+        assert_eq!(triangles(most), 0);
+    }
+
+    #[test]
     fn panes_stay_in_front_of_their_wall() {
         let pane = Mesh {
             positions: vec![[0.0, 1.0, 0.0], [0.0, 1.0, 1.0], [0.0, 2.5, 1.0]],
@@ -198,8 +244,9 @@ mod tests {
             mesh: &pane,
             colour: [0.0; 3],
             on_a_wall: true,
+            ground: false,
         };
-        let far = simplify("", &[seen], 0.5);
+        let far = simplify("", &[seen], GRAIN);
         assert!(
             far.mesh
                 .positions

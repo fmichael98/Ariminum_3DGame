@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use game_app::seen::{Asked, Seen};
 use game_app::session::{BeginError, Mode, Session};
-use game_domain::solid::{Ray, Solid};
+use game_domain::solid::{Block, Ray, Solid};
 use game_domain::units::DT;
 use game_domain::world::World;
 use game_lite::zone::{self, ZoneError};
@@ -100,11 +100,13 @@ impl Play {
 
     /// Adds a zone; gives how many triangles it has.
     pub fn add_zone(&mut self, file: &[u8]) -> Result<usize, PlayError> {
-        let block = zone::block(file)?;
-        let triangles = block.len();
-        match &mut self.stage {
-            Stage::Empty(world) => Arc::make_mut(world).grow(block),
-            Stage::Playing(game) => game.session.grow(block),
+        let blocks = zone::blocks(file)?;
+        let triangles = blocks.iter().map(Block::len).sum();
+        for block in blocks {
+            match &mut self.stage {
+                Stage::Empty(world) => Arc::make_mut(world).grow(block),
+                Stage::Playing(game) => game.session.grow(block),
+            }
         }
         Ok(triangles)
     }

@@ -33,6 +33,7 @@ export interface Index {
   sun: [number, number, number]
   looks: Look[]
   zones: ZoneSheet[]
+  middle: FileName
   far: FileName
   horizon: FileName
   crowns: FileName
@@ -56,6 +57,10 @@ export interface Reach {
 
 /** A zone that is already near goes away only this much farther: at the edge it would come and go. */
 const SLACK = 50
+/** From here on a zone is drawn as it is from afar, in metres. */
+const AFAR = 450
+/** Under a zone that is near stays its coarse ground, this much lower: between two slabs one would see the sky. */
+const UNDER = 0.45
 /** Zones that are asked for at once. */
 const AT_ONCE = 4
 
@@ -64,6 +69,9 @@ interface Part {
   /** drawn as it is */
   near: Group | null
   fine: Mesh[]
+  /** drawn from some way off: the ground, and the rest */
+  ground: Mesh | null
+  middle: Mesh | null
   /** drawn from afar */
   far: Mesh | null
   trees: { near: InstancedMesh[]; far: InstancedMesh[] } | null
@@ -95,6 +103,8 @@ export class City {
       sheet,
       near: null,
       fine: [],
+      ground: null,
+      middle: null,
       far: null,
       trees: null,
       asked: null,
@@ -135,7 +145,7 @@ export class City {
 
   /** What is not needed to begin: the city from afar, the lawn up to the horizon, the trees. */
   async addTheRest(seats: Promise<[Uint8Array, Uint8Array]>) {
-    const { far, horizon } = this.index
+    const { far, middle, horizon } = this.index
     const [crowns, trees] = await seats
     this.plant(readZone(crowns), new Float32Array(trees.buffer, trees.byteOffset, trees.length / 4))
     const afar = readZone(await readFile(far))
@@ -143,11 +153,37 @@ export class City {
       const part = this.parts.find((part) => part.sheet.name === skin.name)
       if (!part) continue
       part.far = this.mesh(afar, skin)
-      part.far.visible = !part.near
       this.group.add(part.far)
+      this.choose(part)
     }
     const lawn = readZone(await readFile(horizon))
     for (const skin of lawn.skins) this.group.add(this.mesh(lawn, skin))
+    const around = readZone(await readFile(middle))
+    for (const skin of around.skins) {
+      const part = this.parts.find((part) => part.sheet.name === skin.name)
+      if (!part) continue
+      const mesh = this.mesh(around, skin)
+      if (part.ground) part.middle = mesh
+      else part.ground = mesh
+      this.group.add(mesh)
+      this.choose(part)
+    }
+  }
+
+  /** Of the three ways to draw a zone, the best there is for how far it is. */
+  private choose({ near, ground, middle, far, away }: Part) {
+    const some = middle !== null && away < AFAR
+    if (far) far.visible = !near && !some
+    if (middle) middle.visible = !near && some
+    if (ground) {
+      ground.visible = near !== null || some
+      const low = near ? UNDER : 0
+      if (ground.userData.low !== low) {
+        ground.position.y += (ground.userData.low ?? 0) - low
+        ground.userData.low = low
+        ground.updateMatrix()
+      }
+    }
   }
 
   private mesh(zone: Zone, skin: Skin) {
@@ -178,7 +214,7 @@ export class City {
     }
     near.matrixAutoUpdate = false
     part.near = near
-    if (part.far) part.far.visible = false
+    this.choose(part)
     this.group.add(near)
   }
 
@@ -188,7 +224,7 @@ export class City {
     for (const mesh of part.near.children) (mesh as Mesh).geometry.dispose()
     part.near = null
     part.fine = []
-    if (part.far) part.far.visible = true
+    this.choose(part)
   }
 
   private plant(crowns: Zone, table: Float32Array) {
@@ -247,6 +283,7 @@ export class City {
       part.away = City.away(part.sheet, x, z)
       if (part.asked) busy += 1
       if (part.near && part.away > this.reach.near + SLACK) this.remove(part)
+      this.choose(part)
       const fine = part.away < this.reach.fine
       for (const mesh of part.fine) mesh.visible = fine
       if (part.trees) {

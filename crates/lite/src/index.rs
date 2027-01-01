@@ -95,6 +95,9 @@ pub struct Index {
     pub looks: Vec<Look>,
     /// The parts of the city.
     pub zones: Vec<Zone>,
+    /// All of them from some way off, two skins each: the ground first, then
+    /// the rest. Both have the name of the zone.
+    pub middle: File,
     /// All of them from afar: a skin each, with the name of the zone.
     pub far: File,
     /// The lawn up to the horizon.
