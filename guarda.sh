@@ -35,3 +35,8 @@ for p in json.load(open('../meta.json'))['packages']:
                 i+=1
 P
 rm -f ../meta.json; ls -la ../firme
+cd prova
+R=$(cargo metadata --format-version 1 | python3 -c "import json,sys,os; print({p['name']:os.path.dirname(p['manifest_path']) for p in json.load(sys.stdin)['packages']}['rapier3d'])")
+P=$(cargo metadata --format-version 1 | python3 -c "import json,sys,os; print({p['name']:os.path.dirname(p['manifest_path']) for p in json.load(sys.stdin)['packages']}['parry3d'])")
+( sed -n 55,175p $R/src/pipeline/physics_world.rs; sed -n 100,330p $R/src/dynamics/integration_parameters.rs ) > ../campi.txt
+sed -n 455,620p $P/src/shape/trimesh.rs >> ../campi.txt
