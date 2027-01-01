@@ -1,0 +1,20 @@
+[package]
+name = "ariminum"
+description = "The little server that hands the light edition of the game to a browser."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+argon2.workspace = true
+flate2.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tiny_http.workspace = true
+
+[lints]
+workspace = true

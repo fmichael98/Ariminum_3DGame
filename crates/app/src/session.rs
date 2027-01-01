@@ -17,7 +17,7 @@ use game_domain::math::to_plan;
 use game_domain::nav::Footpaths;
 use game_domain::range::{Phase, Range, RangeError, RangeEvent};
 use game_domain::skirmish::{self, Field, REACH, Rules, Skirmish, SkirmishError};
-use game_domain::solid::Ray;
+use game_domain::solid::{Block, Ray};
 use game_domain::weapon::{Arms, Gun, Hands, Report};
 use game_domain::world::{Place, PlaceKind, World};
 use glam::Vec2;
@@ -221,6 +221,12 @@ impl Session {
     /// The same city, to begin another game in.
     pub fn share_world(&self) -> Arc<World> {
         Arc::clone(&self.world)
+    }
+
+    /// Adds to the city a part that has just arrived (see [`World::grow`]).
+    /// Whoever else shares the city keeps it as it was.
+    pub fn grow(&mut self, block: Block) {
+        Arc::make_mut(&mut self.world).grow(block);
     }
 
     /// Everybody in the game; the first is the player.

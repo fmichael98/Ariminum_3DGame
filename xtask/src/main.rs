@@ -36,6 +36,39 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ),
     ("game-client", &["game-domain", "game-app", "bevy"]),
     ("game", &["game-app", "game-map", "game-client", "clap"]),
+    // The light edition for a browser (docs/adr/0008).
+    (
+        "game-lite",
+        &[
+            "game-domain",
+            "game-app",
+            "game-map",
+            "glam",
+            "image",
+            "serde",
+            "serde_json",
+            "thiserror",
+        ],
+    ),
+    (
+        "game-browser",
+        &[
+            "game-domain",
+            "game-app",
+            "game-map",
+            "game-lite",
+            "glam",
+            "serde",
+            "serde_json",
+            "thiserror",
+            "wasm-bindgen",
+        ],
+    ),
+    // A server of files: it knows nothing of the game.
+    (
+        "ariminum",
+        &["argon2", "flate2", "hmac", "sha2", "thiserror", "tiny_http"],
+    ),
     ("xtask", &["serde_json"]),
 ];
 

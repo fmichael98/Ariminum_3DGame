@@ -144,21 +144,31 @@ impl Glb {
                     Cover::Film => Content::Film,
                 })
         };
-        let images: Vec<_> = self.document.images().collect();
-        parallel::each(&images, |image| {
-            let index = image.index();
-            let fault = |problem: String| GlbError::Picture { index, problem };
-            let Source::View { view, .. } = image.source() else {
-                return Err(fault("sta in un altro file".to_owned()));
+        let images: Vec<usize> = self.document.images().map(|image| image.index()).collect();
+        parallel::each(&images, |index| {
+            let fault = |problem| GlbError::Picture {
+                index: *index,
+                problem,
             };
-            let bytes = self
-                .numbers
-                .get(view.offset()..view.offset() + view.length())
-                .ok_or_else(|| fault("è fuori dal file".to_owned()))?;
-            picture::decode(bytes, content(index)).map_err(fault)
+            picture::decode(self.encoded_picture(*index)?, content(*index)).map_err(fault)
         })
         .into_iter()
         .collect()
+    }
+
+    /// A picture as it is in the file: JPEG or PNG.
+    pub fn encoded_picture(&self, index: usize) -> Result<&[u8], GlbError> {
+        let fault = |problem: &str| GlbError::Picture {
+            index,
+            problem: problem.to_owned(),
+        };
+        let image = self.document.images().nth(index);
+        let Source::View { view, .. } = image.ok_or_else(|| fault("non c'è"))?.source() else {
+            return Err(fault("sta in un altro file"));
+        };
+        self.numbers
+            .get(view.offset()..view.offset() + view.length())
+            .ok_or_else(|| fault("è fuori dal file"))
     }
 
     /// The pieces of the city, crowns apart.

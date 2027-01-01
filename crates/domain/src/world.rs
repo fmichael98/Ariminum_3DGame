@@ -6,7 +6,7 @@ use glam::{Vec2, Vec3};
 use crate::body::Body;
 use crate::math::to_world;
 use crate::matter::Matter;
-use crate::solid::{Ray, Solid};
+use crate::solid::{Block, Ray, Solid};
 use crate::streets::Streets;
 use crate::walkable::{STEP_RISE, Stature, Support, Walkable};
 
@@ -93,6 +93,13 @@ impl World {
     pub fn with_streets(mut self, streets: Streets) -> Self {
         self.streets = streets;
         self
+    }
+
+    /// Adds drawn things to a city that arrives a little at a time. What one
+    /// walks on and bumps into is there from the beginning: until its part
+    /// comes, a place only lets shots through and has no lower asphalt.
+    pub fn grow(&mut self, block: Block) {
+        self.solid.add(block);
     }
 
     /// The streets.

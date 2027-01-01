@@ -91,6 +91,13 @@ pub struct Surface {
     pub cover: Cover,
 }
 
+impl Surface {
+    /// Railings, shutters, beams, dirt: dots from afar, not worth drawing.
+    pub fn is_fine(&self) -> bool {
+        self.cover == Cover::Film || matches!(self.name.as_str(), "metal" | "shutter" | "wood")
+    }
+}
+
 /// The crown of a kind of tree, for who is near and for who is far.
 #[derive(Debug, Clone)]
 pub struct Crown {

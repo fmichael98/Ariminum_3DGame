@@ -1,0 +1,515 @@
+//! Makes the light city from the package of the map.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use game_app::chart::Chart;
+use game_app::layers;
+use game_app::scenery::{Content, Cover, Crown, Mesh, Piece, Surface, Tree};
+use game_app::session::{self, Mode, Session};
+use game_domain::solid::Solid;
+use game_domain::world::World;
+use game_map::glb::{self, Glb, GlbError};
+use game_map::walk::{self, WalkError};
+use game_map::{picture, places};
+use glam::{Vec2, Vec3};
+use image::{ExtendedColorType, ImageEncoder};
+use serde::Deserialize;
+use thiserror::Error;
+
+use crate::far::{self, Seen};
+use crate::index::{File, Index, Look, Plan, Spot, VERSION, Zone};
+use crate::zone::{self, Skin, ZoneError};
+
+/// Corners of the city from afar are no closer than this, in metres.
+const FAR_CELL: f32 = 0.9;
+/// What goes this far beyond the city is the lawn up to the horizon.
+const OUTSKIRTS: f32 = 400.0;
+/// How many metres a pixel of the plan covers.
+const PLAN_CELL: f32 = 2.0;
+/// The colours of the plan: what is open, then building, road, green, water.
+const PLAN_COLOURS: [[f32; 3]; 5] = [
+    [214.0, 205.0, 188.0],
+    [122.0, 104.0, 92.0],
+    [246.0, 244.0, 238.0],
+    [150.0, 176.0, 128.0],
+    [110.0, 156.0, 184.0],
+];
+
+/// Why the city is not cooked.
+#[derive(Debug, Error)]
+pub enum CookError {
+    /// A file cannot be read or written.
+    #[error("{}: {problem}", file.display())]
+    File {
+        /// Which.
+        file: PathBuf,
+        /// Why.
+        problem: std::io::Error,
+    },
+    /// A table is not what the contract says.
+    #[error("{file}: {problem}")]
+    Table {
+        /// Which.
+        file: &'static str,
+        /// Why.
+        problem: serde_json::Error,
+    },
+    /// The data for walking are not.
+    #[error("camminabile.json: {0}")]
+    Walk(#[from] WalkError),
+    /// The drawn city is not.
+    #[error(transparent)]
+    Drawn(#[from] GlbError),
+    /// A part cannot be written.
+    #[error(transparent)]
+    Zone(#[from] ZoneError),
+    /// A picture cannot be read or written.
+    #[error("immagine «{name}»: {problem}")]
+    Picture {
+        /// Which.
+        name: String,
+        /// Why.
+        problem: String,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+struct Sheet {
+    #[serde(default)]
+    commit: String,
+    #[serde(default)]
+    data: String,
+}
+
+/// The folder the files go in.
+struct Shelf<'a> {
+    folder: &'a Path,
+}
+
+impl Shelf<'_> {
+    /// Keeps a file under a name that says what is inside it.
+    fn put(&self, name: &str, kind: &str, bytes: &[u8]) -> Result<File, CookError> {
+        // FNV-1a: not against anybody, only to tell one file from the next.
+        let print = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |print, byte| {
+            (print ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+        let name = format!("{name}.{print:016x}.{kind}");
+        write(&self.folder.join(&name), bytes)?;
+        Ok(File {
+            name,
+            bytes: bytes.len(),
+        })
+    }
+}
+
+fn write(file: &Path, bytes: &[u8]) -> Result<(), CookError> {
+    std::fs::write(file, bytes).map_err(|problem| CookError::File {
+        file: file.to_owned(),
+        problem,
+    })
+}
+
+fn read(folder: &Path, name: &str) -> Result<Vec<u8>, CookError> {
+    let file = folder.join(name);
+    std::fs::read(&file).map_err(|problem| CookError::File { file, problem })
+}
+
+/// The matter of a piece as the map names it: the last word of its name.
+fn matter_of(piece: &Piece) -> &str {
+    piece.name.rsplit('_').next().unwrap_or_default()
+}
+
+/// The pieces of a part of the city, those that look the same together.
+fn skins(pieces: &[&Piece], surfaces: &[Surface]) -> Vec<Skin> {
+    let mut found: BTreeMap<(usize, bool), Skin> = BTreeMap::new();
+    for piece in pieces {
+        let surface = surfaces.get(piece.surface);
+        let film = surface.is_some_and(|surface| surface.cover == Cover::Film);
+        let stops = !film && !piece.matter.lets_shots_through();
+        found
+            .entry((piece.surface, stops))
+            .or_insert_with(|| Skin {
+                surface: Some(piece.surface),
+                fine: surface.is_some_and(Surface::is_fine),
+                stops,
+                ..Skin::default()
+            })
+            .add(matter_of(piece), &piece.mesh);
+    }
+    found.into_values().collect()
+}
+
+/// The same pieces from afar.
+fn from_afar(name: &str, pieces: &[&Piece], surfaces: &[Surface], looks: &[Look]) -> Skin {
+    let worth = |piece: &&&Piece| {
+        let surface = surfaces.get(piece.surface);
+        surface.is_some_and(|surface| !surface.is_fine() && surface.cover == Cover::Whole)
+    };
+    let things: Vec<Seen<'_>> = pieces
+        .iter()
+        .filter(worth)
+        .filter_map(|piece| {
+            let look = looks.get(piece.surface)?;
+            Some(Seen {
+                mesh: &piece.mesh,
+                colour: look.mean,
+                on_a_wall: matches!(
+                    look.name.as_str(),
+                    "window"
+                        | "glass"
+                        | "door"
+                        | "lettering"
+                        | "board"
+                        | "lit_lettering"
+                        | "lit_board"
+                ),
+            })
+        })
+        .collect();
+    far::simplify(name, &things, FAR_CELL)
+}
+
+fn to_light(value: u8) -> f32 {
+    let value = f32::from(value) / 255.0;
+    if value <= 0.04045 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// How the surfaces look, with their pictures on the shelf.
+fn looks(city: &Glb, surfaces: &[Surface], shelf: &Shelf<'_>) -> Result<Vec<Look>, CookError> {
+    surfaces
+        .iter()
+        .map(|surface| {
+            let (cover, content) = match surface.cover {
+                Cover::Whole => ("whole", Content::Colour),
+                Cover::CutOut => ("cut", Content::CutOut),
+                Cover::Film => ("film", Content::Film),
+            };
+            let [red, green, blue, _] = surface.base;
+            let mut mean = [red, green, blue];
+            let mut picture = None;
+            if let Some(index) = surface.colour {
+                let bytes = city.encoded_picture(index)?;
+                let fault = |problem| CookError::Picture {
+                    name: surface.name.clone(),
+                    problem,
+                };
+                let whole = picture::decode(bytes, content).map_err(fault)?;
+                // Its smallest copy is its mean.
+                if let Some(pixel) = whole.pixels.last_chunk::<4>() {
+                    for (part, value) in mean.iter_mut().zip(pixel) {
+                        *part *= to_light(*value);
+                    }
+                }
+                let kind = if bytes.starts_with(&[0xff, 0xd8]) {
+                    "jpg"
+                } else {
+                    "png"
+                };
+                picture = Some(shelf.put(&surface.name, kind, bytes)?);
+            }
+            Ok(Look {
+                name: surface.name.clone(),
+                base: surface.base,
+                mean,
+                roughness: surface.roughness,
+                cover: cover.to_owned(),
+                picture,
+            })
+        })
+        .collect()
+}
+
+/// The trees zone by zone, and how many each zone has; those of no zone go
+/// with the nearest one.
+fn by_zone(trees: &[Tree], zones: &[(Vec3, Vec3)]) -> Vec<Vec<Tree>> {
+    let mut found = vec![Vec::new(); zones.len()];
+    for tree in trees {
+        let away = |(low, high): &(Vec3, Vec3)| {
+            let middle = (low + high) / 2.0;
+            Vec2::new(tree.at.x - middle.x, tree.at.z - middle.z).length_squared()
+        };
+        let nearest = zones
+            .iter()
+            .enumerate()
+            .min_by(|(_, one), (_, other)| away(one).total_cmp(&away(other)));
+        if let Some((zone, _)) = nearest {
+            found[zone].push(*tree);
+        }
+    }
+    found
+}
+
+fn tree_numbers(tree: &Tree) -> [f32; 11] {
+    let ([x, y, z], [i, j, k, w]) = (tree.at.to_array(), tree.turn.to_array());
+    let [wide, tall, deep] = tree.scale.to_array();
+    [tree.crown as f32, x, y, z, i, j, k, w, wide, tall, deep]
+}
+
+fn crown_skins(crowns: &[Crown], leaves: Option<usize>) -> Vec<Skin> {
+    let skin = |mesh: &Mesh| {
+        let mut skin = Skin {
+            surface: leaves,
+            ..Skin::default()
+        };
+        skin.add("foliage", mesh);
+        skin
+    };
+    crowns
+        .iter()
+        .flat_map(|crown| [skin(&crown.near), skin(&crown.far)])
+        .collect()
+}
+
+/// The plan as a picture.
+fn plan(world: &World, shelf: &Shelf<'_>) -> Result<Plan, CookError> {
+    let chart = Chart::of(world, PLAN_CELL);
+    let (columns, rows) = chart.squares();
+    let (spots, _) = chart.pixels().as_chunks::<4>();
+    let pixels: Vec<u8> = spots
+        .iter()
+        .flat_map(|covered| {
+            let parts = covered.map(|part| f32::from(part) / 255.0);
+            let open = (1.0 - parts.iter().sum::<f32>()).max(0.0);
+            [0, 1, 2].map(|channel| {
+                let of = |at: usize| PLAN_COLOURS[at][channel];
+                let things: f32 = (0..4).map(|at| parts[at] * of(at + 1)).sum();
+                (things + open * of(0)) as u8
+            })
+        })
+        .collect();
+    let mut file = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut file)
+        .write_image(
+            &pixels,
+            columns as u32,
+            rows as u32,
+            ExtendedColorType::Rgb8,
+        )
+        .map_err(|problem| CookError::Picture {
+            name: "pianta".to_owned(),
+            problem: problem.to_string(),
+        })?;
+    Ok(Plan {
+        file: shelf.put("pianta", "png", &file)?,
+        corner: chart.corner().to_array(),
+        metres: chart.metres().to_array(),
+    })
+}
+
+/// What can be played at each named place: it is tried.
+fn spots(world: &Arc<World>) -> Vec<Spot> {
+    let arenas = session::arenas(world);
+    let begins = |name: &str, mode| Session::begin(Arc::clone(world), name, mode, 1).is_ok();
+    world
+        .places()
+        .iter()
+        .map(|place| Spot {
+            at: place.at.to_array(),
+            from: place.seen_from.to_array(),
+            range: begins(&place.name, Mode::Range),
+            street: begins(&place.name, Mode::Drive),
+            arena: arenas.contains(&place.name),
+            name: place.name.clone(),
+        })
+        .collect()
+}
+
+/// Reads the package in a folder and fills another with the light city;
+/// gives the sheet, also kept there as `citta.json`.
+pub fn cook(package: &Path, folder: &Path, say: &mut dyn FnMut(&str)) -> Result<Index, CookError> {
+    std::fs::create_dir_all(folder).map_err(|problem| CookError::File {
+        file: folder.to_owned(),
+        problem,
+    })?;
+    let shelf = Shelf { folder };
+    let table = |file| move |problem| CookError::Table { file, problem };
+
+    say("leggo il pacchetto");
+    let sheet: Sheet = serde_json::from_slice(&read(package, "pacchetto.json")?)
+        .map_err(table("pacchetto.json"))?;
+    let told_text = read(package, "luoghi.json")?;
+    let told = places::read(&told_text).map_err(table("luoghi.json"))?;
+    let walk_text = read(package, "camminabile.json")?;
+    let walkable = walk::read(&walk_text)?;
+    let city = Glb::open(&read(package, "citta.glb")?)?;
+    let far_trees = Glb::open(&read(package, "alberi_lontani.glb")?)?;
+    let surfaces = city.surfaces();
+    let (zone_names, mut pieces): (Vec<String>, Vec<Piece>) = city.pieces()?.into_iter().unzip();
+    let (crowns, trees) = glb::crowns(&city, Some(&far_trees))?;
+    layers::part(&mut pieces, |piece| {
+        let surface = surfaces.get(piece.surface)?;
+        (surface.cover == Cover::Whole).then(|| layers::rank(&surface.name))
+    });
+    let looks = looks(&city, &surfaces, &shelf)?;
+
+    say("scrivo le zone");
+    let inside = |piece: &Piece| {
+        let (low, high) = (told.bounds.min - OUTSKIRTS, told.bounds.max + OUTSKIRTS);
+        piece.mesh.positions.iter().all(|[x, _, z]| {
+            let at = Vec2::new(*x, -*z);
+            at.cmpge(low).all() && at.cmple(high).all()
+        })
+    };
+    let mut parts: BTreeMap<&str, Vec<&Piece>> = BTreeMap::new();
+    let mut beyond = Vec::new();
+    for (zone, piece) in zone_names.iter().zip(&pieces) {
+        if inside(piece) {
+            parts.entry(zone).or_default().push(piece);
+        } else {
+            beyond.push(piece);
+        }
+    }
+    let (mut zones, mut boxes, mut afar, mut blocks) = (vec![], vec![], vec![], vec![]);
+    for (name, pieces) in &parts {
+        let skins = skins(pieces, &surfaces);
+        let (low, high) = zone::bounds(&skins);
+        let file = zone::write(&skins)?;
+        // The rules are tried on what the browser will read, not on better.
+        blocks.push(zone::block(&file)?);
+        afar.push(from_afar(name, pieces, &surfaces, &looks));
+        boxes.push((low, high));
+        zones.push(Zone {
+            name: (*name).to_owned(),
+            file: shelf.put(name, "bin", &file)?,
+            low: low.to_array(),
+            high: high.to_array(),
+            triangles: pieces.iter().map(|one| one.mesh.indices.len() / 3).sum(),
+            trees: [0, 0],
+        });
+    }
+    let mut numbers = Vec::new();
+    for (zone, trees) in zones.iter_mut().zip(by_zone(&trees, &boxes)) {
+        zone.trees = [numbers.len() / 44, trees.len()];
+        let all = trees.iter().flat_map(tree_numbers);
+        numbers.extend(all.flat_map(f32::to_le_bytes));
+    }
+
+    say("provo i luoghi");
+    let world = World::new(walkable, Solid::new(blocks), told.places, told.start)
+        .with_streets(told.streets);
+    let world = Arc::new(world);
+    let credits = String::from_utf8_lossy(&read(package, "CREDITI.md")?).into_owned();
+    let index = Index {
+        version: VERSION,
+        commit: sheet.commit,
+        date: sheet.data,
+        credits,
+        sun: told.towards_sun.to_array(),
+        far: shelf.put("lontano", "bin", &zone::write(&afar)?)?,
+        horizon: shelf.put(
+            "orizzonte",
+            "bin",
+            &zone::write(&skins(&beyond, &surfaces))?,
+        )?,
+        crowns: shelf.put(
+            "chiome",
+            "bin",
+            &zone::write(&crown_skins(&crowns, city.leaves()))?,
+        )?,
+        leaves: city.leaves(),
+        trees: shelf.put("alberi", "bin", &numbers)?,
+        walk: shelf.put("camminabile", "json", &walk_text)?,
+        places: shelf.put("luoghi", "json", &told_text)?,
+        spots: spots(&world),
+        plan: plan(&world, &shelf)?,
+        looks,
+        zones,
+    };
+    let sheet = serde_json::to_vec(&index).map_err(table("citta.json"))?;
+    write(&folder.join("citta.json"), &sheet)?;
+    let light: usize = index.zones.iter().map(|zone| zone.triangles).sum();
+    let distant: usize = afar.iter().map(|skin| skin.mesh.indices.len() / 3).sum();
+    say(&format!(
+        "{} zone, {light} triangoli da vicino e {distant} da lontano, {} alberi",
+        index.zones.len(),
+        trees.len()
+    ));
+    Ok(index)
+}
+
+#[cfg(test)]
+mod tests {
+    use game_domain::matter::Matter;
+    use glam::Quat;
+
+    use super::*;
+
+    fn piece(name: &str, surface: usize, matter: Matter) -> Piece {
+        Piece {
+            name: name.to_owned(),
+            surface,
+            matter,
+            mesh: Mesh {
+                positions: vec![[0.0; 3], [0.0, 0.0, 4.0], [4.0, 0.0, 4.0]],
+                normals: vec![[0.0, 1.0, 0.0]; 3],
+                uvs: vec![[0.0; 2]; 3],
+                tints: Vec::new(),
+                indices: vec![0, 1, 2],
+            },
+        }
+    }
+
+    fn surface(name: &str, cover: Cover) -> Surface {
+        Surface {
+            name: name.to_owned(),
+            base: [1.0; 4],
+            roughness: 1.0,
+            colour: None,
+            relief: None,
+            occlusion_roughness: None,
+            cover,
+        }
+    }
+
+    #[test]
+    fn pieces_that_look_the_same_are_drawn_together_and_know_their_matter() {
+        let surfaces = [
+            surface("plaster", Cover::Whole),
+            surface("shutter", Cover::Whole),
+            surface("stains", Cover::Film),
+        ];
+        let pieces = [
+            piece("e00n00_plaster_plaster", 0, Matter::Plaster),
+            piece("e00n00_shutter_wood", 1, Matter::Wood),
+            piece("e00n00_plaster_stone", 0, Matter::Stone),
+            piece("e00n00_stains_plaster", 2, Matter::Plaster),
+        ];
+        let all: Vec<&Piece> = pieces.iter().collect();
+        let skins = skins(&all, &surfaces);
+        let told: Vec<(Option<usize>, bool, bool, usize)> = skins
+            .iter()
+            .map(|skin| (skin.surface, skin.fine, skin.stops, skin.parts.len()))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                (Some(0), false, true, 2),
+                (Some(1), true, true, 1),
+                (Some(2), true, false, 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_tree_belongs_to_the_nearest_part() {
+        let tree = |x: f32| Tree {
+            crown: 1,
+            at: Vec3::new(x, 3.0, 0.0),
+            turn: Quat::IDENTITY,
+            scale: Vec3::ONE,
+        };
+        let part = |x: f32| (Vec3::new(x, 0.0, -5.0), Vec3::new(x + 10.0, 9.0, 5.0));
+        let found = by_zone(
+            &[tree(1.0), tree(13.0), tree(40.0)],
+            &[part(0.0), part(10.0)],
+        );
+        assert_eq!((found[0].len(), found[1].len()), (1, 2));
+        assert_eq!(tree_numbers(&found[0][0])[..4], [1.0, 1.0, 3.0, 0.0]);
+    }
+}

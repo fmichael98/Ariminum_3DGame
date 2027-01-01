@@ -1,0 +1,101 @@
+name: Ariminum lite
+
+# La versione leggera per il browser (docs/adr/0008): controlli, città cotta,
+# pacchetto per SMonitor, e la prova con un browser vero. A mano; finché il
+# flusso non è su main GitHub non lo lascia avviare a mano, e allora parte
+# anche da un commit sul ramo di lavoro che dice [lite]. I risultati: registri
+# e schermate nel ramo lite-prove, lo zip come artefatto del giro.
+on:
+  workflow_dispatch:
+  push:
+    branches: [lite-browser]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lite-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  controlli:
+    name: Controlli senza Bevy
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[lite]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - run: cat .github/ci-cargo-config.toml >> "$HOME/.cargo/config.toml"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: lite-controlli
+          cache-on-failure: true
+      - run: cargo metadata --format-version 1 > /dev/null # provvisorio: rifà Cargo.lock
+      - run: lite/prova/nucleo.sh
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: cp Cargo.lock esito/ && lite/prova/consegna.sh esito lite-prove-controlli
+
+  mappa:
+    name: Pacchetto leggero della mappa
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[lite]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      commit: ${{ steps.quale.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: quale
+        run: echo "commit=$(tr -d '[:space:]' < mappa-commit.txt)" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: mappa
+          key: lite-mappa-${{ steps.quale.outputs.commit }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          COMMIT: ${{ steps.quale.outputs.commit }}
+        run: |
+          git clone -q https://github.com/fmichael98/Rimini3D "$RUNNER_TEMP/rimini"
+          cd "$RUNNER_TEMP/rimini" && git checkout -q "$COMMIT" && rustup toolchain install
+          scripts/pacchetto_mappa.sh --leggera "$RUNNER_TEMP/fatta"
+          mv "$RUNNER_TEMP/fatta/rimini-mappa-leggera" "$GITHUB_WORKSPACE/mappa"
+
+  pacchetto:
+    name: Pacchetto e prova col browser
+    needs: mappa
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: mappa
+          key: lite-mappa-${{ needs.mappa.outputs.commit }}
+          fail-on-cache-miss: true
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: lite-pacchetto
+          cache-on-failure: true
+      - run: cargo metadata --format-version 1 > /dev/null # provvisorio: rifà Cargo.lock
+      - name: Prova
+        run: lite/prova/prova-ci.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ariminum-lite
+          path: fatto/
+          compression-level: 0
+          retention-days: 14
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: lite/prova/consegna.sh esito lite-prove

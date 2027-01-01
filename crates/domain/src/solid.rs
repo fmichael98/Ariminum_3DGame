@@ -296,6 +296,13 @@ impl Solid {
         }
     }
 
+    /// Adds a part: a city that arrives a little at a time.
+    pub fn add(&mut self, block: Block) {
+        if !block.is_empty() {
+            self.blocks.push(block);
+        }
+    }
+
     /// How many triangles in all.
     pub fn triangles(&self) -> usize {
         self.blocks.iter().map(Block::len).sum()
@@ -359,6 +366,15 @@ mod tests {
         assert!(city.first_hit(&along_x(4.5), 100.0).is_none());
         assert!(!city.is_clear(Vec3::new(0.0, 1.0, 0.0), Vec3::new(15.0, 1.0, 0.0)));
         assert!(city.is_clear(Vec3::new(0.0, 1.0, 0.0), Vec3::new(9.0, 1.0, 0.0)));
+    }
+
+    #[test]
+    fn a_part_that_comes_later_stops_shots_like_the_others() {
+        let mut city = Solid::new(vec![wall(20.0, Matter::Brick)]);
+        city.add(wall(10.0, Matter::Marble));
+        city.add(Block::default());
+        let hit = city.first_hit(&along_x(1.5), 100.0).expect("a hit");
+        assert_eq!((hit.matter, city.triangles()), (Matter::Marble, 4));
     }
 
     #[test]
