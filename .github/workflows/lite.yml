@@ -34,7 +34,6 @@ jobs:
         with:
           shared-key: lite-controlli
           cache-on-failure: true
-      - run: cargo metadata --format-version 1 > /dev/null # provvisorio: rifà Cargo.lock
       - run: lite/prova/nucleo.sh
       - if: always()
         env:
@@ -85,7 +84,6 @@ jobs:
         with:
           shared-key: lite-pacchetto
           cache-on-failure: true
-      - run: cargo metadata --format-version 1 > /dev/null # provvisorio: rifà Cargo.lock
       - name: Prova
         run: lite/prova/prova-ci.sh
       - if: always()

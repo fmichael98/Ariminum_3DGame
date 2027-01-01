@@ -50,9 +50,13 @@ fn signer(hash: &str, until: u64) -> Option<Hmac<Sha256>> {
 
 /// A session good until a date (seconds from 1970).
 pub fn session(hash: &str, until: u64) -> Option<String> {
-    let signature = signer(hash, until)?.finalize().into_bytes();
-    let signature: String = signature.iter().map(|byte| format!("{byte:02x}")).collect();
-    Some(format!("{until}.{signature}"))
+    let mut session = format!("{until}.");
+    for byte in signer(hash, until)?.finalize().into_bytes() {
+        for digit in [byte >> 4, byte & 15] {
+            session.push(char::from_digit(digit.into(), 16)?);
+        }
+    }
+    Some(session)
 }
 
 /// Whether a session is ours and still good.

@@ -74,7 +74,7 @@ pub fn simplify(name: &str, things: &[Seen<'_>], cell: f32) -> Skin {
                 continue;
             };
             let names = [a, b, c].map(|(place, normal, tint)| {
-                let cube = (place / cell).floor().as_ivec3().to_array();
+                let cube = (place / cell).floor().to_array().map(|one| one as i32);
                 let heap = *places
                     .entry((cube, way(normal), colour))
                     .or_insert_with(|| {
