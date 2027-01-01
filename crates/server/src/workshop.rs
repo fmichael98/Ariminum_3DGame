@@ -26,7 +26,7 @@ pub const LONGEST: u64 = 2 << 30;
 /// Room a prepared map may need beside its zip, and what is left to others.
 const ROOM: u64 = 1 << 30;
 /// Longer than this and something is wrong.
-const PATIENCE: Duration = Duration::from_secs(45 * 60);
+const PATIENCE: Duration = Duration::from_mins(45);
 
 /// What is going on with a new map.
 #[derive(Debug, Clone, PartialEq)]
@@ -700,7 +700,7 @@ pub(crate) mod tests {
         send(&workshop, &format!("{}\n", half.display()), 11).expect("it came");
         assert!(matches!(wait(&workshop), Work::Failed(why) if why.contains("non è completa")));
         assert_eq!(workshop.maps().using(), &MapId::OfTheGame);
-        assert!(files(&workshop).is_empty());
+        assert_eq!(files(&workshop), [] as [String; 0]);
         std::fs::remove_dir_all(&root).expect("cleaned");
     }
 
@@ -714,7 +714,7 @@ pub(crate) mod tests {
         }
         let cut = workshop.take(&mut "poco".as_bytes(), Some(100), 2);
         assert!(matches!(cut, Err(SendError::Broken(_))), "{cut:?}");
-        assert!(files(&workshop).is_empty());
+        assert_eq!(files(&workshop), [] as [String; 0]);
         std::fs::remove_dir_all(&root).expect("cleaned");
     }
 
@@ -729,7 +729,7 @@ pub(crate) mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(wait(&workshop), Work::Failed("annullata".to_owned()));
-        assert!(files(&workshop).is_empty());
+        assert_eq!(files(&workshop), [] as [String; 0]);
         std::fs::remove_dir_all(&root).expect("cleaned");
     }
 

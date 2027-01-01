@@ -238,11 +238,11 @@ fn to_light(value: u8) -> f32 {
 }
 
 /// A picture as it is kept: as it came, or smaller by some halvings.
-fn kept(
-    bytes: &[u8],
+fn kept<'a>(
+    bytes: &'a [u8],
     whole: &Picture,
     halvings: u32,
-) -> Result<(&'static str, Cow<'_, [u8]>), String> {
+) -> Result<(&'static str, Cow<'a, [u8]>), String> {
     let halvings = halvings.min(whole.levels.saturating_sub(1));
     if halvings == 0 {
         let jpeg = bytes.starts_with(&[0xff, 0xd8]);

@@ -159,7 +159,7 @@ mod tests {
     #[test]
     fn a_password_is_long_enough_and_a_new_one() {
         let name = Username::parse("mariorossi").expect("a name");
-        let check = |new| check_choice(&name, "quella-vecchia", new);
+        let check = |new: &str| check_choice(&name, "quella-vecchia", new);
         assert_eq!(check("corta"), Err(UserError::Length));
         assert_eq!(check(&"a".repeat(201)), Err(UserError::Length));
         assert_eq!(check("quella-vecchia"), Err(UserError::SamePassword));
