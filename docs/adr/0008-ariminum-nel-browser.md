@@ -84,8 +84,8 @@ Chiesti dall'autore dopo aver avuto la 0.1.0, che aveva una password sola.
 | | Il pacchetto vero (`rimini-mappa.zip`) | Uno già leggero, fatto da un flusso |
 |---|---|---|
 | Per l'autore | lo stesso file del gioco per Windows | un file in più, da un altro flusso |
-| Il server | lo prepara lui: 16 s, picco 0,95 GB | lo copia |
-| Ciò che si vede | un quarto di triangoli in più da vicino | come oggi |
+| Il server | lo prepara lui: 33 s, picco 0,95 GB | lo copia |
+| Ciò che si vede | un quarto di triangoli in più a piazza Tre Martiri (1,0 milioni) | come oggi |
 
 **Il pacchetto vero.** Secondi e memoria sono ragionevoli, e quello leggero entra
 comunque dalla stessa porta: è lo stesso formato. Si accetta anche lo zip che si
@@ -123,7 +123,7 @@ di GitHub **senza scheda video** (disegna il processore), zip installato con
 
 | | |
 |---|---|
-| Zip | 96 MB (SMonitor ne accetta 200) |
+| Zip | 97 MB (SMonitor ne accetta 200) |
 | Nucleo in WebAssembly | 361 KB, 145 compressi |
 | Scaricato prima di giocare | 17 MB |
 | Scaricato quando intorno c'è tutto | 46 MB |
@@ -149,9 +149,9 @@ Preparare una mappa (4 processori di GitHub, priorità 19):
 |---|---|---|
 | Zip o cartella | 167 MB | 760 MB non compressi |
 | Triangoli | 5,5 milioni | 16,6 milioni |
-| Secondi (di processore) | 16 (20) | 45 (74) |
+| Secondi (di processore) | 33 (38) | 93 (132) |
 | Picco di memoria | 0,95 GB | 1,95 GB |
-| Preparata | 128 MB | 350 MB |
+| Preparata | 119 MB | 312 MB |
 
 Su un server di casa con due processori lenti si può contare su qualche minuto.
 La Rimini larga vera non è stata provata, né a prepararla né a giocarci.
