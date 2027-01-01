@@ -303,6 +303,13 @@ impl Session {
         }
     }
 
+    /// Throws the car over, if one drives: for pictures.
+    pub fn throw_over(&mut self) {
+        if let Game::Drive { drive, .. } = &mut self.game {
+            drive.throw_over();
+        }
+    }
+
     /// Advances by one step.
     pub fn step(&mut self, input: &Input) {
         self.events.clear();
@@ -614,10 +621,7 @@ mod tests {
         let mut session = Session::begin(world, &place, Mode::Drive, 1).expect("a street");
         let from = session.drive().expect("a car").car().at();
         let input = Input {
-            pedals: Pedals {
-                gas: Axis::clamped(1.0),
-                ..Pedals::default()
-            },
+            pedals: Pedals::foot(1.0),
             ..Input::default()
         };
         for _ in 0..90 {

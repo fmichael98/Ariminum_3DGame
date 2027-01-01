@@ -8,10 +8,11 @@ use std::sync::Arc;
 
 use game_app::scenery::Cover;
 use game_app::session::Session;
+use game_domain::around::Around;
 use game_domain::body::{Body, Moves, RADIUS, TALL};
 use game_domain::car::{Bump, Car, Pedals};
 use game_domain::drive::{Drive, DriveEvent};
-use game_domain::math::{to_world, wrap_angle};
+use game_domain::math::{facing, to_world, wrap_angle, yaw_towards};
 use game_domain::matter::Matter;
 use game_domain::mind::Level;
 use game_domain::nav::Footpaths;
@@ -20,6 +21,7 @@ use game_domain::skirmish::{Format, Rules, Skirmish};
 use game_domain::solid::Ray;
 use game_domain::units::Axis;
 use game_domain::weapon::Hands;
+use game_domain::world::World;
 use game_map::{Package, PackageError};
 use glam::{Vec2, Vec3};
 use serde_json::{Value, json};
@@ -512,6 +514,15 @@ fn cars_go_around_the_real_city() {
             let back = still > 240;
             if back {
                 (still, stuck) = (0, stuck + 1);
+                let car = drive.car();
+                let down = car.wheels().iter().filter(|wheel| wheel.is_down()).count();
+                println!(
+                    "  stuck at {:.1}, touching {}, {down} wheels down, roll {:.2}, pitch {:.2}",
+                    car.at(),
+                    car.scrapes(),
+                    car.roll(),
+                    car.pitch()
+                );
             }
             drive.step(&world, &pedals, back, &mut events);
             steps += 1;
@@ -535,6 +546,75 @@ fn cars_go_around_the_real_city() {
     let each = started.elapsed().as_secs_f64() * 1000.0 / f64::from(steps);
     println!("{begun} cars, {driven:.0} m, {each:.4} ms a step");
     assert!(begun * 10 >= world.places().len() * 9);
+}
+
+/// What the body of a car costs in the real city: how much of it is held
+/// around the car, how long a step takes, and the steps that bring squares in.
+#[test]
+#[ignore = "needs the package of the map (GAME_MAP)"]
+fn a_car_holds_little_of_the_real_city() {
+    let folder = std::env::var_os("GAME_MAP").expect("GAME_MAP says where the package is");
+    let world = Package(folder.into())
+        .read(&mut |_| ())
+        .expect("the city")
+        .world;
+    let (mut plain, mut bringing) = (Vec::new(), Vec::new());
+    let (mut squares, mut triangles) = (0, 0);
+    for name in ["Piazza Tre Martiri", "Arco d'Augusto", "Ponte di Tiberio"] {
+        let place = world.place(name).expect("a place");
+        let from = Drive::from(&world, name, place.seen_from, place.yaw).expect("a street");
+        let (mut car, mut around) = (from.car().clone(), Around::default());
+        for step in 0..60 * 30 {
+            let pedals = from_the_streets(&world, &car);
+            let before = around.brought();
+            let started = std::time::Instant::now();
+            car.step(&world, &mut around, &pedals, &mut Vec::new());
+            let took = started.elapsed().as_secs_f32() * 1000.0;
+            match around.brought() - before {
+                0 => plain.push(took),
+                // The first step has everything to bring: a game begins.
+                _ if step > 0 => bringing.push(took),
+                many => println!("{name}: {many} squares to begin with, {took:.1} ms"),
+            }
+            let held = around.held();
+            (squares, triangles) = (squares.max(held.0), triangles.max(held.1));
+        }
+    }
+    let told = |name: &str, times: &mut Vec<f32>| {
+        times.sort_by(f32::total_cmp);
+        let at = |part: f32| times[((times.len() - 1) as f32 * part) as usize];
+        let mean = times.iter().sum::<f32>() / times.len() as f32;
+        println!(
+            "{name}: {} times, {mean:.3} ms, one in a hundred {:.2}, the slowest {:.2}",
+            times.len(),
+            at(0.99),
+            at(1.0)
+        );
+        (mean, at(0.99))
+    };
+    let (mean, _) = told("a step", &mut plain);
+    let (_, slow) = told("a step that brings a square", &mut bringing);
+    println!(
+        "at most {squares} squares, {triangles} triangles of {}",
+        world.solid().triangles()
+    );
+    assert!(mean < 1.5 && slow < 12.0);
+    assert!(triangles * 20 < world.solid().triangles());
+}
+
+/// The pedals of who goes fast along the streets.
+fn from_the_streets(world: &World, car: &Car) -> Pedals {
+    let ahead = facing(car.yaw());
+    let there = car.at() + ahead * (7.0 + car.speed().abs() * 0.7);
+    let Some(spot) = world.streets().near(there, 30.0, true) else {
+        return Pedals::foot(-0.5);
+    };
+    let along = spot.along * spot.along.dot(ahead).signum();
+    let aside = wrap_angle(car.yaw() - yaw_towards(spot.at + along * 3.0 - car.at()));
+    Pedals {
+        steer: Axis::clamped(aside * 2.6),
+        ..Pedals::foot((18.0 - car.speed()) * 0.4)
+    }
 }
 
 /// Dropped from the sky over the houses, one stands on their roofs and
@@ -618,32 +698,40 @@ fn cars_brake_straight_in_the_real_city() {
         .world;
     let middle = world.place("Piazza Cavour").expect("a place").at;
     let mut rng = DetRng::new(5);
-    let pedals = |gas: f32| Pedals {
-        gas: Axis::clamped(gas),
-        ..Pedals::default()
-    };
-    let (mut times, mut worst) = (0, 0.0_f32);
+    let pedals = Pedals::foot;
+    let (mut times, mut left_out, mut worst) = (0, 0, 0.0_f32);
     for _ in 0..4000 {
         let off = Vec2::new(rng.between(-900.0, 900.0), rng.between(-900.0, 900.0));
         let mut car = Car::parked(&world, middle + off, rng.between(-3.0, 3.0));
+        let mut around = Around::default();
         let mut bumps = Vec::new();
         for _ in 0..400 {
             if !bumps.is_empty() || car.speed() > 60.0 / 3.6 || !car.has_room(&world) {
                 break;
             }
-            car.step(&world, &pedals(1.0), &mut bumps);
+            car.step(&world, &mut around, &pedals(1.0), &mut bumps);
         }
         let (fast, before) = (car.speed() > 58.0 / 3.6, car.yaw());
+        let (mut scraped, mut least) = (false, 4);
         for _ in 0..150 {
             if car.speed() > 2.0 {
-                car.step(&world, &pedals(-1.0), &mut bumps);
+                car.step(&world, &mut around, &pedals(-1.0), &mut bumps);
+                scraped |= car.scrapes();
+                least = least.min(car.wheels().iter().filter(|wheel| wheel.is_down()).count());
             }
         }
-        if fast && bumps.is_empty() {
+        // Flying off a bank, or against something, it is not braking.
+        if !fast || !bumps.is_empty() {
+            continue;
+        }
+        if scraped || least == 0 {
+            left_out += 1;
+        } else {
             times += 1;
             worst = worst.max(wrap_angle(car.yaw() - before).abs());
         }
     }
-    println!("{times} times, at worst {worst:.3} rad");
+    assert!(left_out * 20 < times, "{left_out} left out of {times}");
+    println!("{times} times, {left_out} left out, at worst {worst:.3} rad");
     assert!(times > 500 && worst < 0.08, "{worst}");
 }

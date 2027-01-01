@@ -4,8 +4,9 @@
 use glam::{Vec2, Vec3};
 use thiserror::Error;
 
-use crate::car::{Bump, Car, Pedals};
-use crate::math::{facing, to_world, wrap_angle, yaw_towards};
+use crate::around::Around;
+use crate::car::{Bump, Car, PUT_BACK_AFTER, Pedals};
+use crate::math::{TAU, facing, to_world, wrap_angle, yaw_towards};
 use crate::matter::Matter;
 use crate::solid::Ray;
 use crate::streets::Spot;
@@ -21,6 +22,8 @@ const OUTLOOK: f32 = 35.0;
 const SKY: f32 = 25.0;
 /// How long a car floats before it is put back on the road.
 const AFLOAT: Ticks = Ticks::from_centis(130);
+/// Deeper than this under the ground it has fallen out of the city.
+const DEEPEST: f32 = 25.0;
 
 /// Why nobody drives there.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -39,12 +42,16 @@ pub enum DriveEvent {
     Splash,
     /// It was put back on the road.
     Back,
+    /// It lay there, and was put back on its wheels.
+    Upright,
 }
 
 /// See the [module docs](self).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Drive {
     car: Car,
+    /// What the car can touch.
+    around: Around,
     /// How long it still floats, once in the water.
     afloat: Option<Ticks>,
     /// Metres driven.
@@ -59,6 +66,7 @@ impl Drive {
         let car = car.ok_or_else(|| DriveError::NoStreet(name.to_owned()))?;
         Ok(Self {
             car,
+            around: Around::default(),
             afloat: None,
             driven: 0.0,
         })
@@ -123,6 +131,33 @@ impl Drive {
         &self.car
     }
 
+    /// Throws the car over, as after a bad jump: for pictures, and to try how
+    /// one gets out of it.
+    pub fn throw_over(&mut self) {
+        self.car.throw_over();
+    }
+
+    /// Puts it on its wheels at the nearest place with room; `false` when
+    /// there is none near by.
+    fn stand_up(&mut self, world: &World) -> bool {
+        let (at, yaw) = (self.car.at(), self.car.yaw());
+        let ring = |far: u32| {
+            (0..12 * far.min(1) + u32::from(far == 0)).map(move |turn| {
+                let way = facing(turn as f32 * TAU / 12.0);
+                at + way * far as f32 * 1.2
+            })
+        };
+        let level = |car: &Car| car.turn().up().y > 0.9 && !Self::is_over_water(world, car.at());
+        let found = (0..8)
+            .flat_map(ring)
+            .map(|at| Car::parked(world, at, yaw))
+            .find(|car| level(car) && car.has_room(world));
+        found.is_some_and(|car| {
+            self.car = car;
+            true
+        })
+    }
+
     /// Metres driven since the beginning.
     pub fn driven(&self) -> f32 {
         self.driven
@@ -153,8 +188,7 @@ impl Drive {
         let slower = pace * (1.0 - aside.abs().min(1.0) * 0.65);
         Pedals {
             steer: Axis::clamped(aside * 2.6),
-            gas: Axis::clamped((slower - car.speed()) * 0.4),
-            hand_brake: false,
+            ..Pedals::foot((slower - car.speed()) * 0.4)
         }
     }
 
@@ -166,13 +200,7 @@ impl Drive {
         back: bool,
         events: &mut Vec<DriveEvent>,
     ) {
-        let floats = self
-            .car
-            .wheels()
-            .iter()
-            .filter(|wheel| wheel.matter() == Some(Matter::Water))
-            .count()
-            >= 3;
+        let floats = self.car.is_afloat();
         let mut lost = back;
         match self.afloat {
             None if floats => {
@@ -183,6 +211,16 @@ impl Drive {
             Some(left) => {
                 self.afloat = left.less_one();
                 lost |= self.afloat.is_none();
+            }
+        }
+        let under = world.walkable().terrain().height_at(self.car.at());
+        lost |= self.car.height() < under - DEEPEST;
+        if !lost && self.car.lying() >= PUT_BACK_AFTER {
+            // Nobody gets out to push: it is on its wheels again, near by.
+            lost = !self.stand_up(world);
+            if !lost {
+                events.push(DriveEvent::Upright);
+                return;
             }
         }
         if lost && let Some(car) = Self::on_the_road(world, self.car.at(), self.car.yaw()) {
@@ -199,7 +237,7 @@ impl Drive {
         };
         let mut bumps = Vec::new();
         let before = self.car.at();
-        self.car.step(world, &pedals, &mut bumps);
+        self.car.step(world, &mut self.around, &pedals, &mut bumps);
         self.driven += self.car.at().distance(before);
         events.extend(bumps.into_iter().map(DriveEvent::Bump));
     }
@@ -221,7 +259,7 @@ mod tests {
         assert!(facing(drive.car().yaw()).x > 0.99, "to the east");
         assert_eq!(drive.street(&world), Some("Via di prova"));
         let far = Drive::from(&world, "Luna", Vec2::new(900.0, 0.0), 0.0);
-        assert_eq!(far, Err(DriveError::NoStreet("Luna".to_owned())));
+        assert_eq!(far.err(), Some(DriveError::NoStreet("Luna".to_owned())));
     }
 
     #[test]
@@ -241,8 +279,27 @@ mod tests {
         for _ in 0..4 * TICK_RATE {
             drive.step(&world, &Pedals::default(), false, &mut events);
         }
+        // It may knock against the bank meanwhile.
+        events.retain(|event| !matches!(event, DriveEvent::Bump(_)));
         assert_eq!(events, [DriveEvent::Splash, DriveEvent::Back]);
         assert!((drive.car().at().y - fixtures::ROAD_AT.y).abs() < 0.1);
+    }
+
+    #[test]
+    fn who_lies_on_the_roof_is_put_on_the_wheels_near_by() {
+        let world = fixtures::world();
+        let mut drive = Drive::from(&world, "Piazza", Vec2::ZERO, 0.0).expect("a street");
+        drive.car.lay_over();
+        let at = drive.car.at();
+        let (mut events, mut steps) = (Vec::new(), 0);
+        while !events.contains(&DriveEvent::Upright) {
+            drive.step(&world, &Pedals::default(), false, &mut events);
+            steps += 1;
+            assert!(steps < 12 * TICK_RATE, "nobody helps");
+        }
+        assert!(steps > PUT_BACK_AFTER, "not before it is still");
+        assert!(!drive.car().is_over() && drive.car().has_room(&world));
+        assert!(drive.car().at().distance(at) < 6.0);
     }
 
     #[test]
@@ -250,9 +307,8 @@ mod tests {
         let world = fixtures::world();
         let mut drive = Drive::from(&world, "Piazza", Vec2::ZERO, 0.0).expect("a street");
         let gas = Pedals {
-            gas: Axis::clamped(1.0),
             steer: Axis::clamped(0.5),
-            ..Pedals::default()
+            ..Pedals::foot(1.0)
         };
         let mut events = Vec::new();
         for _ in 0..2 * TICK_RATE {

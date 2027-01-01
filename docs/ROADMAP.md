@@ -66,3 +66,6 @@ La memoria del lavoro. **Ciò che resta sta nelle
 - [x] Guida rifatta sul modello di GTA: mani che ci mettono il loro tempo, presa che non finisce, controsterzo da solo, cambio che sale presto se si va piano; i test in `car.rs` dicono di quanto
 - [x] Quattro voci per il motore, da suoni liberi, che si cambiano guidando (`engine`, `scripts/suoni_motore.py`)
 - [x] Sterzo che risponde subito e frenata dritta: i freni si dividono per il peso, le ruote dietro tengono anche col muso giù, zona morta sulla leva, ruote che si vedono girate
+- [x] L'auto è un corpo vero: cade, si ribalta, rotola e torna sulle ruote (`around`, ADR 0007); una rampa è un salto solo, 40 cm si salgono, 100–0 in meno di 30 m
+- [x] Sgommata sul posto con freno e gas, perno sull'asse davanti; fumo dalle gomme
+- [x] Camera dell'auto morbida con levetta e mouse; R3, o X, guarda dietro (`chase`)

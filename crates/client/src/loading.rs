@@ -12,7 +12,7 @@ use game_app::session;
 use game_app::settings::EVERYWHERE;
 
 use crate::city::{self, Prepared};
-use crate::config::ClientConfig;
+use crate::config::{ClientConfig, Script};
 use crate::flow::{self, Arenas, CityPaths, MapOrigin, Screen, Town};
 use crate::look::{Fonts, palette, written};
 use crate::minimap::{self, Sheet};
@@ -143,6 +143,11 @@ fn straight_in(config: &ClientConfig, world: &Arc<World>) -> Result<session::Ses
         let yaw = game_app::domain::math::yaw_of_bearing(view.bearing);
         let at = Vec2::new(view.east, view.north);
         game.stand_at(at, yaw, view.pitch.to_radians());
+    }
+    if let Some(plan) = &config.capture
+        && plan.script == Script::Over
+    {
+        game.throw_over();
     }
     Ok(game)
 }

@@ -21,7 +21,9 @@ quanto sia lenta la macchina, salva le schermate nei momenti chiesti ed esce.
 `burst` (dodici colpi, poi fermo: si guardano i segni), `pistol`, `reload`,
 `run` (comincia la prova), `bot` (gioca da solo una partita), `watch` (gira
 intorno al primo avversario: per guardare figure e animazioni), `drive` (con
-`--mode guida`: l'auto segue le strade da sola). `--mode`,
+`--mode guida`: l'auto segue le strade da sola). Sempre in auto: `burn`
+(sgommata), `crash` (a tutto gas), `bend` (in curva), `behind` (guarda dietro),
+`over` (ribaltata in partenza). `--mode`,
 `--place`, `--hour` e `--level` scelgono la partita; senza `--now` si vede il
 menu. `--start EST,NORD,DIREZIONE,SU` sceglie il punto.
 

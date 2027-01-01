@@ -263,6 +263,26 @@ impl Obstacle {
     }
 }
 
+/// An upright stretch as it stands in the world: for who is not a body that
+/// walks, and goes against it in its own way.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Wall {
+    /// One end.
+    pub a: Vec2,
+    /// The other.
+    pub b: Vec2,
+    /// Unit normal towards the side one can stand on.
+    pub normal: Vec2,
+    /// Which sides one can stand on.
+    pub sides: Sides,
+    /// Where it begins above the sea; −∞ from the ground.
+    pub foot: f32,
+    /// Where it ends above the sea; +∞ never.
+    pub top: f32,
+    /// The lowest ground along it.
+    pub ground: f32,
+}
+
 /// How much room a body takes: its radius, where its feet are above the
 /// sea, and how tall it stands now.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -495,6 +515,39 @@ impl Walkable {
         }
     }
 
+    /// What stands upright in an area, always in the same order; not what
+    /// gives way.
+    pub fn walls(&self, area: Area) -> impl Iterator<Item = Wall> + '_ {
+        let touches = move |one: &Obstacle| {
+            let (low, high) = (one.a.min(one.b), one.a.max(one.b));
+            low.cmple(area.max).all() && high.cmpge(area.min).all()
+        };
+        // A long one is in many cells: told once.
+        let mut near: Vec<usize> = self.obstacle_grid.near(area).collect();
+        near.sort_unstable();
+        near.dedup();
+        near.into_iter()
+            .map(|index| &self.obstacles[index])
+            .filter(move |one| one.against != Against::Nothing && touches(one))
+            .map(|one| {
+                let ground = self.terrain.height_at(one.a);
+                let ground = ground.min(self.terrain.height_at(one.b));
+                let from = match one.datum {
+                    Datum::Ground => ground,
+                    Datum::Sea => 0.0,
+                };
+                Wall {
+                    a: one.a,
+                    b: one.b,
+                    normal: one.normal,
+                    sides: one.sides,
+                    foot: one.foot + from,
+                    top: one.top + from,
+                    ground,
+                }
+            })
+    }
+
     /// Whether a thing here brushes against a hedge.
     pub fn is_in_leaves(&self, at: Vec2, thing: Stature) -> bool {
         let ground = self.terrain.height_at(at);
@@ -625,6 +678,17 @@ mod tests {
         let parapet = fixtures::PARAPET_AT;
         assert!(!yard.has_room(parapet, BODY));
         assert!(yard.has_room(parapet, Stature { feet: 0.8, ..BODY }));
+    }
+
+    #[test]
+    fn walls_are_told_as_they_stand_in_the_world() {
+        let yard = fixtures::yard();
+        let around = |at: Vec2| yard.walls(Area::square(at, 1.0)).collect::<Vec<_>>();
+        let fence = around(fixtures::FENCE_AT);
+        assert_eq!((fence.len(), fence[0].top, fence[0].ground), (1, 2.5, 0.0));
+        assert_eq!(around(fixtures::ARCH_AT)[0].foot, 2.4);
+        assert_eq!(around(fixtures::HEDGE_AT), [], "a hedge gives way");
+        assert_eq!(around(Vec2::new(4.0, 0.0)), []);
     }
 
     #[test]

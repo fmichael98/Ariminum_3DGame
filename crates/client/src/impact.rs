@@ -12,6 +12,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use game_app::domain::event::PLAYER;
+use game_app::domain::math::to_world;
 use game_app::domain::matter::{Break, Matter};
 use game_app::domain::rng::DetRng;
 use game_app::domain::solid::Hit;
@@ -33,6 +34,9 @@ const KINDS: usize = 3;
 /// How fast the trail of a shot is seen to go, in m/s.
 const TRAIL_SPEED: f32 = 420.0;
 const TRAIL_LENGTH: f32 = 5.0;
+/// A tyre that slides more than this smokes, a puff every so many seconds.
+const SMOKES_FROM: f32 = 0.3;
+const PUFFS_EVERY: f32 = 0.035;
 /// How long the flash lasts, in seconds.
 const FLASH: f32 = 0.045;
 
@@ -101,7 +105,7 @@ impl Plugin for ImpactPlugin {
             .add_systems(OnExit(Screen::Loading), stock_up)
             .add_systems(
                 Update,
-                (struck, fly, drift, run, fade)
+                (struck, smoke, fly, drift, run, fade)
                     .chain()
                     .in_set(Step::Effects)
                     .run_if(in_state(Screen::Playing)),
@@ -559,6 +563,73 @@ fn burst(
                 ..default()
             })),
             Transform::from_translation(hit.point + hit.normal * 0.06),
+            NotShadowCaster,
+        ));
+    }
+}
+
+/// The tyres of the car, when they slide or spin: on what is hard, smoke; on
+/// the rest, the dust of what it is.
+fn smoke(
+    session: Res<Session>,
+    time: Res<Time>,
+    stock: Res<Stock>,
+    mut since: Local<f32>,
+    mut chance: ResMut<Chance>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut commands: Commands,
+) {
+    let Some(drive) = session.0.drive() else {
+        return;
+    };
+    *since += time.delta_secs();
+    if *since < PUFFS_EVERY {
+        return;
+    }
+    *since = 0.0;
+    let car = drive.car();
+    for (index, wheel) in car.wheels().iter().enumerate() {
+        let Some(matter) = wheel.matter() else {
+            continue;
+        };
+        let slips = wheel.slips();
+        if slips < SMOKES_FROM || matter == Matter::Water {
+            continue;
+        }
+        let soft = matches!(matter, Matter::Earth | Matter::Gravel | Matter::Foliage);
+        let colour = if soft {
+            inside(matter)
+        } else {
+            Color::srgb(0.82, 0.82, 0.84)
+        };
+        let rng = &mut chance.0;
+        let away = Vec3::new(
+            rng.between(-0.7, 0.7),
+            rng.between(0.5, 1.1),
+            rng.between(-0.7, 0.7),
+        );
+        let opacity = 0.62 * slips;
+        commands.spawn((
+            DespawnOnExit(Screen::Playing),
+            Puff {
+                age: 0.0,
+                life: 1.1 + 0.9 * slips,
+                speed: away,
+                size: (0.35, 1.9 + slips),
+                opacity,
+            },
+            Mesh3d(stock.quad.clone()),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: colour.with_alpha(opacity),
+                base_color_texture: Some(stock.soft.clone()),
+                alpha_mode: AlphaMode::Blend,
+                perceptual_roughness: 1.0,
+                reflectance: 0.0,
+                diffuse_transmission: 0.5,
+                cull_mode: None,
+                ..default()
+            })),
+            Transform::from_translation(to_world(car.wheel_at(index), car.height() + 0.15)),
             NotShadowCaster,
         ));
     }

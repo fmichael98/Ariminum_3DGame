@@ -122,11 +122,15 @@ fn drive(keys: &ButtonInput<KeyCode>, pads: &Query<&Gamepad>, asked: &mut Asked)
     let left = either([KeyCode::KeyA, KeyCode::ArrowLeft]);
     let ahead = either([KeyCode::KeyW, KeyCode::ArrowUp]);
     let back = either([KeyCode::KeyS, KeyCode::ArrowDown]);
+    let lean = either([KeyCode::ShiftLeft, KeyCode::ShiftRight])
+        - either([KeyCode::ControlLeft, KeyCode::ControlRight]);
     asked.held = Input {
         pedals: Pedals {
             steer: Axis::clamped(right - left + pad.steer),
-            gas: Axis::clamped(ahead - back + pad.gas),
+            gas: Axis::clamped(ahead + pad.gas),
+            brake: Axis::clamped(back + pad.brake),
             hand_brake: keys.pressed(KeyCode::Space) || pad.hand_brake,
+            lean: Axis::clamped(lean + pad.lean),
         },
         ..Input::default()
     };
