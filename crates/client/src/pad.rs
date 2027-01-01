@@ -15,15 +15,19 @@ use crate::flow::{Happened, Screen, Step};
 const FLICK: f32 = 0.6;
 
 /// How far from the middle a stick may rest, once worn.
-const REST: f32 = 0.22;
+const REST: f32 = 0.20;
 
 /// What the pads ask of the car, all together.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct Driving {
     /// To the right (+) or to the left (−).
     pub steer: f32,
-    /// Accelerator minus brake.
+    /// The accelerator, and the brake: one can press both.
     pub gas: f32,
+    /// See `gas`.
+    pub brake: f32,
+    /// The body forwards (+) or backwards (−): for the nose in the air.
+    pub lean: f32,
     /// The hand brake is held.
     pub hand_brake: bool,
     /// Where one looks around: right and up.
@@ -62,9 +66,10 @@ pub fn driving(pads: &Query<&Gamepad>) -> Driving {
             pulled.max(pad.get(axis).unwrap_or(0.0)).clamp(0.0, 1.0)
         };
         asked.steer += fine(pad.left_stick().x) + pad.dpad().x;
-        asked.gas += trigger(GamepadButton::RightTrigger2, GamepadAxis::RightZ)
-            - trigger(GamepadButton::LeftTrigger2, GamepadAxis::LeftZ);
-        asked.hand_brake |= pad.pressed(GamepadButton::South);
+        asked.gas += trigger(GamepadButton::RightTrigger2, GamepadAxis::RightZ);
+        asked.brake += trigger(GamepadButton::LeftTrigger2, GamepadAxis::LeftZ);
+        asked.lean += steady(pad.left_stick()).y;
+        asked.hand_brake |= pad.any_pressed([GamepadButton::South, GamepadButton::RightTrigger]);
         asked.look += steady(pad.right_stick());
     }
     asked

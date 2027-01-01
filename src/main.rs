@@ -132,6 +132,11 @@ enum ScriptArg {
     Bot,
     Watch,
     Drive,
+    Burn,
+    Crash,
+    Bend,
+    Behind,
+    Over,
 }
 
 fn parse_size(text: &str) -> Result<(u32, u32), String> {
@@ -269,6 +274,11 @@ fn main() -> ExitCode {
                 ScriptArg::Bot => Script::Bot,
                 ScriptArg::Watch => Script::Watch,
                 ScriptArg::Drive => Script::Drive,
+                ScriptArg::Burn => Script::Burn,
+                ScriptArg::Crash => Script::Crash,
+                ScriptArg::Bend => Script::Bend,
+                ScriptArg::Behind => Script::Behind,
+                ScriptArg::Over => Script::Over,
             },
         }),
     };

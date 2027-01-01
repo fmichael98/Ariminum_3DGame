@@ -7,6 +7,7 @@ use bevy::diagnostic::DiagnosticsStore;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Capturing, Screenshot, save_to_disk};
 use bevy::time::TimeUpdateStrategy;
+use game_app::domain::car::Pedals;
 use game_app::domain::math::{atan2, to_plan, wrap_angle, yaw_towards};
 use game_app::domain::range::{Phase, Range};
 use game_app::domain::units::Axis;
@@ -66,7 +67,7 @@ fn act(config: Res<ClientConfig>, session: Res<Session>, mut asked: ResMut<Asked
     let Some(plan) = &config.capture else { return };
     let held = &mut asked.held.hands;
     match plan.script {
-        Script::Look | Script::Watch => {}
+        Script::Look | Script::Watch | Script::Over => {}
         Script::Fire => held.trigger = true,
         Script::Aim => {
             held.aim = true;
@@ -87,7 +88,21 @@ fn act(config: Res<ClientConfig>, session: Res<Session>, mut asked: ResMut<Asked
             asked.pressed.start = phase == Some(Phase::Practice);
         }
         Script::Bot => play_alone(&session, &mut asked),
-        Script::Drive => drive_along(&session, &mut asked),
+        Script::Drive | Script::Behind => drive_along(&session, &mut asked),
+        Script::Burn => {
+            asked.held.pedals = Pedals {
+                brake: Axis::clamped(1.0),
+                steer: Axis::clamped(1.0),
+                ..Pedals::foot(1.0)
+            };
+        }
+        Script::Crash => asked.held.pedals = Pedals::foot(1.0),
+        Script::Bend => {
+            asked.held.pedals = Pedals {
+                steer: Axis::clamped(0.8),
+                ..Pedals::foot(0.7)
+            };
+        }
     }
 }
 

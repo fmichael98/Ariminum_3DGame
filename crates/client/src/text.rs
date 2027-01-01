@@ -29,7 +29,7 @@ pub const PAUSED: &str = "PAUSA";
 /// Title of the page with the sources.
 pub const CREDITS: &str = "CREDITI";
 /// What is not of the map and not ours.
-pub const OUR_CREDITS: &str = "Figure e animazioni: Quaternius, Universal Animation Library (CC0)\nAuto: «Toyota RAV4 5door 2000» di Nieve5677, sketchfab.com/iori308408 (CC BY 4.0), alleggerita e modificata\nPassi e colpi: Kenney, Impact Sounds (CC0)\nCaratteri: Barlow, The Barlow Project Authors (SIL Open Font License)\nMotore: Bevy (MIT / Apache 2.0)\nSuoni del motore: Stunt Rally, di CryHam (CC BY 4.0); Iwan «qubodup» Gabovitch (GPL); scarichi di engine-sim, di Ange Yaghi (MIT); rielaborati\nArmi, spari, luci e regole sono fatti per questo gioco. Fatti e persone sono inventati.";
+pub const OUR_CREDITS: &str = "Figure e animazioni: Quaternius, Universal Animation Library (CC0)\nAuto: «Toyota RAV4 5door 2000» di Nieve5677, sketchfab.com/iori308408 (CC BY 4.0), alleggerita e modificata\nPassi e colpi: Kenney, Impact Sounds (CC0)\nCaratteri: Barlow, The Barlow Project Authors (SIL Open Font License)\nMotore: Bevy (MIT / Apache 2.0) · contatti dell'auto: Rapier, di Dimforge (Apache 2.0)\nSuoni del motore: Stunt Rally, di CryHam (CC BY 4.0); Iwan «qubodup» Gabovitch (GPL); scarichi di engine-sim, di Ange Yaghi (MIT); rielaborati\nArmi, spari, luci e regole sono fatti per questo gioco. Fatti e persone sono inventati.";
 /// The keys everybody has, shown at the start: the key, and what it does.
 pub const KEYS: [(&str, &str); 14] = [
     ("W A S D", "muovi"),
@@ -48,20 +48,25 @@ pub const KEYS: [(&str, &str); 14] = [
     ("Esc", "pausa"),
 ];
 /// Those of the car, on the keyboard and on an Xbox pad.
-pub const DRIVE_KEYS: [(&str, &str); 12] = [
+pub const DRIVE_KEYS: [(&str, &str); 15] = [
     ("W  ·  RT", "gas"),
     ("S  ·  LT", "freno, retromarcia"),
+    ("W + S  ·  RT + LT", "sgommata"),
     ("A D  ·  LS", "sterzo"),
-    ("Spazio  ·  A", "freno a mano"),
+    ("Spazio  ·  A, RB", "freno a mano"),
+    ("Maiusc Ctrl  ·  LS", "in volo: muso giù, su"),
     ("Mouse  ·  RS", "guardati intorno"),
+    ("X  ·  R3", "guarda dietro (tieni premuto)"),
     ("C  ·  Y", "visuale"),
     ("F  ·  X", "fari"),
     ("N  ·  croce su", "suono del motore"),
-    ("R  ·  B", "torna in strada"),
+    ("R  ·  B", "rimetti in strada"),
     ("M  ·  View", "mappa (tieni premuto)"),
     ("F3", "numeri"),
     ("Esc  ·  Menu", "pausa"),
 ];
+/// The car lies on a side or on its roof.
+pub const OVER: &str = "R  ·  B  rimetti in strada, o dondola con lo sterzo";
 /// Those of the range.
 pub const RANGE_KEYS: [(&str, &str); 2] = [("E", "inizia la prova"), ("T", "torna al poligono")];
 /// When the chart of the city could not be drawn.
