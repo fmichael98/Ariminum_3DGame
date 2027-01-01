@@ -1,0 +1,16 @@
+info: syncing channel updates for 1.100.1-x86_64-unknown-linux-gnu
+info: latest update on 2026-11-27 for version 1.100.1 (20ddd0171 2026-11-25)
+info: downloading 5 components
+info: the active toolchain `1.100.1-x86_64-unknown-linux-gnu` has been installed
+info: it's active because: overridden by '/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/g/rust-toolchain.toml'
+bevy_mesh-0.20.1
+bytemuck-1.25.2
+half-2.7.1
+serde-1.0.230
+wgpu-types-30.0.2
+total 264
+drwxr-xr-x 2 runner runner   4096 Jan  1 21:29 .
+drwxr-xr-x 5 runner runner   4096 Jan  1 21:29 ..
+-rw-r--r-- 1 runner runner 170326 Jan  1 21:29 mesh.rs
+-rw-r--r-- 1 runner runner  22499 Jan  1 21:29 render_asset.rs
+-rw-r--r-- 1 runner runner  63257 Jan  1 21:29 vertex.rs
