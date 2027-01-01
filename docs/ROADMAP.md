@@ -60,6 +60,13 @@ La memoria del lavoro. **Ciò che resta sta nelle
 - [x] Avversari meno infallibili, dopo la prima prova: `Level::skill` e `Level::damage` in `mind.rs`; un test dice quanto dura chi sta fermo
 
 
+## Ariminum lite: nel browser, sul server di casa
+
+- [x] Nucleo in WebAssembly, città a zone, pagina con three.js, server con password, zip per SMonitor ([`LITE.md`](LITE.md), ADR 0008)
+- [x] Esplora a piedi e in volo, guida libera, bersagli; minimappa, mappa grande, gamepad
+- [ ] Suoni, arma in mano, la notte, comandi a schermo per il telefono
+- [ ] Tutti contro tutti
+
 ## 6. Le altre modalità
 
 - [x] Guida libera (`car`, `drive`, `streets`): un'auto, tutta la città, tastiera e controller Xbox, quattro visuali

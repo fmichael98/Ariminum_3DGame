@@ -13,6 +13,10 @@ crediti della mappa li porta il pacchetto (`CREDITI.md`) e si mostrano interi.
 | Motore dell'auto: `rombo` | scoppi nostri; scarichi di [engine-sim](https://github.com/ange-yaghi/engine-sim), Ange Yaghi | MIT | solo le risposte all'impulso |
 | Caratteri | The Barlow Project Authors, *Barlow* | SIL OFL 1.1 | — |
 | Motore | Bevy | MIT / Apache 2.0 | — |
+| Versione leggera: disegno | three.js | MIT | — |
+| Versione leggera: interfaccia | React, shadcn/ui, Radix UI, Tailwind CSS | MIT | — |
+| Versione leggera: segni | Lucide | ISC | — |
+| Versione leggera: caratteri | Vercel, *Geist* | SIL OFL 1.1 | — |
 | Città | [Rimini3D](https://github.com/fmichael98/Rimini3D): OpenStreetMap (ODbL), Regione Emilia-Romagna, Agenzia delle Entrate (CC BY 4.0), Poly Haven (CC0) | vedi il suo `CREDITI.md` | niente |
 
 Armi, mani, spari, luci, interfaccia e regole sono fatti per
