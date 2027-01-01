@@ -23,7 +23,7 @@ use crate::index::{File, Index, Look, Plan, Spot, VERSION, Zone};
 use crate::zone::{self, Skin, ZoneError};
 
 /// Corners of the city from afar are no closer than this, in metres.
-const FAR_CELL: f32 = 0.9;
+const FAR_CELL: f32 = 1.6;
 /// What goes this far beyond the city is the lawn up to the horizon.
 const OUTSKIRTS: f32 = 400.0;
 /// How many metres a pixel of the plan covers.
