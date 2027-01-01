@@ -1,7 +1,7 @@
 // The city that arrives a little at a time: near, its zones as they are; far, a light copy of each. The same file of a
 // zone goes to the rules, that take from it what stops a shot.
 
-import { DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from "three"
+import { Color, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Quaternion, Vector3 } from "three"
 import type { Core } from "@/game/core"
 import { type FileName, type Progress, readFile } from "@/game/files"
 import { type Look, Looks } from "@/game/looks"
@@ -59,6 +59,9 @@ export interface Reach {
 const SLACK = 50
 /** From here on a zone is drawn as it is from afar, in metres. */
 const AFAR = 450
+/** From here on a crown is a ball of leaves; from there on it is not drawn. */
+const BALLS = 240
+const NO_CROWNS = 1600
 /** Under a zone that is near stays its coarse ground, this much lower: between two slabs one would see the sky. */
 const UNDER = 0.45
 /** Zones that are asked for at once. */
@@ -74,7 +77,7 @@ interface Part {
   middle: Mesh | null
   /** drawn from afar */
   far: Mesh | null
-  trees: { near: InstancedMesh[]; far: InstancedMesh[] } | null
+  trees: { near: InstancedMesh[]; far: InstancedMesh[]; balls: InstancedMesh } | null
   asked: AbortController | null
   /** the rules have it */
   solid: boolean
@@ -235,6 +238,17 @@ export class City {
     const own = new Matrix4().compose(this.crownOrigin, new Quaternion(), this.crownScale)
     const place = new Matrix4()
     const material = this.looks.of(this.index.leaves)
+    const ball = new IcosahedronGeometry(1, 1)
+    const leaves = this.index.leaves === null ? undefined : this.index.looks[this.index.leaves]
+    const green = new MeshLambertMaterial({ color: new Color(...(leaves?.mean ?? [0.1, 0.16, 0.06])) })
+    /** the ball as large as each crown */
+    const round = crowns.skins.map(({ geometry }) => {
+      const { boundingBox: box } = geometry
+      const [middle, size] = [new Vector3(), new Vector3()]
+      box?.getCenter(middle)
+      box?.getSize(size).multiplyScalar(0.44)
+      return own.clone().multiply(new Matrix4().compose(middle, new Quaternion(), size))
+    })
     for (const part of this.parts) {
       const [first, count] = part.sheet.trees
       const byCrown = new Map<number, number[]>()
@@ -244,33 +258,29 @@ export class City {
         if (row) row.push(tree)
         else byCrown.set(crown, [tree])
       }
+      const balls = new InstancedMesh(ball, green, count)
       const near: InstancedMesh[] = []
       const far: InstancedMesh[] = []
+      for (let tree = first; tree < first + count; tree++) {
+        balls.setMatrixAt(tree - first, standing(table, tree, place).multiply(round[table[tree * 11] * 2 + 1]))
+      }
       for (const [crown, trees] of byCrown) {
         for (const [which, into] of [near, far].entries()) {
           const skin = this.crowns[crown * 2 + which]
           if (!skin) continue
           const mesh = new InstancedMesh(skin.geometry, material, trees.length)
-          mesh.instanceMatrix.setUsage(DynamicDrawUsage)
-          trees.forEach((tree, at) => {
-            const row = table.subarray(tree * 11, tree * 11 + 11)
-            place.compose(
-              new Vector3(row[1], row[2], row[3]),
-              new Quaternion(row[4], row[5], row[6], row[7]),
-              new Vector3(row[8], row[9], row[10]),
-            )
-            mesh.setMatrixAt(at, place.multiply(own))
-          })
-          mesh.computeBoundingSphere()
+          trees.forEach((tree, at) => mesh.setMatrixAt(at, standing(table, tree, place).multiply(own)))
           mesh.castShadow = which === 1
-          mesh.receiveShadow = false
-          mesh.visible = false
-          mesh.matrixAutoUpdate = false
           into.push(mesh)
-          this.group.add(mesh)
         }
       }
-      part.trees = { near, far }
+      for (const mesh of [balls, ...near, ...far]) {
+        mesh.computeBoundingSphere()
+        mesh.visible = false
+        mesh.matrixAutoUpdate = false
+        this.group.add(mesh)
+      }
+      part.trees = { near, far, balls }
     }
   }
 
@@ -289,7 +299,8 @@ export class City {
       if (part.trees) {
         const close = part.away < this.reach.crowns
         for (const mesh of part.trees.near) mesh.visible = close
-        for (const mesh of part.trees.far) mesh.visible = !close && part.away < 1500
+        for (const mesh of part.trees.far) mesh.visible = !close && part.away < BALLS
+        part.trees.balls.visible = part.away >= BALLS && part.away < NO_CROWNS
       }
     }
     if (busy >= AT_ONCE) return
@@ -312,4 +323,14 @@ export class City {
         })
     }
   }
+}
+
+/** Where a tree of the table stands. */
+function standing(table: Float32Array, tree: number, place: Matrix4) {
+  const row = table.subarray(tree * 11, tree * 11 + 11)
+  return place.compose(
+    new Vector3(row[1], row[2], row[3]),
+    new Quaternion(row[4], row[5], row[6], row[7]),
+    new Vector3(row[8], row[9], row[10]),
+  )
 }

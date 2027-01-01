@@ -1,5 +1,13 @@
-import type { Engine, State } from "@/game/engine"
+import type { Engine, Play, State } from "@/game/engine"
 import { MapView } from "@/screens/map-view"
+
+/** The hint stays for the first ten seconds of a game, in steps. */
+const BEGINNING = 600
+const HINTS: Record<Play, string> = {
+  esplora: "WASD cammina · Maiusc corri · Spazio salta · V vola · M mappa · Esc pausa e tutti i comandi",
+  bersagli: "Tasto sinistro spara · destro mira · R ricarica · E comincia la prova · Esc pausa e tutti i comandi",
+  guida: "WASD guida · Spazio freno a mano · C visuale · R torna in strada · Esc pausa e tutti i comandi",
+}
 
 /** What is written over the city while one plays. */
 export function Dash({ engine, state }: { engine: Engine; state: State }) {
@@ -73,6 +81,15 @@ export function Dash({ engine, state }: { engine: Engine; state: State }) {
           <div>
             regole {measures.rules.toFixed(0)} MB{measures.page !== null && `, pagina ${measures.page.toFixed(0)} MB`}
           </div>
+        </div>
+      )}
+
+      {shown && shown.now < BEGINNING && (
+        <div className="over absolute inset-x-0 bottom-16 text-center text-sm">{HINTS[play]}</div>
+      )}
+      {!state.mouse && play !== "guida" && (
+        <div className="over absolute inset-x-0 bottom-24 text-center text-sm font-medium">
+          Fai clic sulla scena per guardarti intorno col mouse
         </div>
       )}
 

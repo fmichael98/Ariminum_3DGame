@@ -46,7 +46,7 @@ export class Controls {
   private readonly off = new AbortController()
   private readonly row = new Float32Array(8)
   /** the mouse moves the eyes only while the game holds it */
-  private held = false
+  held = false
   driving = false
   enabled = false
 

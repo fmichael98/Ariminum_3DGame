@@ -46,6 +46,8 @@ export interface State {
   /** the last thing worth a word */
   said: string | null
   map: boolean
+  /** the game holds the mouse */
+  mouse: boolean
   measures: Measures | null
   /** seconds from the opening of the page to the first frame one could play in */
   ready: number | null
@@ -64,6 +66,7 @@ export class Engine {
     shown: null,
     said: null,
     map: false,
+    mouse: false,
     measures: null,
     ready: null,
   }
@@ -276,8 +279,7 @@ export class Engine {
     if (now - this.told > 100) {
       this.told = now
       if (this.quiet > 0) this.quiet -= 0.1
-      const { shown: _, ...rest } = this.state
-      this.set({ ...rest, shown, said: this.quiet > 0 ? this.state.said : null })
+      this.set({ shown, mouse: this.controls.held, said: this.quiet > 0 ? this.state.said : null })
     }
   }
 

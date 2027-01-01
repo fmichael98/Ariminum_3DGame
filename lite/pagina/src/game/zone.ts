@@ -1,6 +1,6 @@
 // The file of a part of the city (crates/lite/src/zone.rs): its numbers go to the graphics card as they are.
 
-import { BufferAttribute, BufferGeometry, Sphere, Vector3 } from "three"
+import { Box3, BufferAttribute, BufferGeometry, Sphere, Vector3 } from "three"
 
 interface Entry {
   name: string
@@ -52,7 +52,8 @@ export function readZone(file: Uint8Array): Zone {
       at += array.byteLength
     }
     const places = new Uint16Array(file.buffer, at, corners * 4)
-    geometry.boundingSphere = around(places)
+    geometry.boundingBox = around(places)
+    geometry.boundingSphere = geometry.boundingBox.getBoundingSphere(new Sphere())
     put("position", places, 4, false)
     put("normal", new Int8Array(file.buffer, at, corners * 4), 4, true)
     if (!entry.flat) put("uv", new Float32Array(file.buffer, at, corners * 2), 2, false)
@@ -65,7 +66,7 @@ export function readZone(file: Uint8Array): Zone {
   return { origin: new Vector3(...sheet.origin), step: new Vector3(...sheet.step), skins }
 }
 
-/** The sphere around some corners, in steps: what is out of sight is not drawn. */
+/** The box around some corners, in steps: what is out of sight is not drawn. */
 function around(places: Uint16Array) {
   const low = [65_535, 65_535, 65_535]
   const high = [0, 0, 0]
@@ -76,6 +77,5 @@ function around(places: Uint16Array) {
       if (value > high[axis]) high[axis] = value
     }
   }
-  const middle = new Vector3((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2)
-  return new Sphere(middle, Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]) / 2)
+  return new Box3(new Vector3(...low), new Vector3(...high))
 }

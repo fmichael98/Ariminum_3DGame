@@ -30,9 +30,9 @@ const MIDDLE: Grain = Grain {
     least: 0.1,
 };
 const FAR: Grain = Grain {
-    cell: 4.0,
+    cell: 3.0,
     ground: 10.0,
-    least: 2.0,
+    least: 0.5,
 };
 /// What goes this far beyond the city is the lawn up to the horizon.
 const OUTSKIRTS: f32 = 400.0;

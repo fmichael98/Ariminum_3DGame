@@ -267,7 +267,7 @@ fn ride(drive: &Drive, pose: &Pose) -> Ride {
         gear: if car.is_reversing() {
             0
         } else {
-            car.gear().0 + 1
+            car.gear().0
         },
         sliding: car.sliding(),
         gas: car.gas(),
