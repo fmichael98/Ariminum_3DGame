@@ -36,6 +36,54 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ),
     ("game-client", &["game-domain", "game-app", "bevy"]),
     ("game", &["game-app", "game-map", "game-client", "clap"]),
+    // The light edition for a browser (docs/adr/0008).
+    (
+        "game-lite",
+        &[
+            "game-domain",
+            "game-app",
+            "game-map",
+            "flate2",
+            "glam",
+            "image",
+            "serde",
+            "serde_json",
+            "sha2",
+            "thiserror",
+            "zip",
+        ],
+    ),
+    (
+        "game-browser",
+        &[
+            "game-domain",
+            "game-app",
+            "game-map",
+            "game-lite",
+            "glam",
+            "serde",
+            "serde_json",
+            "thiserror",
+            "wasm-bindgen",
+        ],
+    ),
+    // The little server: it knows nothing of the game. Its rules are apart.
+    ("ariminum-core", &["thiserror"]),
+    (
+        "ariminum",
+        &[
+            "ariminum-core",
+            "argon2",
+            "flate2",
+            "hmac",
+            "rustix",
+            "serde",
+            "serde_json",
+            "sha2",
+            "thiserror",
+            "tiny_http",
+        ],
+    ),
     ("xtask", &["serde_json"]),
 ];
 

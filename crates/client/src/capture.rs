@@ -111,6 +111,7 @@ fn watch(
 
 /// Turns to the nearest one in sight, and shoots; goes ahead otherwise.
 fn play_alone(session: &Session, asked: &mut Asked) {
+    let asked = &mut asked.0;
     let game = &session.0;
     let eye = game.body().eye();
     let clear = |at: Vec3| game.world().solid().is_clear(eye, at);

@@ -86,6 +86,17 @@ impl Face {
     }
 }
 
+/// Who is seen when two flat things of the map lie at the very same height:
+/// what trims goes over what it trims (see the [module docs](self)).
+pub fn rank(name: &str) -> u8 {
+    match name {
+        "marble" | "stone" | "limestone" | "sandstone" | "granite" | "kerb" | "paint" => 3,
+        "grating" | "metal" | "porphyry" | "porphyry_pointed" => 2,
+        "plaster" | "brick" | "pale_brick" | "old_brick" | "worn_brick" | "ashlar" | "corten" => 1,
+        _ => 0,
+    }
+}
+
 /// Lifts what trims where it coincides with what it trims; `rank` says which
 /// goes over which, 0 for the ground. Gives how many faces were lifted.
 pub fn part(pieces: &mut [Piece], rank: impl Fn(&Piece) -> Option<u8>) -> usize {

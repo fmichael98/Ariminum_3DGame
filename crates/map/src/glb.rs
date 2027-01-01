@@ -2,6 +2,7 @@
 //! surface and matter; trees are nodes that show the mesh of their crown.
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use game_app::scenery::{Content, Cover, Crown, Mesh, Picture, Piece, Surface, Tree};
 use game_domain::grid::Area;
@@ -67,23 +68,48 @@ fn extras(of: &gltf::json::Extras) -> Extras {
 /// A file of the package, open.
 #[derive(Debug)]
 pub struct Glb {
-    document: Gltf,
-    numbers: Vec<u8>,
+    document: gltf::Document,
+    /// The whole file: the numbers are a part of it, and are not copied out.
+    file: Vec<u8>,
+    numbers: Range<usize>,
+}
+
+/// The parts of a binary glTF file: where its sheet is, and its numbers.
+fn parts(file: &[u8]) -> Option<(Range<usize>, Range<usize>)> {
+    let word = |at: usize| {
+        let four = file.get(at..at.checked_add(4)?)?.first_chunk::<4>()?;
+        usize::try_from(u32::from_le_bytes(*four)).ok()
+    };
+    let chunk = |at: usize, kind: &[u8; 4]| {
+        let from = at + 8;
+        let to = from.checked_add(word(at)?)?;
+        (file.get(at + 4..from)? == kind && to <= file.len()).then_some(from..to)
+    };
+    let sheet = chunk(12, b"JSON").filter(|_| file.starts_with(b"glTF"))?;
+    let numbers = chunk(sheet.end, b"BIN\0")?;
+    Some((sheet, numbers))
 }
 
 impl Glb {
     /// Opens a file from its bytes.
-    pub fn open(bytes: &[u8]) -> Result<Self, GlbError> {
-        let mut document = Gltf::from_slice(bytes)?;
-        let numbers = document.blob.take().ok_or(GlbError::NoNumbers)?;
-        Ok(Self { document, numbers })
+    pub fn open(file: Vec<u8>) -> Result<Self, GlbError> {
+        let (sheet, numbers) = parts(&file).ok_or(GlbError::NoNumbers)?;
+        let document = Gltf::from_slice(&file[sheet])?.document;
+        Ok(Self {
+            document,
+            file,
+            numbers,
+        })
+    }
+
+    fn numbers(&self) -> &[u8] {
+        &self.file[self.numbers.clone()]
     }
 
     fn mesh(&self, mesh: &gltf::Mesh<'_>) -> Result<Mesh, GlbError> {
         let incomplete = || GlbError::Incomplete(mesh.name().unwrap_or("senza nome").to_owned());
         let primitive = mesh.primitives().next().ok_or_else(incomplete)?;
-        let reader =
-            primitive.reader(|buffer| (buffer.index() == 0).then_some(self.numbers.as_slice()));
+        let reader = primitive.reader(|buffer| (buffer.index() == 0).then_some(self.numbers()));
         Ok(Mesh {
             positions: reader.read_positions().ok_or_else(incomplete)?.collect(),
             normals: reader.read_normals().ok_or_else(incomplete)?.collect(),
@@ -144,45 +170,65 @@ impl Glb {
                     Cover::Film => Content::Film,
                 })
         };
-        let images: Vec<_> = self.document.images().collect();
-        parallel::each(&images, |image| {
-            let index = image.index();
-            let fault = |problem: String| GlbError::Picture { index, problem };
-            let Source::View { view, .. } = image.source() else {
-                return Err(fault("sta in un altro file".to_owned()));
+        let images: Vec<usize> = self.document.images().map(|image| image.index()).collect();
+        parallel::each(&images, |index| {
+            let fault = |problem| GlbError::Picture {
+                index: *index,
+                problem,
             };
-            let bytes = self
-                .numbers
-                .get(view.offset()..view.offset() + view.length())
-                .ok_or_else(|| fault("è fuori dal file".to_owned()))?;
-            picture::decode(bytes, content(index)).map_err(fault)
+            picture::decode(self.encoded_picture(*index)?, content(*index)).map_err(fault)
         })
         .into_iter()
         .collect()
     }
 
-    /// The pieces of the city, crowns apart.
-    pub fn pieces(&self) -> Result<Vec<(String, Piece)>, GlbError> {
-        let shown: Vec<gltf::Mesh<'_>> = self
-            .document
+    /// A picture as it is in the file: JPEG or PNG.
+    pub fn encoded_picture(&self, index: usize) -> Result<&[u8], GlbError> {
+        let fault = |problem: &str| GlbError::Picture {
+            index,
+            problem: problem.to_owned(),
+        };
+        let image = self.document.images().nth(index);
+        let Source::View { view, .. } = image.ok_or_else(|| fault("non c'è"))?.source() else {
+            return Err(fault("sta in un altro file"));
+        };
+        self.numbers()
+            .get(view.offset()..view.offset() + view.length())
+            .ok_or_else(|| fault("è fuori dal file"))
+    }
+
+    /// The pieces of the city, crowns apart: the zone of each, and its place
+    /// in the file for [`piece`](Self::piece).
+    pub fn outline(&self) -> Vec<(String, usize)> {
+        self.document
             .nodes()
             .filter(|node| !is_tree(node))
-            .filter_map(|n| n.mesh())
-            .collect();
-        parallel::each(&shown, |mesh| {
-            let said = extras(mesh.extras());
-            let surface = mesh
-                .primitives()
-                .next()
-                .and_then(|primitive| primitive.material().index());
-            let name = mesh.name().unwrap_or_default().to_owned();
-            let piece = Piece {
-                surface: surface.ok_or_else(|| GlbError::Incomplete(name.clone()))?,
-                matter: Matter::named(&said.materia),
-                mesh: self.mesh(mesh)?,
-                name,
-            };
-            Ok((said.zona, piece))
+            .filter_map(|node| node.mesh())
+            .map(|mesh| (extras(mesh.extras()).zona, mesh.index()))
+            .collect()
+    }
+
+    /// One of them.
+    pub fn piece(&self, at: usize) -> Result<Piece, GlbError> {
+        let missing = || GlbError::Incomplete(format!("numero {at}"));
+        let mesh = self.document.meshes().nth(at).ok_or_else(missing)?;
+        let surface = mesh
+            .primitives()
+            .next()
+            .and_then(|primitive| primitive.material().index());
+        let name = mesh.name().unwrap_or_default().to_owned();
+        Ok(Piece {
+            surface: surface.ok_or_else(|| GlbError::Incomplete(name.clone()))?,
+            matter: Matter::named(&extras(mesh.extras()).materia),
+            mesh: self.mesh(&mesh)?,
+            name,
+        })
+    }
+
+    /// All of them, with their zones.
+    pub fn pieces(&self) -> Result<Vec<(String, Piece)>, GlbError> {
+        parallel::each(&self.outline(), |(zone, at)| {
+            Ok((zone.clone(), self.piece(*at)?))
         })
         .into_iter()
         .collect()

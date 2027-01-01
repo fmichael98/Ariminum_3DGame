@@ -1,0 +1,51 @@
+Ariminum lite
+=============
+
+Il gioco nel centro storico di Rimini, nel browser: a piedi, in auto, contro le
+sagome. Le regole sono quelle del gioco vero
+(https://github.com/fmichael98/Ariminum_3DGame), il disegno è più leggero.
+
+Installazione con SMonitor
+  «Nuova app» → questo zip. Scegli la porta e la password: è quella dell'utente
+  «admin». Per aggiornare: carica lo zip nuovo dalla pagina del servizio;
+  configurazione, utenti e mappe caricate restano.
+  Da una 0.1.0 (che aveva una password sola): entra come «admin» con quella.
+
+Installazione a mano
+  unzip ariminum-vX.Y.Z.zip && cd ariminum-vX.Y.Z && sudo ./install.sh
+  Chiede la password di «admin» e prende la prima porta libera dalla 8118.
+
+Il pannello (dal menu del gioco, o aggiungendo /admin all'indirizzo)
+  Utenti: crea chi può entrare. La prima password la inventa il server: dagliela,
+  al primo accesso ne sceglie una sua. Si possono sospendere e togliere.
+  Mappa: trascina lo zip di Rimini3D (rimini-mappa.zip, lo stesso del gioco per
+  Windows, anche dentro lo zip che si scarica da GitHub). Il server lo controlla
+  e lo prepara in qualche minuto, con circa 1 GB di memoria; intanto si gioca.
+  «Rimetti quella di prima» torna indietro.
+
+Che cosa serve per giocare
+  Un computer con Chrome, Edge o Firefox recenti, tastiera e mouse. Il
+  controller, in alcuni browser, funziona solo se la pagina è in HTTPS.
+  I comandi sono nella pagina di pausa (Esc).
+
+Dove finisce
+  /usr/local/bin/ariminum          il programma (un piccolo server)
+  /usr/local/lib/ariminum/cuoci    quello che prepara una mappa caricata
+  /var/lib/ariminum                utenti (solo impronte delle password) e mappe
+                                   caricate: è la cartella da copiare
+  /usr/local/share/ariminum/web    la pagina e la città
+  /etc/ariminum/config.toml        porta, indirizzo pubblico, durata degli accessi
+  /etc/caddy/conf.d/ariminum.caddy solo se si è scelto l'accesso da fuori
+  servizio systemd: ariminum       (utente di sistema: ariminum)
+
+Password di admin dimenticata
+  sudo systemctl stop ariminum
+  sudo -u ariminum ariminum new-password admin     (dà una password provvisoria)
+  sudo systemctl start ariminum
+
+Per toglierla, con utenti e mappe: sudo ./disinstalla.sh
+
+Licenza e crediti
+  GNU GPL 3 o successiva (LICENSE). Mappa © OpenStreetMap contributors, ODbL;
+  Regione Emilia-Romagna e Agenzia delle Entrate, CC BY 4.0; materiali Poly
+  Haven, CC0. L'elenco intero è nella pagina, «Crediti e licenza».

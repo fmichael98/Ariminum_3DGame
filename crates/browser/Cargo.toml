@@ -1,0 +1,29 @@
+[package]
+name = "game-browser"
+description = "Driving adapter: the rules of the game compiled for a browser."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+game-domain.workspace = true
+game-app.workspace = true
+game-map.workspace = true
+game-lite.workspace = true
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+wasm-bindgen.workspace = true
+
+[dev-dependencies]
+game-domain = { workspace = true, features = ["fixtures"] }
+
+[lints]
+workspace = true

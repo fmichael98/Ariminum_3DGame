@@ -22,6 +22,8 @@ game-domain = { path = "crates/domain" }
 game-app = { path = "crates/app" }
 game-map = { path = "crates/map" }
 game-client = { path = "crates/client" }
+game-lite = { path = "crates/lite" }
+ariminum-core = { path = "crates/server-core" }
 
 # --- pure-logic dependencies (allowed in the hexagon core) -----------------
 # Same glam release Bevy 0.20 uses, so vectors cross the boundary for free.
@@ -47,6 +49,21 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "bevy_post_process",
     "bevy_anti_alias",
 ] }
+
+
+# --- the light edition for a browser (docs/adr/0008) -----------------------
+# The version of `wasm-bindgen` is also the one of its tool: lite/wasm.sh.
+wasm-bindgen = "0.2"
+# The little server: HTTP without a runtime, the password, the signed session.
+tiny_http = { version = "0.12", default-features = false }
+argon2 = { version = "0.5", features = ["std"] }
+hmac = "0.12"
+sha2 = "0.10"
+flate2 = "1"
+# Only to ask how much room a disk has.
+rustix = { version = "1", features = ["fs"] }
+# The package of the map as somebody sends it: read, never unpacked on the disk.
+zip = { version = "8.6", default-features = false, features = ["deflate"] }
 
 # --- test-only -------------------------------------------------------------
 proptest = "1"
@@ -118,6 +135,13 @@ opt-level = 3
 
 [profile.dev.package.game-map]
 opt-level = 3
+
+# The rules in a browser: quick before small, but no dead weight.
+[profile.wasm]
+inherits = "release"
+lto = true
+codegen-units = 1
+panic = "abort"
 
 # What the release workflow ships: `cargo build --profile dist`.
 [profile.dist]

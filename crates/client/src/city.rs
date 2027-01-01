@@ -273,7 +273,7 @@ pub fn prepare(mut scenery: Scenery) -> Prepared {
     let surfaces = &scenery.surfaces;
     let lifted = layers::part(&mut scenery.pieces, |piece| {
         let surface = surfaces.get(piece.surface)?;
-        (surface.cover == Cover::Whole).then(|| rank(&surface.name))
+        (surface.cover == Cover::Whole).then(|| layers::rank(&surface.name))
     });
     info!("{lifted} faces lay at the very height of another");
     let pool = ComputeTaskPool::get();
@@ -287,10 +287,11 @@ pub fn prepare(mut scenery: Scenery) -> Prepared {
                 let film = surfaces
                     .get(piece.surface)
                     .is_some_and(|surface| surface.cover == Cover::Film);
-                let size = match name {
-                    _ if film => CityPiece::Fine,
-                    "metal" | "shutter" | "wood" => CityPiece::Fine,
-                    _ => CityPiece::Large,
+                let fine = surfaces.get(piece.surface).is_some_and(Surface::is_fine);
+                let size = if fine {
+                    CityPiece::Fine
+                } else {
+                    CityPiece::Large
                 };
                 let awake = match name {
                     "window" => AWAKE,
@@ -360,17 +361,6 @@ fn dress_piece(mut piece: scenery::Piece, size: CityPiece, awake: f32, film: boo
         .filter(|(_, indices)| !indices.is_empty())
         .map(|(kind, indices)| whole(only(&piece.mesh, indices), kind.checked_sub(1)))
         .collect()
-}
-
-/// Who is seen when two flat things of the map lie at the very same height:
-/// what trims goes over what it trims (see [`layers`]).
-fn rank(name: &str) -> u8 {
-    match name {
-        "marble" | "stone" | "limestone" | "sandstone" | "granite" | "kerb" | "paint" => 3,
-        "grating" | "metal" | "porphyry" | "porphyry_pointed" => 2,
-        "plaster" | "brick" | "pale_brick" | "old_brick" | "worn_brick" | "ashlar" | "corten" => 1,
-        _ => 0,
-    }
 }
 
 /// The dirt is drawn a few millimetres in front of the walls: from the other
@@ -584,7 +574,10 @@ mod tests {
         assert!(new.base_color_texture.is_some() && new.normal_map_texture.is_none());
         let marble = material_of(&surface("marble", Cover::Whole), &pictures);
         let slabs = material_of(&surface("slabs", Cover::Whole), &pictures);
-        assert!(rank("marble") > rank("slabs"), "one of the two wins");
+        assert!(
+            layers::rank("marble") > layers::rank("slabs"),
+            "one of the two wins"
+        );
         // Written in the depth it would be centimetres, on what is near.
         assert_eq!((marble.depth_bias, slabs.depth_bias), (0.0, 0.0));
         let dirt = material_of(&surface("stains", Cover::Film), &pictures);

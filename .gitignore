@@ -8,3 +8,11 @@ Thumbs.db
 /mappa
 /rimini-mappa*
 /dist
+# The light edition for a browser: made again every time.
+/lite/pagina/node_modules
+/lite/pagina/dist
+/lite/pagina/src/nucleo
+/lite/pagina/src/models
+/fatto
+/esito
+/mappa-leggera

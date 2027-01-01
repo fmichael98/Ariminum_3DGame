@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f0d0c">
+<title>Ariminum · Password</title>
+<link rel="icon" type="image/svg+xml" href="/icona.svg">
+<link rel="stylesheet" href="/accesso.css">
+</head>
+<body>
+<main>
+<h1>Scegli la tua password</h1>
+<p>Almeno 8 caratteri, diversa da quella di prima. Dagli altri browser dovrai rientrare.</p>
+<!--errore-->
+<form method="post" action="/parola">
+<label for="attuale">Password attuale</label>
+<input id="attuale" name="attuale" type="password" autocomplete="current-password" required autofocus>
+<label for="nuova">Password nuova</label>
+<input id="nuova" name="nuova" type="password" autocomplete="new-password" minlength="8" required>
+<label for="ancora">Ripetila</label>
+<input id="ancora" name="ancora" type="password" autocomplete="new-password" minlength="8" required>
+<button type="submit">Salva</button>
+</form>
+</main>
+</body>
+</html>

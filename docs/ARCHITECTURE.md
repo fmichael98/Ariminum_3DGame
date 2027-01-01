@@ -23,10 +23,18 @@ controlla a ogni CI con la tabella in `xtask/src/main.rs`.
 | `game-map` | legge il pacchetto della mappa e dà `World` + `Scenery` | Bevy |
 | `game-client` | finestra, luce, arma in mano, effetti, suoni, scritte | il formato della mappa |
 | `game` (radice) | riga di comando, mette insieme `game-map` e `game-client` | tutto il resto |
+| `game-lite` | cuoce la città leggera: zone, lontananze, indice; rilegge le zone per i colpi | Bevy, il browser |
+| `game-browser` | il nucleo in WebAssembly per la pagina: comandi, passi, che cosa si vede | three.js, la rete |
+| `ariminum-core` | chi entra e che cosa può fare, quale mappa vale: regole del server della versione leggera | file, rete, cifrari, il gioco |
+| `ariminum` | quel server: rotte, file, preparazione delle mappe in un processo a parte | il gioco |
 
 `game-client` e `game-map` non si conoscono. Per questo un giorno un altro
 motore (Unreal, per esempio) può stare al posto di `game-client` senza toccare
 le regole: vedi `docs/adr/0001-bevy.md`.
+
+La pagina della versione leggera (`lite/pagina`, TypeScript) sta fuori dalla
+tabella: parla solo con `game-browser`. Come si fa e come si prova:
+[`LITE.md`](LITE.md); perché così: `docs/adr/0008-ariminum-nel-browser.md`.
 
 ## La città, due volte
 
@@ -49,6 +57,8 @@ passo e lascia gli `Event` accaduti. Il client:
 2. in `FixedUpdate` chiama `step` (solo `flow.rs` cambia la `Session`);
 3. disegna fra gli ultimi due passi (`Seen`), e trasforma gli eventi in suoni,
    segni, scritte.
+
+`Asked` e `Seen` stanno in `game_app::seen`: servono a ogni vista, Bevy o pagina.
 
 Stessa città + stesso seme + stessi `Input` = stessa partita, bit per bit: è
 ciò che servirà al server. C'è un test che lo controlla.
