@@ -113,7 +113,7 @@ misura() {
 misure() {
   nproc; free -m | head -2; ls -l mappa-nuova
   misura mappa-nuova/rimini-mappa.zip "mappa intera"
-  # una finta Rimini larga (il centro ripetuto): 14 milioni di triangoli, oltre 1 GB, 60 mila alberi
+  # una finta Rimini larga (il centro ripetuto): 15 milioni di triangoli, oltre 1 GB, 60 mila alberi
   if [ -n "${LARGA:-}" ]; then
     pip install -q numpy; mkdir -p /tmp/intera && unzip -q mappa-nuova/rimini-mappa.zip -d /tmp/intera
     python3 lite/prova/finta_larga.py /tmp/intera/rimini-mappa /tmp/larga

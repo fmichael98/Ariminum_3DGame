@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Una finta Rimini larga, per misurare: il centro ripetuto in 8 x 9,6 km.
 
-La mappa larga vera sta in una repo privata e qui non si prende: questa ha le stesse misure (14 milioni di triangoli,
+La mappa larga vera sta in una repo privata e qui non si prende: questa ha le stesse misure (15 milioni di triangoli,
 oltre 1 GB di citta.glb con ogni numero scritto per davvero, 60 mila alberi), non gli stessi posti.
 
 Uso: finta_larga.py CARTELLA-DEL-PACCHETTO CARTELLA-DI-USCITA
@@ -12,7 +12,7 @@ import numpy as np
 src, dst = sys.argv[1:3]
 os.makedirs(dst, exist_ok=True)
 WEST, SOUTH, WIDE, HIGH = -5010, -4750, 7990, 9650
-TRIANGLES, TREES = 14_000_000, 60_000
+TRIANGLES, TREES = 15_000_000, 60_000
 COPIES = [(0.0, 0.0), (-3200.0, 2880.0), (1600.0, -2640.0)]
 SIZE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 BYTES = {5121: 1, 5123: 2, 5125: 4, 5126: 4}
