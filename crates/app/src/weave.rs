@@ -322,9 +322,156 @@ impl Tiles {
     }
 }
 
+/// How the picture of a surface is taken apart, in one word: whoever draws
+/// has a shader for each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// It is not.
+    Still,
+    /// Copies that fade into each other.
+    Free,
+    /// Course by course.
+    Courses,
+    /// Tile by tile.
+    Tiles,
+}
+
+/// What is true of a surface, a bit each, in [`Card::list`].
+pub mod bit {
+    /// The courses are not all as high: where each begins, how high it is.
+    pub const UNEVEN: u32 = 1;
+    /// There is one course only.
+    pub const ONE: u32 = 2;
+    /// The cuts stay on the grid of the joints.
+    pub const FIXED: u32 = 4;
+    /// A course may take the stones of another.
+    pub const SHUFFLED: u32 = 8;
+    /// The courses run up the picture.
+    pub const UPRIGHT: u32 = 16;
+    /// The copies may be turned.
+    pub const TURNS: u32 = 32;
+}
+
+/// A [`Weave`] as plain numbers, for a shader: the same for every engine.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Card {
+    /// Which shader.
+    pub kind: Kind,
+    /// How far the tone strays, over metres and over tens of metres; how
+    /// much dirt there is; how many metres the picture covers.
+    pub tone: [f32; 4],
+    /// The colour of the dirt, and 1 if it runs down.
+    pub dirt: [f32; 4],
+    /// Free: how many patches in a repetition. Courses: how many, where the
+    /// first begins, how long a stretch is, how long it fades. Tiles: how far
+    /// each strays in tone.
+    pub way: [f32; 4],
+    /// Courses: how many are alike, how many joints each has. Then the
+    /// [`bit`]s.
+    pub list: [u32; 3],
+    /// See [`Courses::numbers`] and [`Tiles::numbers`].
+    pub numbers: Vec<f32>,
+}
+
+impl Courses {
+    fn card(&self) -> ([f32; 4], [u32; 3]) {
+        let (phase, mut bits) = match &self.rows {
+            Rows::Even { phase, .. } => (*phase, 0),
+            Rows::Uneven(_) => (0.0, bit::UNEVEN),
+            Rows::One => (0.0, bit::ONE),
+        };
+        let (every, fades) = match &self.cuts {
+            Cuts::Soft { every, fades } => (*every, *fades),
+            Cuts::Joints { every, fixed, .. } => {
+                bits |= if *fixed { bit::FIXED } else { 0 };
+                (*every, 0.0)
+            }
+        };
+        bits |= if self.shuffled { bit::SHUFFLED } else { 0 };
+        bits |= if self.upright { bit::UPRIGHT } else { 0 };
+        let [alike, joints] = self.strides().map(|stride| stride as u32);
+        (
+            [self.count() as f32, phase, every, fades],
+            [alike, joints, bits],
+        )
+    }
+}
+
+impl Weave {
+    /// As numbers, for a picture that covers so many metres.
+    pub fn card(&self, side: f32) -> Card {
+        let (kind, way, list, numbers) = match &self.way {
+            Way::Still => (Kind::Still, [0.0; 4], [0; 3], Vec::new()),
+            Way::Free { wide, turns } => (
+                Kind::Free,
+                [*wide, 0.0, 0.0, 0.0],
+                [0, 0, if *turns { bit::TURNS } else { 0 }],
+                Vec::new(),
+            ),
+            Way::Courses(courses) => {
+                let (way, list) = courses.card();
+                (Kind::Courses, way, list, courses.numbers())
+            }
+            Way::Tiles(tiles) => (
+                Kind::Tiles,
+                [tiles.own, 0.0, 0.0, 0.0],
+                [0; 3],
+                tiles.numbers(),
+            ),
+        };
+        let (strength, dirt) = self.worn.map_or((0.0, [1.0, 1.0, 1.0, 0.0]), |worn| {
+            let [red, green, blue] = worn.dirt;
+            (
+                worn.strength,
+                [red, green, blue, f32::from(u8::from(worn.runs))],
+            )
+        });
+        Card {
+            kind,
+            tone: [self.tone, self.patches, strength, side.max(0.01)],
+            dirt,
+            way,
+            list,
+            numbers,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_numbers_of_the_courses_are_where_a_shader_looks_for_them() {
+        let way = Courses::new(
+            Rows::Uneven(vec![0.1, 0.5]),
+            Cuts::Joints {
+                every: 1.0,
+                at: vec![vec![0.2, 0.7], vec![0.3]],
+                fixed: false,
+            },
+            true,
+            true,
+        );
+        let weave = Weave {
+            way: Way::Courses(way.expect("courses")),
+            tone: 0.08,
+            patches: 0.0,
+            worn: Some(Worn {
+                strength: 0.28,
+                runs: true,
+                dirt: Worn::DIRT,
+            }),
+        };
+        let card = weave.card(3.0);
+        assert_eq!((card.kind, card.way), (Kind::Courses, [2.0, 0.0, 1.0, 0.0]));
+        let bits = bit::UNEVEN | bit::SHUFFLED | bit::UPRIGHT;
+        assert_eq!(card.list, [1, 2, bits]);
+        // Two lines, two heights, one alike each, two joints each.
+        let numbers = [0.1, 0.5, 0.4, 0.6, 0.0, 1.0, 0.2, 0.7, 0.3, 0.3];
+        assert_eq!(card.numbers, numbers);
+        assert_eq!((card.tone[3], card.dirt[3]), (3.0, 1.0));
+    }
 
     fn stones(lines: &[f32], joints: usize) -> Result<Courses, WeaveError> {
         Courses::new(

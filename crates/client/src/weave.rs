@@ -1,7 +1,7 @@
 //! The surfaces of the city, whose pictures are not seen to come back.
 //!
 //! What may be done with each picture is said by its [`Weave`]; here it
-//! becomes numbers for the card, and `assets/shaders/trama.wesl` does it point
+//! goes to the card as numbers, and `assets/shaders/trama.wesl` does it point
 //! by point. The engine lights these surfaces like all the others: only from
 //! where they take colour, relief and roughness is ours.
 
@@ -16,22 +16,14 @@ use bevy::render::render_resource::{
 };
 use bevy::shader::ShaderRef;
 use game_app::scenery::Surface;
-use game_app::weave::{Courses, Cuts, MOST_NUMBERS, Rows, Way, Weave};
+use game_app::weave::{Kind, MOST_NUMBERS, Weave};
 
 use crate::config::{Choices, Quality};
 
 const SHADER: &str = "shaders/trama.wesl";
 
-/// What is true of a surface, a bit each: see the shader.
-mod bit {
-    pub const UNEVEN: u32 = 1;
-    pub const ONE: u32 = 2;
-    pub const FIXED: u32 = 4;
-    pub const SHUFFLED: u32 = 8;
-    pub const UPRIGHT: u32 = 16;
-    pub const TURNS: u32 = 32;
-    pub const RELIEF: u32 = 64;
-}
+/// One bit more than those of the [`Card`](game_app::weave::Card): there is a relief.
+const RELIEF: u32 = 64;
 
 /// The numbers of a surface, as the shader reads them.
 #[derive(Debug, Clone, Copy, PartialEq, ShaderType)]
@@ -41,19 +33,6 @@ struct Rule {
     way: Vec4,
     list: UVec4,
     numbers: [Vec4; MOST_NUMBERS / 4],
-}
-
-/// How the picture is taken apart: each way is a shader of its own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Kind {
-    /// It is not.
-    Still,
-    /// Copies that fade into each other.
-    Free,
-    /// Course by course.
-    Courses,
-    /// Tile by tile.
-    Tiles,
 }
 
 /// What is ours of a surface: its pictures, and how they are taken apart.
@@ -113,78 +92,30 @@ impl MaterialExtension for Weaving {
     }
 }
 
-/// Courses as numbers: how many they are and where they are cut, and what is
-/// true of them.
-fn courses(courses: &Courses) -> (Vec4, UVec4) {
-    let (phase, mut bits) = match courses.rows() {
-        Rows::Even { phase, .. } => (*phase, 0),
-        Rows::Uneven(_) => (0.0, bit::UNEVEN),
-        Rows::One => (0.0, bit::ONE),
-    };
-    let (every, fades) = match courses.cuts() {
-        Cuts::Soft { every, fades } => (*every, *fades),
-        Cuts::Joints { every, fixed, .. } => {
-            bits |= if *fixed { bit::FIXED } else { 0 };
-            (*every, 0.0)
-        }
-    };
-    bits |= if courses.shuffled() { bit::SHUFFLED } else { 0 };
-    bits |= if courses.upright() { bit::UPRIGHT } else { 0 };
-    let [alike, joints] = courses.strides().map(|stride| stride as u32);
-    (
-        Vec4::new(courses.count() as f32, phase, every, fades),
-        UVec4::new(alike, joints, bits, 0),
-    )
-}
-
 impl Weaving {
     /// That of a surface, with its pictures.
     pub fn of(surface: &Surface, weave: &Weave, pictures: &[Handle<Image>], light: bool) -> Self {
         let picture = |index: Option<usize>| index.and_then(|index| pictures.get(index)).cloned();
         let relief = picture(surface.relief);
-        let (kind, way, mut list, told) = match &weave.way {
-            Way::Still => (Kind::Still, Vec4::ZERO, UVec4::ZERO, Vec::new()),
-            Way::Free { wide, turns } => (
-                Kind::Free,
-                Vec4::new(*wide, 0.0, 0.0, 0.0),
-                UVec4::new(0, 0, if *turns { bit::TURNS } else { 0 }, 0),
-                Vec::new(),
-            ),
-            Way::Courses(rows) => {
-                let (way, list) = courses(rows);
-                (Kind::Courses, way, list, rows.numbers())
-            }
-            Way::Tiles(tiles) => (
-                Kind::Tiles,
-                Vec4::new(tiles.own, 0.0, 0.0, 0.0),
-                UVec4::ZERO,
-                tiles.numbers(),
-            ),
-        };
-        list.z |= if relief.is_some() { bit::RELIEF } else { 0 };
-        list.w = u32::from(light);
+        let card = weave.card(surface.side);
+        let [alike, joints, bits] = card.list;
+        let bits = bits | if relief.is_some() { RELIEF } else { 0 };
         let mut numbers = [Vec4::ZERO; MOST_NUMBERS / 4];
-        for (at, number) in told.into_iter().take(MOST_NUMBERS).enumerate() {
+        for (at, number) in card.numbers.into_iter().take(MOST_NUMBERS).enumerate() {
             numbers[at / 4][at % 4] = number;
         }
-        let (strength, dirt) = weave
-            .worn
-            .map_or((0.0, Vec4::ONE.truncate().extend(0.0)), |worn| {
-                let runs = f32::from(u8::from(worn.runs));
-                (worn.strength, Vec3::from(worn.dirt).extend(runs))
-            });
         Self {
             rule: Rule {
-                tone: Vec4::new(weave.tone, weave.patches, strength, surface.side.max(0.01)),
-                dirt,
-                way,
-                list,
+                tone: card.tone.into(),
+                dirt: card.dirt.into(),
+                way: card.way.into(),
+                list: UVec4::new(alike, joints, bits, u32::from(light)),
                 numbers,
             },
             colour: picture(surface.colour),
             relief,
             matter: picture(surface.occlusion_roughness),
-            kind,
+            kind: card.kind,
         }
     }
 }
@@ -262,13 +193,13 @@ fn ease(choices: Res<Choices>, mut woven: ResMut<Assets<Woven>>) {
 #[cfg(test)]
 mod tests {
     use game_app::scenery::Cover;
-    use game_app::weave::Worn;
 
     use super::*;
 
-    fn surface() -> Surface {
-        Surface {
-            name: "stone".to_owned(),
+    #[test]
+    fn a_surface_has_its_pictures_and_knows_if_it_is_in_relief() {
+        let mut surface = Surface {
+            name: "moonstone".to_owned(),
             base: [1.0; 4],
             roughness: 1.0,
             colour: Some(0),
@@ -277,42 +208,17 @@ mod tests {
             cover: Cover::Whole,
             side: 3.0,
             weave: None,
-        }
-    }
-
-    #[test]
-    fn the_numbers_of_the_courses_are_where_the_shader_looks_for_them() {
-        let way = Courses::new(
-            Rows::Uneven(vec![0.1, 0.5]),
-            Cuts::Joints {
-                every: 1.0,
-                at: vec![vec![0.2, 0.7], vec![0.3]],
-                fixed: false,
-            },
-            true,
-            true,
-        );
-        let weave = Weave {
-            way: Way::Courses(way.expect("courses")),
-            tone: 0.08,
-            patches: 0.0,
-            worn: Some(Worn {
-                strength: 0.28,
-                runs: true,
-                dirt: Worn::DIRT,
-            }),
         };
         let pictures = [Handle::default()];
-        let Weaving { rule, kind, .. } = Weaving::of(&surface(), &weave, &pictures, true);
-        assert_eq!(kind, Kind::Courses);
-        assert_eq!(rule.way, Vec4::new(2.0, 0.0, 1.0, 0.0));
-        let bits = bit::UNEVEN | bit::SHUFFLED | bit::UPRIGHT;
+        let of = |surface: &Surface| Weaving::of(surface, &Weave::unknown(), &pictures, true);
         // The relief has been promised but is not among the pictures.
-        assert_eq!(rule.list, UVec4::new(1, 2, bits, 1));
-        // Two lines, two heights, one alike each, two joints each.
-        assert_eq!(rule.numbers[0], Vec4::new(0.1, 0.5, 0.4, 0.6));
-        assert_eq!(rule.numbers[1], Vec4::new(0.0, 1.0, 0.2, 0.7));
-        assert_eq!(rule.numbers[2], Vec4::new(0.3, 0.3, 0.0, 0.0));
-        assert_eq!((rule.tone.w, rule.dirt.w), (3.0, 1.0));
+        let flat = of(&surface);
+        assert_eq!(
+            (flat.kind, flat.rule.list),
+            (Kind::Still, UVec4::new(0, 0, 0, 1))
+        );
+        assert!(flat.colour.is_some() && flat.relief.is_none());
+        surface.relief = Some(0);
+        assert_eq!(of(&surface).rule.list.z, RELIEF);
     }
 }
