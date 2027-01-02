@@ -1,0 +1,348 @@
+    Updating crates.io index
+   Compiling num-traits v0.2.19
+   Compiling bytemuck v1.25.2
+   Compiling serde_core v1.0.230
+   Compiling byteorder v1.5.1
+   Compiling wide v1.8.0
+   Compiling hash32 v0.3.1
+   Compiling heapless v0.8.0
+   Compiling approx v0.5.1
+   Compiling num-integer v0.1.47
+   Compiling num-complex v0.4.6
+   Compiling num-rational v0.4.2
+   Compiling glam v0.33.12
+   Compiling indexmap v2.15.0
+   Compiling rstar v0.13.1
+   Compiling ordered-float v5.5.1
+   Compiling proptest v1.12.0
+   Compiling simba v0.10.2
+   Compiling nalgebra v0.35.0
+   Compiling glamx v0.3.1
+   Compiling parry3d v0.31.1
+   Compiling rapier3d v0.36.1
+   Compiling game-domain v0.1.0 (D:\a\Ariminum_3DGame\Ariminum_3DGame\crates\domain)
+    Finished `release` profile [optimized] target(s) in 2m 04s
+     Running unittests src\lib.rs (target\release\build\game-domain/9bc1d974128aae5a\out\game_domain-9bc1d974128aae5a.exe)
+
+running 156 tests
+test around::loose::tests::a_blow_askew_counts_for_what_goes_against_the_thing ... ok
+cestino -1.2: 43 km/h, at 22.3 m
+cestino -0.7: 43 km/h, at 22.3 m
+cestino 0: 43 km/h, at 22.2 m
+cestino 0.7: 43 km/h, at 22.1 m
+cestino 1.2: 43 km/h, at 22.1 m
+cartello -1.2: 43 km/h, at 22.3 m
+cartello -0.7: 43 km/h, at 22.3 m
+cartello 0: 43 km/h, at 22.2 m
+cartello 0.7: 43 km/h, at 22.2 m
+cartello 1.2: 43 km/h, at 22.1 m
+paletto -1.2: 43 km/h, at 22.2 m
+paletto -0.7: 43 km/h, at 22.1 m
+paletto 0: 42 km/h, at 22.0 m
+paletto 0.7: 42 km/h, at 21.8 m
+paletto 1.2: 41 km/h, at 21.8 m
+cassetta_posta -1.2: 41 km/h, at 21.6 m
+cassetta_posta -0.7: 41 km/h, at 21.8 m
+cassetta_posta 0: 41 km/h, at 21.7 m
+36 things moving at once, never slower than 50 km/h
+test around::loose::tests::a_bar_is_driven_through_without_being_held ... ok
+cassetta_posta 0.7: 41 km/h, at 21.7 m
+cassetta_posta 1.2: 41 km/h, at 21.6 m
+test around::loose::tests::a_blow_goes_through_what_the_car_has_before_it ... ok
+test around::loose::tests::a_hedge_slows_who_goes_through_it_on_foot_and_by_car ... ok
+test around::loose::tests::a_lamp_that_falls_goes_dark_and_one_that_bends_does_not ... ok
+test around::loose::tests::a_light_table_tips_over_under_who_stands_on_its_edge ... ok
+test around::loose::tests::a_car_is_never_held_by_something_loose ... ok
+test around::loose::tests::a_shot_knocks_what_is_light_and_breaks_what_is_fragile ... ok
+sedia at 40 km/h leaves 0.98 of the speed
+tavolino at 40 km/h leaves 0.98 of the speed
+cono at 40 km/h leaves 0.98 of the speed
+lavagnetta at 40 km/h leaves 0.98 of the speed
+bicicletta at 40 km/h leaves 0.95 of the speed
+transenna at 40 km/h leaves 0.95 of the speed
+cestino at 40 km/h leaves 0.94 of the speed
+cartello at 40 km/h leaves 0.95 of the speed
+ombrellone at 40 km/h leaves 0.93 of the speed
+vaso at 40 km/h leaves 0.90 of the speed
+panchina at 40 km/h leaves 0.83 of the speed
+scooter at 40 km/h leaves 0.82 of the speed
+cassonetto at 40 km/h leaves 0.81 of the speed
+fioriera at 40 km/h leaves 0.75 of the speed
+lampione at 50 km/h leaves 0.73 of the speed
+lampione di ghisa at 70 km/h leaves 0.61 of the speed
+test around::loose::tests::a_sign_is_hardly_felt_a_lamp_takes_a_third_and_a_chair_nothing ... ok
+test around::loose::tests::benches_bins_and_planters_bear_somebody ... ok
+test around::loose::tests::every_kind_gives_way_at_its_speed_and_not_before ... ok
+test around::loose::tests::half_an_hour_among_everything ... ignored, it takes five minutes
+test around::loose::tests::nothing_comes_back_under_somebody_s_eyes_nor_on_somebody ... ok
+test around::loose::tests::one_walks_on_an_open_umbrella_with_its_slope_and_under_it ... ok
+test around::loose::tests::steps_are_the_same_whatever_the_screen_does ... ok
+test around::loose::tests::stones_never_move_at_any_speed ... ok
+test around::loose::tests::the_same_way_gives_the_same_wreck ... ok
+test around::loose::tests::thin_things_and_cloth_let_a_shot_by_and_bins_and_stones_do_not ... ok
+sedia: pushed 2.39 m in about two seconds and a half
+cassonetto: pushed 1.01 m in about two seconds and a half
+vaso: pushed 0.08 m in about two seconds and a half
+fioriera: pushed 0.01 m in about two seconds and a half
+panchina: pushed 0.00 m in about two seconds and a half
+test around::loose::tests::walking_against_a_chair_moves_it_and_a_bin_goes_slowly ... ok
+test around::loose::tests::whatever_is_knocked_over_comes_to_rest_on_the_ground ... ok
+test around::loose::tests::where_something_stood_one_walks_shoots_and_drives_through ... ok
+test around::loose::tests::who_is_on_an_umbrella_that_is_torn_away_falls ... ok
+test around::solids::tests::at_any_speed_a_wall_is_a_wall ... ok
+test around::solids::tests::gliding_on_its_roof_it_does_not_trip_on_the_seams ... ok
+test around::solids::tests::it_flies_as_a_stone_does ... ok
+test around::solids::tests::it_rolls_loses_speed_and_lies_still_on_its_side_or_roof ... ok
+test around::tests::a_square_has_floors_and_walls_and_not_what_is_low_or_high ... ok
+test around::tests::only_what_is_near_is_held_and_it_is_ready_before_one_gets_there ... ok
+test body::tests::a_ghost_goes_through_the_house_and_falls_when_it_stops ... ok
+test body::tests::a_held_jump_goes_much_higher_and_then_one_has_to_rest ... ok
+test body::tests::a_jump_goes_over_the_parapet_and_comes_down ... ok
+test body::tests::a_sprint_becomes_a_slide_that_ends_crouched ... ok
+test body::tests::a_wall_stops_and_lets_slide_along ... ok
+test body::tests::each_gait_has_its_pace_and_steps_are_heard ... ok
+test body::tests::knees_up_one_gets_over_what_a_jump_does_not ... ok
+test body::tests::nonsense_does_not_turn_the_head_and_looking_has_a_limit ... ok
+test body::tests::one_jumps_on_a_block_walks_on_it_and_off ... ok
+test body::tests::one_walks_up_a_roof_and_falls_off_its_edge ... ok
+test body::tests::steps_are_climbed_and_the_road_is_lower ... ok
+test body::tests::who_jumps_against_a_floor_ends_on_it_and_never_inside ... ok
+test car::measures::the_curves ... ignored, prints curves, checks nothing
+test car::springs::tests::a_spring_goes_in_and_hardly_comes_out ... ok
+test car::tests::a_hedge_only_slows_it ... ok
+test car::tests::a_key_is_not_a_jerk_and_let_go_it_goes_straight ... ok
+test car::tests::a_ramp_is_one_jump_and_a_landing_without_a_hop ... ok
+test car::tests::a_ramp_taken_askew_makes_it_roll_and_it_comes_to_rest ... ok
+test car::tests::a_step_shakes_it_and_a_slope_does_not_move_it ... ok
+test car::tests::a_street_corner_takes_little_more_than_a_second ... ok
+test car::tests::an_ordinary_bend_does_not_lift_a_side ... ok
+test car::tests::brake_and_gas_together_burn_on_the_spot_and_swing_round_the_front ... ok
+test car::tests::braking_in_a_bend_it_still_turns_and_the_tail_stays_behind ... ok
+test car::tests::braking_it_keeps_its_line ... ok
+test car::tests::down_a_steep_bank_it_rolls_over_and_over_and_stops_at_the_bottom ... ok
+test car::tests::dropped_on_its_wheels_it_settles_in_one_go ... ok
+test car::tests::fast_it_goes_round_as_tight_as_its_tyres_hold ... ok
+test car::tests::from_side_to_side_it_does_not_swing_out ... ok
+test car::tests::in_the_air_hands_tilt_it_a_little ... ok
+test car::tests::it_backs_with_the_pedal_that_brakes ... ok
+test car::tests::it_changes_gear_once_and_not_back_and_forth ... ok
+test car::tests::it_falls_back_on_its_wheels_as_long_as_its_weight_is_over_them ... ok
+test car::tests::it_goes_and_stops_like_a_car ... ok
+test car::tests::it_pushes_as_a_real_one_most_at_the_start_and_less_and_less ... ok
+test car::tests::it_stands_still_until_somebody_drives ... ok
+test car::tests::it_takes_the_corners_of_an_old_town ... ok
+test car::tests::it_turns_in_a_street_and_does_not_spin ... ok
+test car::tests::kerbs_and_steps_are_climbed_at_any_pace ... ok
+test car::tests::let_go_it_slows_down_and_stops ... ok
+test car::tests::lying_there_it_is_still_and_hands_rock_it ... ok
+test car::tests::nothing_goes_through_a_wall_at_top_speed ... ok
+53 went home, 133 moved at once, held for 7 steps at most
+test around::loose::tests::a_minute_among_everything ... ok
+test car::tests::on_any_ground_a_whole_turn_leaves_the_front_wheels_where_they_are ... ok
+test car::tests::on_its_side_it_stays_and_thrown_over_it_rolls ... ok
+test car::tests::one_sees_the_wheels_turned ... ok
+test car::tests::on_the_flat_it_slides_and_a_kerb_turns_it_over ... ok
+test car::tests::the_hand_brake_turns_it_round_and_let_go_it_drives_on ... ok
+test car::tests::the_same_pedals_give_the_same_road ... ok
+test car::tests::the_brakes_come_in_pulse_and_let_go_at_the_end ... ok
+test car::tests::walls_stop_it_and_are_heard ... ok
+test car::tests::the_speed_it_says_is_the_road_it_makes ... ok
+test drive::tests::one_begins_in_the_nearest_street ... ok
+test drive::tests::one_begins_under_the_sky ... ok
+test car::tests::while_it_tumbles_nobody_steers_it ... ok
+test drive::tests::who_is_stuck_asks_to_be_put_back ... ok
+test drive::tests::who_ends_in_the_river_is_put_back_on_the_road ... ok
+test fighter::tests::a_shot_meets_head_trunk_or_legs ... ok
+test fighter::tests::three_shots_in_the_chest_or_one_in_the_head_bring_down ... ok
+test fighter::tests::who_is_left_alone_recovers ... ok
+test grid::tests::an_empty_grid_has_nothing ... ok
+test grid::tests::what_is_near_is_found_and_what_is_far_is_not ... ok
+test math::tests::angles_wrap_and_vectors_approach ... ok
+test math::tests::north_is_up_on_the_plan_and_minus_z_in_the_world ... ok
+test math::tests::the_nearest_point_stays_on_the_segment ... ok
+test math::tests::yaw_and_direction_are_the_same_thing ... ok
+test matter::tests::names_of_the_package_are_known_and_new_ones_are_other ... ok
+test drive::tests::who_lies_on_the_roof_is_put_on_the_wheels_near_by ... ok
+test nav::tests::a_bridge_and_what_is_under_it_are_two_floors ... ok
+test nav::tests::a_way_goes_around_the_parapet_one_stride_at_a_time ... ok
+test nav::tests::one_gets_everywhere_but_not_into_the_house ... ok
+test nav::tests::the_whole_yard_is_walked_from_any_point ... ok
+test nav::tests::walked_little_by_little_it_is_the_same_as_all_at_once ... ok
+test range::tests::a_run_goes_from_the_countdown_to_the_result ... ok
+test range::tests::hits_are_counted_only_in_a_run_and_heads_are_worth_more ... ok
+test range::tests::nowhere_to_stand_is_said ... ok
+test range::tests::targets_stand_free_in_sight_and_apart ... ok
+test range::tests::the_same_seed_lays_the_same_range ... ok
+test rng::tests::the_same_seed_gives_the_same_numbers_within_range ... ok
+test nav::tests::who_lands_far_away_begins_again_from_there ... ok
+test skirmish::tests::a_harder_level_hurts_the_player_more ... ok
+test skirmish::tests::before_the_clock_nobody_moves_and_everybody_is_apart ... ok
+test skirmish::tests::in_the_city_the_match_is_around_the_player ... ok
+test skirmish::tests::nobody_arrives_looking_at_a_wall ... ok
+test skirmish::tests::nobody_comes_back_at_the_players_shoulders ... ok
+test skirmish::tests::nobody_shoots_their_own_side ... ok
+test skirmish::tests::the_same_seed_gives_the_same_match ... ok
+easy 14.1 s, normal 5.0 s, hard 1.7 s
+test skirmish::tests::an_easy_opponent_leaves_the_time_to_answer ... ok
+test skirmish::tests::they_look_for_each_other_and_somebody_wins ... ok
+test skirmish::tests::who_falls_in_the_water_goes_down_and_comes_back ... ok
+test skirmish::tests::who_leaves_the_arena_goes_down_after_a_while ... ok
+test solid::tests::a_face_has_one_side ... ok
+test solid::tests::a_shot_stops_at_the_first_wall_and_knows_its_matter ... ok
+test solid::tests::bad_triangles_are_refused_and_flat_ones_left_out ... ok
+test solid::tests::the_tree_never_misses ... ok
+test solid::tests::what_is_near_a_box_is_told_once_and_nothing_else ... ok
+test streets::tests::one_is_in_the_nearest_street ... ok
+test target::tests::a_ray_meets_the_torso_the_head_or_nothing ... ok
+test target::tests::a_track_goes_back_and_forth ... ok
+test target::tests::enough_hurt_brings_it_down_and_lying_it_is_not_met ... ok
+test things::manners::tests::the_map_says_how_it_is_fixed_and_the_table_when_it_gives ... ok
+test things::manners::tests::two_closed_umbrellas_in_ten_stay_closed_and_always_the_same ... ok
+test things::shape::tests::a_tall_thing_is_cut_in_lumps_and_has_no_foot_under_the_ground ... ok
+test things::shape::tests::one_gets_out_of_an_outline_by_the_shortest_way ... ok
+test turn::tests::it_looks_where_a_yaw_does_and_leans_as_it_says ... ok
+test turn::tests::out_and_back_is_where_one_was_and_halfway_is_between ... ok
+test units::tests::a_control_is_never_pushed_too_far ... ok
+test units::tests::time_runs_out_once ... ok
+test walkable::tests::a_broken_ground_is_refused ... ok
+test walkable::tests::a_quay_is_lower_than_the_lattice ... ok
+test walkable::tests::a_wall_pushes_out_an_arch_lets_through_and_a_low_wall_is_jumped ... ok
+test walkable::tests::free_places_are_squares ... ok
+test walkable::tests::one_goes_through_a_hedge_and_not_through_a_fence ... ok
+test walkable::tests::one_stands_on_the_highest_floor_a_step_reaches ... ok
+test walkable::tests::the_ground_is_cut_from_south_east_to_north_west ... ok
+test walkable::tests::walls_are_told_as_they_stand_in_the_world ... ok
+test weapon::tests::a_pistol_fires_once_for_each_pull ... ok
+test weapon::tests::a_rifle_fires_as_long_as_it_is_held_and_then_reloads ... ok
+test weapon::tests::aiming_is_precise_and_running_or_jumping_is_not ... ok
+test weapon::tests::changing_gun_loses_the_reload_and_far_shots_hurt_less ... ok
+test weapon::tests::kicks_lift_the_view_and_it_comes_back ... ok
+test weapon::tests::the_same_seed_gives_the_same_shots ... ok
+test world::tests::a_river_is_not_walked_on ... ok
+test world::tests::a_wheel_gets_on_what_is_low_enough ... ok
+test world::tests::nobody_is_put_down_in_a_wall ... ok
+test world::tests::on_the_road_the_feet_are_on_the_asphalt ... ok
+test world::tests::roofs_and_blocks_carry_who_is_up_there_and_nobody_else ... ok
+test world::tests::up_there_the_drawn_walls_stop_too ... ok
+held 2 steps against 0, 78 downs against 83, 216 things moved
+test skirmish::tests::they_fight_among_the_things_of_the_street ... ok
+
+test result: ok. 154 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 22.64s
+
+   Doc-tests game_domain
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling game-app v0.1.0 (D:\a\Ariminum_3DGame\Ariminum_3DGame\crates\app)
+    Finished `release` profile [optimized] target(s) in 9.29s
+     Running unittests src\lib.rs (target\release\build\game-app/de966f4fed0c4512\out\game_app-de966f4fed0c4512.exe)
+
+running 43 tests
+test chart::tests::a_triangle_covers_the_middles_it_holds ... ok
+test chase::tests::a_look_behind_is_at_once_and_let_go_it_is_as_before ... ok
+test chase::tests::a_pole_passes_and_a_wall_does_not ... ok
+test chase::tests::a_stick_pushed_at_once_turns_the_eyes_without_a_jerk ... ok
+test chart::tests::roads_are_where_they_are ... ok
+test chase::tests::all_the_way_round_by_hand_they_go_back_by_the_shorter_way ... ok
+test chase::tests::moved_by_hand_they_come_back_when_one_drives_and_stay_when_one_stands ... ok
+test chase::tests::put_back_on_the_road_they_are_there_at_once ... ok
+test chase::tests::on_the_spot_it_is_the_car_that_turns_round_its_front_wheels ... ok
+test chase::tests::the_road_is_seen_over_the_roof ... ok
+test chase::tests::backwards_for_a_while_one_looks_there_and_not_to_make_room ... ok
+test errands::tests::every_piece_is_in_one_batch ... ok
+test errands::tests::what_is_near_comes_first_and_everything_comes_once ... ok
+test errands::tests::who_goes_elsewhere_is_followed ... ok
+test kept::tests::lifts_of_another_city_do_not_fit ... ok
+test chase::tests::standing_and_straight_ahead_the_car_is_in_the_middle_and_large_enough ... ok
+test chase::tests::what_nobody_touches_does_not_turn_the_eyes ... ok
+test kept::tests::what_is_put_there_is_found_as_it_was ... ok
+test kept::tests::what_is_damaged_is_as_if_it_were_not_there ... ok
+test kept::tests::with_another_map_one_begins_again ... ok
+test layers::tests::asked_for_a_few_at_a_time_it_says_the_same ... ok
+test layers::tests::the_trim_goes_a_hair_over_what_it_coincides_with ... ok
+test pace::tests::a_quick_card_draws_everything ... ok
+test pace::tests::a_slow_card_draws_less_and_settles ... ok
+test pace::tests::who_does_not_know_does_nothing ... ok
+test parallel::tests::results_come_back_in_order ... ok
+test layers::tests::what_is_under_stays_under ... ok
+test session::tests::a_run_starts_loaded_and_shooting_stops_a_sprint ... ok
+test session::tests::a_shot_at_the_head_brings_the_target_down ... ok
+test session::tests::a_match_in_the_whole_city_needs_no_place ... ok
+test session::tests::a_wall_is_hit_with_its_matter_and_stops_what_is_behind ... ok
+test session::tests::one_drives_from_a_street_near_the_place ... ok
+test session::tests::the_same_inputs_give_the_same_game ... ok
+test session::tests::a_match_is_played_and_played_again ... ok
+test session::tests::unknown_places_are_refused ... ok
+test session::tests::what_a_wreck_costs ... ignored, it measures, it does not check
+test settings::tests::choices_go_around ... ok
+test settings::tests::nonsense_leaves_the_usual ... ok
+test settings::tests::what_is_written_is_read_back ... ok
+test tangents::tests::a_face_without_a_picture_still_has_them ... ok
+test tangents::tests::they_follow_the_picture_even_in_a_mirror ... ok
+test session::tests::the_yard_is_an_arena ... ok
+test chase::tests::on_every_road_the_picture_is_steady_and_the_car_is_in_it ... ok
+
+test result: ok. 42 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.74s
+
+   Doc-tests game_app
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling game-domain v0.1.0 (D:\a\Ariminum_3DGame\Ariminum_3DGame\crates\domain)
+   Compiling game-app v0.1.0 (D:\a\Ariminum_3DGame\Ariminum_3DGame\crates\app)
+   Compiling game-map v0.1.0 (D:\a\Ariminum_3DGame\Ariminum_3DGame\crates\map)
+    Finished `release` profile [optimized] target(s) in 27.64s
+     Running unittests src\lib.rs (target\release\build\game-map/c0405e79f55e4df9\out\game_map-c0405e79f55e4df9.exe)
+
+running 9 tests
+test picture::tests::colours_are_mixed_as_light ... ok
+test picture::tests::every_smaller_copy_is_there ... ok
+test lights::tests::lamps_lanterns_and_floodlights_are_told_apart ... ok
+test picture::tests::every_value_comes_back_from_light ... ok
+test picture::tests::leaves_do_not_vanish_from_afar ... ok
+test picture::tests::what_is_not_a_picture_is_said ... ok
+test walk::tests::a_missing_column_is_said ... ok
+test walk::tests::the_file_is_read_as_the_contract_says ... ok
+test walk::tests::what_is_of_a_thing_is_not_of_the_city ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\auto.rs (target\release\build\game-map/7873d57a6d6a8b9a\out\auto-7873d57a6d6a8b9a.exe)
+
+running 1 test
+test the_model_the_rules_and_the_real_car_are_as_large ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\package.rs (target\release\build\game-map/7ae61941559c026d\out\package-7ae61941559c026d.exe)
+
+running 16 tests
+test a_car_holds_little_of_the_real_city ... ignored, needs the package of the map (GAME_MAP)
+test a_crowd_walks_the_real_city ... ignored, needs the package of the map (GAME_MAP)
+test cars_brake_straight_in_the_real_city ... ignored, needs the package of the map (GAME_MAP)
+test cars_go_around_the_real_city ... ignored, needs the package of the map (GAME_MAP)
+test the_eyes_of_who_drives_in_the_real_city ... ignored, needs the package of the map (GAME_MAP)
+test the_places_and_the_mark_of_a_map_are_known_at_once ... ok
+test the_real_city_is_one_to_play_in ... ignored, needs the package of the map (GAME_MAP)
+test the_real_squares_are_arenas ... ignored, needs the package of the map (GAME_MAP)
+test the_roofs_carry_who_walks_on_them ... ignored, needs the package of the map (GAME_MAP)
+test a_package_becomes_a_city_to_play_in ... ok
+test the_whole_city_is_walked_as_what_is_around_one ... ignored, needs the package of the map (GAME_MAP)
+test an_older_package_has_its_things_in_the_city_as_always ... ok
+test what_the_start_costs ... ignored, needs the package of the map (GAME_MAP)
+test a_parapet_breaks_a_stretch_at_a_time_and_then_stops_nobody ... ok
+test what_cannot_be_read_is_said_in_words ... ok
+test the_things_of_the_street_come_one_by_one_and_leave_the_city ... ok
+
+test result: ok. 6 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests game_map
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
