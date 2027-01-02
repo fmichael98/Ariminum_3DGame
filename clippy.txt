@@ -1,0 +1,7 @@
+    Updating crates.io index
+    Checking game-domain v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/domain)
+    Checking game-app v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/app)
+    Checking game-map v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/map)
+    Checking game-client v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/client)
+    Checking game v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 7.63s
