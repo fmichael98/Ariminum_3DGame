@@ -128,6 +128,8 @@ try {
     return { phase: ariminum.report.phase.at, problem: ariminum.report.city.problem, zone: answer.status }
   })
   check(goes.phase === "playing" && !goes.problem && goes.zone === 200, "chi stava giocando continua nella mappa che aveva")
+  // torna al menu: senza scheda video due pagine che disegnano insieme si tolgono il tempo, e la seconda non risponde
+  await luisa.evaluate(() => window.ariminum.leave())
 
   // chi entra adesso trova la nuova, coi suoi crediti
   const open = () => admin.waitForFunction(() => window.ariminum?.report.phase.at === "menu", null, { timeout: 60_000 })
