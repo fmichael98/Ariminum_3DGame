@@ -72,12 +72,40 @@ impl Drive {
     pub fn from(world: &World, name: &str, at: Vec2, yaw: f32) -> Result<Self, DriveError> {
         let car = Self::on_the_road(world, at, yaw);
         let car = car.ok_or_else(|| DriveError::NoStreet(name.to_owned()))?;
-        Ok(Self {
+        Ok(Self::with(car))
+    }
+
+    fn with(car: Car) -> Self {
+        Self {
             car,
             around: Around::default(),
             afloat: None,
             driven: 0.0,
             tuning: Tuning::default(),
+        }
+    }
+
+    /// A car at a very point and turned so, if there is room for it on level
+    /// ground; otherwise in the nearest street.
+    pub fn just_there(world: &World, name: &str, at: Vec2, yaw: f32) -> Result<Self, DriveError> {
+        let car = Car::parked(world, at, yaw);
+        let stands = world.holds(at)
+            && car.turn().up().y > 0.9
+            && !Self::is_over_water(world, at)
+            && Self::is_on_the_ground(world, &car)
+            && car.has_room(world);
+        if stands {
+            Ok(Self::with(car))
+        } else {
+            Self::from(world, name, at, yaw)
+        }
+    }
+
+    /// Whether no wheel is on the steps of a palace, nor under its portico.
+    fn is_on_the_ground(world: &World, car: &Car) -> bool {
+        (0..4).all(|wheel| {
+            let under = world.walkable().top_support(car.wheel_at(wheel));
+            matches!(under, Support::Ground { .. })
         })
     }
 
@@ -136,13 +164,7 @@ impl Drive {
                 .map(|spot| Car::parked(world, spot.at, Self::outlook(world, spot, yaw)))
                 .filter(|car| car.has_room(world))
         };
-        let flat = |car: &Car| {
-            // Not on the steps of a palace, nor under its portico.
-            (0..4).all(|wheel| {
-                let under = world.walkable().top_support(car.wheel_at(wheel));
-                matches!(under, Support::Ground { .. })
-            })
-        };
+        let flat = |car: &Car| Self::is_on_the_ground(world, car);
         // A street of the map may go through a loggia, where there is no room
         // for who looks at the car from behind.
         let open = |car: &Car| {
@@ -337,6 +359,20 @@ mod tests {
         assert_eq!(drive.street(&world), Some("Via di prova"));
         let far = Drive::from(&world, "Luna", Vec2::new(900.0, 0.0), 0.0);
         assert_eq!(far.err(), Some(DriveError::NoStreet("Luna".to_owned())));
+    }
+
+    #[test]
+    fn one_begins_just_there_if_a_car_fits() {
+        let world = fixtures::world();
+        let start = |at: Vec2| Drive::just_there(&world, "Mio", at, 0.7).map(|drive| drive.car);
+        let yard = Vec2::new(0.0, -8.0);
+        let car = start(yard).expect("a car");
+        assert!(car.at().distance(yard) < 0.05 && (car.yaw() - 0.7).abs() < 1e-4);
+        for taken in [fixtures::STEPS_AT, fixtures::POND_AT, fixtures::FENCE_AT] {
+            let car = start(taken).expect("a street");
+            assert!((car.at().y - fixtures::ROAD_AT.y).abs() < 0.1, "{taken}");
+        }
+        assert!(start(Vec2::new(900.0, 0.0)).is_err(), "out of the city");
     }
 
     #[test]

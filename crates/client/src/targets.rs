@@ -160,31 +160,18 @@ fn set_up(
                     ));
                 }
             });
-        // A foot, or the rail it goes back and forth on.
-        let long = if post.track > 0.0 {
-            post.track * 2.0 / 0.5 + 1.0
-        } else {
-            1.0
-        };
         commands.spawn((
             DespawnOnExit(Screen::Playing),
             Mesh3d(foot.clone()),
             MeshMaterial3d(iron.clone()),
-            Transform::from_translation(to_world(post.at, post.base + 0.0175))
-                .with_rotation(look)
-                .with_scale(Vec3::new(
-                    long,
-                    1.0,
-                    if post.track > 0.0 { 0.45 } else { 1.0 },
-                )),
+            Transform::from_translation(to_world(post.at, post.base + 0.0175)).with_rotation(look),
         ));
     }
     commands.insert_resource(paints);
 }
 
-/// Targets swing on their hinge and go along their rail.
+/// Targets swing on their hinge.
 fn swing(session: Res<Session>, mut targets: Query<(&Silhouette, &mut Transform)>) {
-    let now = session.0.now();
     let Some(range) = session.0.range() else {
         return;
     };
@@ -192,8 +179,7 @@ fn swing(session: Res<Session>, mut targets: Query<(&Silhouette, &mut Transform)
         let Some(target) = range.targets().get(*index) else {
             continue;
         };
-        let foot = target.post.foot(now);
-        transform.translation = to_world(foot, target.post.base + 0.03);
+        transform.translation = to_world(target.post.at, target.post.base + 0.03);
         let down = (1.0 - target.raised()) * core::f32::consts::FRAC_PI_2 * 0.97;
         // Falls backwards, away from who shoots.
         transform.rotation = Quat::from_rotation_y(target.post.yaw) * Quat::from_rotation_x(down);
@@ -246,7 +232,6 @@ mod tests {
             at: Vec2::ZERO,
             base: 0.0,
             yaw: 0.0,
-            track: 0.0,
         };
         let mut target = Target::lying(post);
         target.raise();
@@ -258,7 +243,7 @@ mod tests {
             let inside = corner.lerp(hub, 0.12);
             let ray = Ray::new(Vec3::new(inside.x, inside.y, -5.0), Vec3::Z).expect("a ray");
             let near_neck = (TORSO.2..1.5).contains(&inside.y);
-            assert!(target.met_by(&ray, 0).is_some() || near_neck, "{inside}");
+            assert!(target.met_by(&ray).is_some() || near_neck, "{inside}");
         }
     }
 }

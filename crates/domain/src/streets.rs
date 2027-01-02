@@ -27,6 +27,16 @@ impl Street {
             drivable,
         })
     }
+
+    /// Its name, if it has one.
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    /// Its middle line: two points or more.
+    pub fn line(&self) -> &[Vec2] {
+        &self.line
+    }
 }
 
 /// A point of a street.
@@ -73,6 +83,11 @@ impl Streets {
             all: streets,
             stretches,
         }
+    }
+
+    /// Every street, or part of one.
+    pub fn all(&self) -> &[Street] {
+        &self.all
     }
 
     /// The nearest point of a street within some metres; of one for cars, if

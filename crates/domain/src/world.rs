@@ -156,6 +156,12 @@ impl World {
         self.places.iter().find(|place| place.name == name)
     }
 
+    /// Whether a point is in the city, and not on the lawn beyond it.
+    pub fn holds(&self, at: Vec2) -> bool {
+        let (low, high) = self.walkable.free_places().bounds();
+        at.cmpge(low).all() && at.cmple(high).all()
+    }
+
     /// Where one begins when nobody says otherwise.
     pub fn start(&self) -> Vec2 {
         self.start
