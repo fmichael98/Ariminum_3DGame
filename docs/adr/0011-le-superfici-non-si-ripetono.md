@@ -38,8 +38,12 @@ shader di chi disegna. Il gioco disegnava con i materiali di Bevy così come son
 
 Gli archi non si possono spostare senza romperne il disegno, e la regola nuova la sta scrivendo la mappa. Intanto
 `porphyry`, `porphyry_pointed`, `porphyry_mossy` e `porphyry_painted` hanno il tono lento, chiazze larghe da 5 a 30 metri
-(`chiazze` nella tabella) e lo sporco bruno invece che verde. **Le strisce si vedono ancora.** La regola nuova entra in
-`Way`, in `patterns.rs` e in una `choose` dello shader; la prova ha già la sua riga, con il limite a 1.
+(`chiazze` nella tabella), lo sporco bruno invece che verde, e si **pareggiano** (`pareggia`). Le strisce venivano da lì:
+dove due archi si toccano i giunti sono più fitti e la colonna è dal 5 al 6% più scura; da lontano, quando un cubetto è
+più piccolo di un punto, resta solo quello. Allontanandosi ogni colonna si porta al colore di tutte, e oltre i 4–12 cm
+per punto resta il colore medio, con le chiazze; lo stesso fanno occlusione e ruvidezza. **Le strisce da lontano non si
+vedono più; da vicino e a mezza altezza gli stessi cubetti tornano ancora ogni 6,4 metri.** Quello lo toglie solo la
+regola nuova: entra in `Way`, in `patterns.rs` e in una `choose` dello shader; la prova ha già la sua riga, col limite a 1.
 
 ## Quanto si ripete
 
@@ -47,7 +51,7 @@ Gli archi non si possono spostare senza romperne il disegno, e la regola nuova l
 
 | | Prima | Dopo |
 |---|---|---|
-| Porfido ad archi (provvisorio) | 1,00 | 0,93 |
+| Porfido ad archi (provvisorio) | 1,00 | 0,92 |
 | Coppi | 1,00 | 0,43 |
 | Mattoni | 1,00 | 0,24 |
 | Intonaco | 1,00 | 0,08 |

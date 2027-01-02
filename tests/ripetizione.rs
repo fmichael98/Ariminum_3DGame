@@ -36,7 +36,13 @@ const SURFACES: [(&str, f32, [f32; 2]); 6] = [
 /// forty or fifty metres up.
 const PIECE: (f32, u32) = (25.6, 512);
 
-/// A picture with marks at random, and its smaller copies.
+/// The width of an arc of porphyry, in metres: four in a picture.
+const ARC: f32 = 1.6;
+/// How much of the stripes between an arc and the next may be seen.
+const STRIPES: f32 = 0.02;
+
+/// A picture with marks at random, and its smaller copies; that of porphyry
+/// is darker where an arc meets the next.
 fn invented(seed: u64) -> Picture {
     let side = 256_usize;
     let mut rng = DetRng::new(seed);
@@ -52,6 +58,12 @@ fn invented(seed: u64) -> Picture {
                     light[at(y, down) as usize * side + at(x, right) as usize] += dark;
                 }
             }
+        }
+    }
+    if seed == 0 {
+        let arc = side / 4;
+        for (at, one) in light.iter_mut().enumerate() {
+            *one *= if at % arc < arc / 6 { 0.85 } else { 1.0 };
         }
     }
     let mut pixels: Vec<u8> = Vec::new();
@@ -135,6 +147,21 @@ fn repeats(swatches: &Swatches) -> Vec<f32> {
     SURFACES.iter().enumerate().map(of).collect()
 }
 
+/// How much darker the darkest column of an arc of porphyry is than the
+/// lightest: a part of its light. Over the whole piece, arc upon arc.
+fn stripes(swatches: &Swatches) -> f32 {
+    let (metres, pixels) = PIECE;
+    let chord = (ARC / metres * pixels as f32).round() as usize;
+    let mut columns = vec![(0.0_f32, 0.0_f32); chord];
+    for (at, light) in swatches.light[0].iter().enumerate() {
+        let column = &mut columns[at % swatches.side % chord];
+        (column.0, column.1) = (column.0 + light, column.1 + 1.0);
+    }
+    let means = || columns.iter().map(|(sum, count)| sum / count);
+    let (low, high) = (means().fold(1.0, f32::min), means().fold(0.0, f32::max));
+    (high - low) / high
+}
+
 #[test]
 fn from_afar_no_surface_is_seen_to_come_back() {
     let map = std::env::var_os("ARIMINUM_MAPPA").map(PathBuf::from);
@@ -159,6 +186,13 @@ fn from_afar_no_surface_is_seen_to_come_back() {
                 .expect("a picture");
         }
     }
+    let (seen, left) = (stripes(&before), stripes(&after));
+    println!("strisce del porfido: prima {seen:.3}  dopo {left:.3}");
+    assert!(seen > 1.5 * STRIPES, "there are stripes, as it is: {seen}");
+    assert!(
+        left < STRIPES,
+        "the arcs of porphyry are seen as stripes: {left}"
+    );
     let (before, after) = (repeats(&before), repeats(&after));
     for (((name, _, most), before), after) in SURFACES.iter().zip(&before).zip(&after) {
         println!("{name:12} prima {before:.2}  dopo {after:.2}");
