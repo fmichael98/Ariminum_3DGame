@@ -7,6 +7,7 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::Pressed;
 use bevy::ui_widgets::Button;
+use bevy::window::PrimaryWindow;
 use game_app::atlas::{Berth, LONGEST, Stand};
 use game_app::settings::Somewhere;
 
@@ -14,7 +15,7 @@ use crate::config::Choices;
 use crate::flow::{Screen, Session, Step};
 use crate::look::{Fonts, key_cap, palette, written};
 use crate::marks::Marks;
-use crate::menu::{Chosen, Kept, MenuSet, Page};
+use crate::menu::{Chosen, Kept, MenuSet, Page, Pointer};
 use crate::{pad, text};
 
 /// The letters one chooses from, row by row.
@@ -160,14 +161,18 @@ impl Plugin for NamingPlugin {
 fn hands(
     mut typed: MessageReader<KeyboardInput>,
     (keys, pads): (Res<ButtonInput<KeyCode>>, Query<&Gamepad>),
-    caps: Query<(Ref<Hovered>, &Cap)>,
+    (caps, window): (
+        Query<(Ref<Hovered>, &Cap)>,
+        Single<&Window, With<PrimaryWindow>>,
+    ),
     pressed: Query<&Cap, Added<Pressed>>,
     mut naming: ResMut<Naming>,
     mut page: ResMut<Page>,
     (mut marks, mut choices): (ResMut<Marks>, ResMut<Choices>),
     (mut chosen, kept): (ResMut<Chosen>, Option<Res<Kept>>),
-    mut stick: Local<IVec2>,
+    (mut stick, mut pointer): (Local<IVec2>, Local<Pointer>),
 ) {
+    let by_mouse = pointer.moves(window.physical_cursor_position());
     let flick = pad::flicked(&pads, &mut stick);
     if page.is_changed() {
         // The key that opened the page is not a letter of the name.
@@ -195,7 +200,7 @@ fn hands(
         naming.go(by);
     }
     for (hovered, cap) in &caps {
-        if hovered.get() && hovered.is_changed() {
+        if by_mouse && hovered.get() && hovered.is_changed() {
             naming.at = (cap.0, cap.1);
         }
     }

@@ -241,6 +241,30 @@ fn pause(
 /// often, in seconds.
 const HELD: (f32, f32) = (0.38, 0.055);
 
+/// Whether it is the mouse that moves, and not the page under it: when a
+/// page opens, or the window has another size, something else comes under a
+/// mouse that nobody touches, and must not be chosen.
+#[derive(Debug, Default)]
+pub(crate) struct Pointer {
+    last: Option<Vec2>,
+    /// Frames since it moved: what is under it is known a little later.
+    still: u32,
+}
+
+impl Pointer {
+    pub(crate) fn moves(&mut self, now: Option<Vec2>) -> bool {
+        // Seen for the first time, it has not moved.
+        let moved = self.last.zip(now).is_some_and(|(last, now)| last != now);
+        self.last = now.or(self.last);
+        self.still = if moved {
+            0
+        } else {
+            self.still.saturating_add(1)
+        };
+        self.still <= 2
+    }
+}
+
 /// What keys and pad ask of a page in a frame.
 #[derive(Debug, Default)]
 struct Hand {
@@ -411,13 +435,14 @@ fn hands(
     (keys, pads, time): (Res<ButtonInput<KeyCode>>, Query<&Gamepad>, Res<Time<Real>>),
     lines: Query<(Ref<Hovered>, &Row)>,
     pressed: Query<(Option<&Row>, Option<&Arrow>, Option<&Segment>), Added<Pressed>>,
-    given: Given,
+    (given, window): (Given, Single<&Window, With<PrimaryWindow>>),
     (choices, marks, page): (Res<Choices>, Res<Marks>, Res<Page>),
     mut chosen: ResMut<Chosen>,
     mut wish: ResMut<Wish>,
-    mut holding: Local<Holding>,
+    (mut holding, mut pointer): (Local<Holding>, Local<Pointer>),
 ) {
     wish.0 = None;
+    let by_mouse = pointer.moves(window.physical_cursor_position());
     let hand = Hand::now(&keys, &pads, &mut holding.stick);
     let rows = page.rows(&given.seat(&choices, &marks, &chosen));
     if rows.is_empty() || page.is_changed() {
@@ -425,7 +450,8 @@ fn hands(
     }
     for (hovered, row) in &lines {
         // The mouse chooses when it moves, not when it lies there.
-        if hovered.get()
+        if by_mouse
+            && hovered.get()
             && hovered.is_changed()
             && let Some(line) = rows.iter().position(|one| one == row)
         {
@@ -644,6 +670,22 @@ mod tests {
         assert_eq!(change(berth, &seat, Page::Places), Change::Column(0));
         let nothing = change(Ask::Do(Row::Volume), &seat, sound);
         assert_eq!(nothing, Change::Nothing, "a bar is not pressed");
+    }
+
+    #[test]
+    fn a_mouse_that_lies_still_chooses_nothing() {
+        let mut pointer = Pointer::default();
+        let at = |x: f32| Some(Vec2::new(x, 9.0));
+        // Where it is when a page opens says nothing.
+        for _ in 0..4 {
+            pointer.moves(at(1.0));
+        }
+        assert!(!pointer.moves(at(1.0)));
+        assert!(pointer.moves(at(2.0)) && pointer.moves(at(2.0)));
+        pointer.moves(at(2.0));
+        assert!(!pointer.moves(at(2.0)));
+        // Out of the window and back where it was.
+        assert!(!pointer.moves(None) && !pointer.moves(at(2.0)));
     }
 
     #[test]
