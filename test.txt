@@ -1,0 +1,71 @@
+   Compiling game-domain v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/domain)
+   Compiling game-app v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/app)
+   Compiling game-client v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/client)
+   Compiling game-map v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/map)
+   Compiling game v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame)
+    Finished `release` profile [optimized] target(s) in 36.37s
+     Running unittests src/main.rs (target/release/build/game/38afaab0af432744/out/game-38afaab0af432744)
+
+running 3 tests
+test drawer::tests::what_is_put_in_is_found_again ... ok
+test folder::tests::what_is_kept_is_found_by_its_name ... ok
+test larder::tests::a_shelf_keeps_what_it_is_given_until_another_takes_its_place ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/release/build/game-client/ba9b900df54c3346/out/game_client-ba9b900df54c3346)
+
+running 44 tests
+test car::tests::the_model_goes_the_way_the_car_goes ... ok
+test chase::tests::a_crown_in_front_of_the_car_is_found_and_one_aside_is_not ... ok
+test city::tests::leaves_have_holes_and_unknown_surfaces_are_just_drawn ... ok
+test city::tests::only_flat_ground_shades_nothing ... ok
+test city::tests::a_window_is_lit_whole_and_always_the_same ... ok
+test city::tests::vertices_are_packed_as_far_as_nothing_is_lost ... ok
+test city::tests::the_relief_lies_as_the_engine_would_lay_it ... ok
+test city::tests::a_city_comes_whole_a_little_at_a_time ... ok
+test engine::tests::a_loop_closes_on_itself ... ok
+test city::tests::the_panes_shine_and_the_frame_does_not ... ok
+test engine::tests::no_loop_is_bent_until_it_is_something_else ... ok
+test engine::tests::every_voice_has_its_files ... ok
+test engine::tests::the_loops_of_the_engine_take_turns ... ok
+test flow::tests::a_click_shorter_than_a_step_is_not_lost_and_counts_once ... ok
+test flow::tests::nothing_shakes_while_the_game_waits ... ok
+test flow::tests::the_eyes_are_drawn_between_two_steps ... ok
+test gun::tests::a_hump_is_flat_outside_and_full_inside ... ok
+test gun::tests::a_picture_gets_its_smaller_copies_once ... ok
+test menu::tests::credits_are_read_without_their_marks ... ok
+test menu::tests::every_line_has_a_name_and_every_choice_a_value ... ok
+test models::tests::solids_are_closed_and_look_out ... ok
+test night::tests::dark_and_bright_light_survive_the_packing ... ok
+test night::tests::the_moon_is_the_brightest_thing_and_the_faces_meet ... ok
+test models::tests::every_gun_is_solid_and_shoots_from_its_front ... ok
+test pad::tests::a_worn_stick_does_not_steer ... ok
+test pad::tests::a_worn_stick_does_not_turn_the_eyes ... ok
+test pad::tests::the_stick_is_finer_in_the_middle_and_whole_at_the_end ... ok
+test people::tests::half_the_clips_are_for_the_legs_and_their_parts_make_one ... ok
+test people::tests::legs_go_where_the_body_goes ... ok
+test sound::tests::a_recording_takes_the_place_of_what_is_made_here ... ok
+test flow::tests::what_moves_is_drawn_between_two_steps_and_what_goes_home_is_left_alone ... ok
+test sound::tests::what_is_far_is_fainter_but_heard ... ok
+test sound::tests::low_and_high_filters_do_what_they_say ... ok
+test spyglass::tests::the_wheel_changes_the_power_within_its_ends ... ok
+test street::tests::leaves_give_way_to_both_sides_and_those_far_do_not_move ... ok
+test targets::tests::what_is_drawn_is_what_is_hit ... ok
+test tape::tests::only_the_last_moments_are_remembered ... ok
+test text::tests::everybody_has_a_name_of_their_own ... ok
+test text::tests::the_board_counts_kills_and_deaths ... ok
+test text::tests::the_clock_and_the_result_are_written ... ok
+test tuner::tests::a_tuning_is_kept_changed_and_found_again ... ok
+test tuner::tests::every_group_has_its_lines ... ok
+test sound::tests::a_sound_is_a_whole_wav_file_that_ends_in_silence ... ok
+test impact::tests::every_matter_has_a_mark_of_its_way_of_breaking ... ok
+
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests game_client
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
