@@ -1,0 +1,98 @@
+   Compiling game-domain v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/domain)
+   Compiling game-app v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/app)
+   Compiling game-client v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/client)
+   Compiling game-map v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/map)
+   Compiling game v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame)
+    Finished `release` profile [optimized] target(s) in 43.25s
+     Running unittests src/main.rs (target/release/build/game/38afaab0af432744/out/game-38afaab0af432744)
+
+running 2 tests
+test drawer::tests::what_is_put_in_is_found_again ... ok
+test larder::tests::a_shelf_keeps_what_it_is_given_until_another_takes_its_place ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ripetizione.rs (target/release/build/game/20cc90872faba6d9/out/ripetizione-20cc90872faba6d9)
+
+running 1 test
+[2m2027-01-02T15:00:31.035621Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "Linux (Ubuntu 24.04)", kernel: "7.0.0-1020-azure", cpu: "AMD EPYC 9V74 80-Core Processor", core_count: "2", memory: "15.6 GiB" }
+[2m2027-01-02T15:00:34.051406Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "llvmpipe (LLVM 20.1.2, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, device_pci_bus_id: "", driver: "llvmpipe", driver_info: "Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)", backend: Vulkan, subgroup_min_size: 8, subgroup_max_size: 8, transient_saves_memory: Some(false), limit_bucket: None }
+[2m2027-01-02T15:00:34.051434Z[0m [33m WARN[0m [2mbevy_render::renderer[0m[2m:[0m The selected adapter is using a driver that only supports software rendering. This is likely to be very slow. See https://bevy.org/learn/errors/b0006/
+[2m2027-01-02T15:00:35.197936Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2027-01-02T15:00:35.197979Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2027-01-02T15:00:35.209692Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 418v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+[2m2027-01-02T15:00:38.335616Z[0m [31mERROR[0m [2mbevy_log[0m[2m:[0m Could not set global logger and tracing subscriber as they are already set. Consider disabling LogPlugin.
+[2m2027-01-02T15:00:38.336107Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "Linux (Ubuntu 24.04)", kernel: "7.0.0-1020-azure", cpu: "AMD EPYC 9V74 80-Core Processor", core_count: "2", memory: "15.6 GiB" }
+[2m2027-01-02T15:00:38.336365Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2027-01-02T15:00:38.347137Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "llvmpipe (LLVM 20.1.2, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, device_pci_bus_id: "", driver: "llvmpipe", driver_info: "Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)", backend: Vulkan, subgroup_min_size: 8, subgroup_max_size: 8, transient_saves_memory: Some(false), limit_bucket: None }
+[2m2027-01-02T15:00:38.347155Z[0m [33m WARN[0m [2mbevy_render::renderer[0m[2m:[0m The selected adapter is using a driver that only supports software rendering. This is likely to be very slow. See https://bevy.org/learn/errors/b0006/
+[2m2027-01-02T15:00:38.377369Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2027-01-02T15:00:38.384476Z[0m [33m WARN[0m [2mbevy_core_pipeline::tonemapping[0m[2m:[0m Camera 418v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`.
+strisce del porfido, con la regola: prima 0.009  dopo 0.008
+strisce del porfido, pacchetto vecchio: prima 0.137  dopo 0.028
+porphyry     prima 1.00  dopo 0.69
+roof_tiles   prima 1.00  dopo 0.01
+brick        prima 1.00  dopo 0.23
+plaster      prima 1.00  dopo 0.21
+slabs        prima 1.00  dopo 0.04
+asphalt      prima 1.00  dopo 0.27
+porphyry     prima 1.00  dopo 0.99
+test from_afar_no_surface_is_seen_to_come_back ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.61s
+
+     Running unittests src/lib.rs (target/release/build/game-client/ba9b900df54c3346/out/game_client-ba9b900df54c3346)
+
+running 43 tests
+test car::tests::the_model_goes_the_way_the_car_goes ... ok
+test city::tests::leaves_have_holes_and_unknown_surfaces_are_just_drawn ... ok
+test city::tests::a_window_is_lit_whole_and_always_the_same ... ok
+test city::tests::only_flat_ground_shades_nothing ... ok
+test city::tests::the_panes_shine_and_the_frame_does_not ... ok
+test city::tests::vertices_are_packed_as_far_as_nothing_is_lost ... ok
+test engine::tests::every_voice_has_its_files ... ok
+test city::tests::the_relief_lies_as_the_engine_would_lay_it ... ok
+test engine::tests::no_loop_is_bent_until_it_is_something_else ... ok
+test engine::tests::the_loops_of_the_engine_take_turns ... ok
+test flow::tests::a_click_shorter_than_a_step_is_not_lost_and_counts_once ... ok
+test flow::tests::nothing_shakes_while_the_game_waits ... ok
+test city::tests::a_city_comes_whole_a_little_at_a_time ... ok
+test flow::tests::the_eyes_are_drawn_between_two_steps ... ok
+test gun::tests::a_hump_is_flat_outside_and_full_inside ... ok
+test engine::tests::a_loop_closes_on_itself ... ok
+test gun::tests::a_picture_gets_its_smaller_copies_once ... ok
+test flow::tests::what_moves_is_drawn_between_two_steps_and_what_goes_home_is_left_alone ... ok
+test menu::tests::credits_are_read_without_their_marks ... ok
+test menu::tests::every_line_has_a_name_and_every_choice_a_value ... ok
+test models::tests::solids_are_closed_and_look_out ... ok
+test models::tests::every_gun_is_solid_and_shoots_from_its_front ... ok
+test night::tests::dark_and_bright_light_survive_the_packing ... ok
+test night::tests::the_moon_is_the_brightest_thing_and_the_faces_meet ... ok
+test pad::tests::a_worn_stick_does_not_turn_the_eyes ... ok
+test pad::tests::the_stick_is_finer_in_the_middle_and_whole_at_the_end ... ok
+test pad::tests::a_worn_stick_does_not_steer ... ok
+test people::tests::half_the_clips_are_for_the_legs_and_their_parts_make_one ... ok
+test people::tests::legs_go_where_the_body_goes ... ok
+test sound::tests::a_recording_takes_the_place_of_what_is_made_here ... ok
+test sound::tests::low_and_high_filters_do_what_they_say ... ok
+test sound::tests::what_is_far_is_fainter_but_heard ... ok
+test street::tests::leaves_give_way_to_both_sides_and_those_far_do_not_move ... ok
+test spyglass::tests::the_wheel_changes_the_power_within_its_ends ... ok
+test targets::tests::what_is_drawn_is_what_is_hit ... ok
+test text::tests::a_version_says_what_it_knows ... ok
+test text::tests::everybody_has_a_name_of_their_own ... ok
+test text::tests::the_board_counts_kills_and_deaths ... ok
+test text::tests::the_clock_and_the_result_are_written ... ok
+test swatch::tests::what_comes_back_is_like_itself_and_what_does_not_is_not ... ok
+test weave::tests::a_surface_has_its_pictures_and_knows_if_it_is_in_relief ... ok
+test impact::tests::every_matter_has_a_mark_of_its_way_of_breaking ... ok
+test sound::tests::a_sound_is_a_whole_wav_file_that_ends_in_silence ... ok
+
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests game_client
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
