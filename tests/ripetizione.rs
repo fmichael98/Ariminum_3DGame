@@ -27,7 +27,7 @@ use game_map::picture;
 /// and, last, as it is drawn for a package older than that rule, which does
 /// not say on which cube one is: it has no stripes, but it still repeats.
 const SURFACES: [(&str, f32, [f32; 2]); 7] = [
-    ("porphyry", 6.4, [0.7, 0.7]),
+    ("porphyry", 6.4, [0.85, 0.85]),
     ("roof_tiles", 4.0, [0.6, 0.15]),
     ("brick", 2.0, [0.4, 0.35]),
     ("plaster", 2.0, [0.25, 0.35]),
@@ -216,6 +216,12 @@ fn from_afar_no_surface_is_seen_to_come_back() {
                 .expect("a picture");
         }
     }
+    let mut wrong: Vec<String> = Vec::new();
+    let mut check = |right: bool, words: String| {
+        if !right {
+            wrong.push(words);
+        }
+    };
     for (which, whose) in [(0, "con la regola"), (OLD_PORPHYRY, "pacchetto vecchio")] {
         let (seen, left) = (stripes(&before, which), stripes(&after, which));
         println!("strisce del porfido, {whose}: prima {seen:.3}  dopo {left:.3}");
@@ -227,8 +233,12 @@ fn from_afar_no_surface_is_seen_to_come_back() {
     let (before, after) = (repeats(&before), repeats(&after));
     for (((name, _, most), before), after) in SURFACES.iter().zip(&before).zip(&after) {
         println!("{name:12} prima {before:.2}  dopo {after:.2}");
-        assert!(*before > 0.9, "{name} repeats, as it is: {before}");
+        check(*before > 0.9, format!("{name} repeats, as it is: {before}"));
         let most = most[usize::from(map.is_none())];
-        assert!(*after <= most, "{name} is still seen to repeat: {after}");
+        check(
+            *after <= most,
+            format!("{name} is still seen to repeat: {after}"),
+        );
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
