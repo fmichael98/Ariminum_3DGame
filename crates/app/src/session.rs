@@ -9,7 +9,8 @@ use std::sync::Arc;
 
 use game_domain::around::Around;
 use game_domain::body::{Body, Moves};
-use game_domain::car::{Pedals, Tyres};
+use game_domain::car::Pedals;
+use game_domain::car::tuning::Tuning;
 use game_domain::drive::{Drive, DriveError};
 use game_domain::event::PLAYER;
 pub use game_domain::event::{Event, MatchEvent, Struck, ThingEvent, Who};
@@ -24,6 +25,7 @@ use glam::Vec2;
 use thiserror::Error;
 
 use crate::parallel;
+use crate::reel::{Act, Reel, Tape};
 use crate::settings::EVERYWHERE;
 
 /// What the player asks for in one step.
@@ -99,6 +101,9 @@ enum Game {
     Drive {
         me: Fighter,
         drive: Box<Drive>,
+        /// The last moments, written down; `None` when it is a tape that
+        /// drives.
+        reel: Option<Reel>,
     },
 }
 
@@ -182,6 +187,7 @@ impl Session {
         Ok(Game::Drive {
             me: Fighter::new(world, car.at(), car.yaw(), seed),
             drive: Box::new(drive),
+            reel: Some(Reel::default()),
         })
     }
 
@@ -264,8 +270,11 @@ impl Session {
     /// Puts the player at the range, or the car, somewhere else: for looking
     /// around and for pictures. Nobody moves in a match but on their legs.
     pub fn stand_at(&mut self, at: Vec2, yaw: f32, pitch: f32) {
-        if let Game::Drive { drive, .. } = &mut self.game {
+        if let Game::Drive { drive, reel, .. } = &mut self.game {
             drive.stand_at(&self.world, at, yaw);
+            if let Some(reel) = reel {
+                *reel = Reel::default();
+            }
         }
         if let Game::Range { me, .. } = &mut self.game {
             me.stand_at(&self.world, at, yaw);
@@ -278,17 +287,72 @@ impl Session {
         }
     }
 
-    /// Puts other tyres on the car, if one drives.
-    pub fn fit(&mut self, tyres: Tyres) {
-        if let Game::Drive { drive, .. } = &mut self.game {
-            drive.fit(tyres);
+    /// Makes the car drive in another way, if one drives.
+    pub fn fit(&mut self, tuning: Tuning) {
+        if let Game::Drive { drive, reel, .. } = &mut self.game
+            && *drive.car().tuning() != tuning
+        {
+            drive.fit(tuning);
+            if let Some(reel) = reel {
+                reel.note(Act::Fit(tuning));
+            }
         }
+    }
+
+    /// The last moments of who drives, to be driven again.
+    pub fn tape(&self) -> Option<Tape> {
+        match &self.game {
+            Game::Drive { reel, .. } => reel.as_ref()?.tape(),
+            Game::Range { .. } | Game::Skirmish(_) => None,
+        }
+    }
+
+    /// A game that begins where a tape does: what happens then is told by
+    /// [`act`](Self::act), and by nobody else.
+    pub fn of_a_tape(world: Arc<World>, tape: &Tape) -> Option<Self> {
+        let drive = tape.start()?;
+        let car = drive.car();
+        Some(Self {
+            game: Game::Drive {
+                me: Fighter::new(&world, car.at(), car.yaw(), 0),
+                drive: Box::new(drive),
+                reel: None,
+            },
+            now: 0,
+            events: Vec::new(),
+            world: world.as_built(),
+            town: world,
+        })
+    }
+
+    /// Does what a tape tells; `true` if it was a step.
+    pub fn act(&mut self, act: Act) -> bool {
+        match act {
+            Act::Fit(tuning) => self.fit(tuning),
+            Act::Anew => {
+                if let Game::Drive { drive, .. } = &mut self.game {
+                    drive.anew();
+                }
+            }
+            Act::Step(pedals, back) => {
+                self.step(&Input {
+                    pedals,
+                    back,
+                    ..Input::default()
+                });
+                return true;
+            }
+        }
+        false
     }
 
     /// Throws the car over, if one drives: for pictures.
     pub fn throw_over(&mut self) {
-        if let Game::Drive { drive, .. } = &mut self.game {
+        if let Game::Drive { drive, reel, .. } = &mut self.game {
             drive.throw_over();
+            if let Some(reel) = reel {
+                *reel = Reel::default();
+            }
         }
     }
 
@@ -310,7 +374,14 @@ impl Session {
                 game.step(&self.world, &input.moves, input.hands, &mut self.events);
                 game.settle(&mut self.world, &mut happened);
             }
-            Game::Drive { me, drive } => {
+            Game::Drive { me, drive, reel } => {
+                if let Some(reel) = reel {
+                    if reel.is_next(drive, &self.world) {
+                        drive.anew();
+                        reel.begin(drive);
+                    }
+                    reel.note(Act::Step(input.pedals, input.back));
+                }
                 let mut said = Vec::new();
                 drive.step(&self.world, &input.pedals, input.back, &mut said);
                 drive.settle(&mut self.world, &mut happened);

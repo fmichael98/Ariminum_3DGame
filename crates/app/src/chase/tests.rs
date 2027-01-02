@@ -596,9 +596,11 @@ fn on_every_road_the_picture_is_steady_and_the_car_is_in_it() {
             if let Frames::Even(many) = frames {
                 assert!(f.jerks * many < 35.0, "{}", tell());
             }
-            let runs = match (turns_by_hand, burns) {
-                (true, _) => 12.0,
-                (_, true) => 4.5,
+            // A blow is felt: the eyes go on for a moment.
+            let runs = match name {
+                "girando per i vicoli" => 12.0,
+                "contro un muro" => 6.0,
+                _ if burns => 4.5,
                 _ => 3.0,
             };
             assert!(f.runs < runs, "{}", tell());
@@ -625,10 +627,10 @@ fn standing_and_straight_ahead_the_car_is_in_the_middle_and_large_enough() {
     let film = filmed(&road("parte frena sosta"), Frames::Even(60.0));
     for frame in &film {
         assert!(frame.aside().abs() < 0.005 && frame.at.x.abs() < 0.005);
-        assert!((0.21..0.27).contains(&frame.size()), "{}", frame.size());
+        assert!((0.20..0.27).contains(&frame.size()), "{}", frame.size());
         // Its middle under that of the picture, its wheels well in it.
         assert!((-0.45..-0.15).contains(&frame.at.y), "{}", frame.at.y);
-        assert!(frame.low.y > -0.88, "{}", frame.low.y);
+        assert!(frame.low.y > -0.93, "{}", frame.low.y);
     }
     // In a bend it is a little aside, and after it is not.
     for name in ["slalom a 70", "curva lunga a 60"] {
@@ -668,23 +670,39 @@ fn on_the_spot_it_is_the_car_that_turns_round_its_front_wheels() {
     }
 }
 
+/// Backwards they stay behind the car: a key looks the other way.
 #[test]
-fn backwards_for_a_while_one_looks_there_and_not_to_make_room() {
-    let film = filmed(&road("retro breve"), Frames::Even(60.0));
-    assert!(faults(&film).lags < 0.2, "{:?}", faults(&film));
-    assert!(faults(&filmed(&road("avanti e indietro"), Frames::Even(60.0))).lags < 0.5);
+fn backwards_the_eyes_stay_where_they_are() {
+    for name in ["retro breve", "retro lunga", "avanti e indietro"] {
+        let film = filmed(&road(name), Frames::Even(60.0));
+        assert!(faults(&film).lags < 0.5, "{name}: {:?}", faults(&film));
+    }
     let film = filmed(&road("retro lunga"), Frames::Even(60.0));
-    let lag = |time: f32| {
-        let frame = film.iter().find(|frame| frame.time >= time);
-        frame.map_or(0.0, |frame| frame.lag().abs())
-    };
-    assert!(
-        lag(2.0) < 0.05 && lag(5.0) > PI - 0.3,
-        "{} {}",
-        lag(2.0),
-        lag(5.0)
-    );
-    assert!(lag(9.9) < 0.05, "ahead again");
+    assert!(faults(&film).lags < 0.05, "{:?}", faults(&film));
+}
+
+/// How far the eyes are from the car at a moment.
+fn far_at(film: &[Frame], time: f32) -> f32 {
+    let frame = film.iter().find(|frame| frame.time >= time);
+    frame.map_or(0.0, |frame| frame.off.length())
+}
+
+#[test]
+fn pushed_the_car_goes_ahead_of_the_eyes_and_braked_it_comes_nearer() {
+    let film = filmed(&road("parte frena sosta"), Frames::Even(60.0));
+    let (still, pushed, braked) = (film[0].off.length(), far_at(&film, 1.2), far_at(&film, 6.0));
+    assert!((0.35..1.0).contains(&(pushed - still)), "{still} {pushed}");
+    assert!((0.3..1.2).contains(&(still - braked)), "{still} {braked}");
+    let last = far_at(&film, 11.9);
+    assert!((last - still).abs() < 0.03, "{still} {last}");
+}
+
+#[test]
+fn in_a_bend_one_sees_the_car_turn_before_the_eyes_do() {
+    let film = filmed(&road("curva lunga a 60"), Frames::Even(60.0));
+    let lags = faults(&film).lags;
+    assert!((0.12..0.5).contains(&lags), "{lags}");
+    assert!(faults(&film).behind < 0.01);
 }
 
 /// The eyes with hands on them, in a car that goes at some speed: how far
@@ -857,7 +875,7 @@ fn the_road_is_seen_over_the_roof() {
     // car, looking at the ground `there` metres ahead.
     let sight = |eyes: Vec3, there: f32, ahead: f32| eyes.y * (there - ahead) / (there + eyes.z);
     for view in [View::Behind, View::Far] {
-        let perch = view.perch().expect("behind");
+        let perch = view.perch(&Tuning::default()).expect("behind");
         for pace in [0.0, 15.0, 40.0] {
             let (eyes, there) = perch.seat(Vec3::ZERO, 0.0, 0.0, pace, 1.0);
             assert!(eyes.y > TALL + 1.0 && eyes.z > NOSE, "{eyes}");

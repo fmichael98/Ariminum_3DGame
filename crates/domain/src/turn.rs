@@ -37,6 +37,16 @@ impl Turn {
         .sound()
     }
 
+    /// The very same one [`xyzw`](Self::xyzw) told, to the last bit; `None` if
+    /// it is no turn.
+    pub fn exactly([x, y, z, w]: [f32; 4]) -> Option<Self> {
+        let long = x * x + y * y + z * z + w * w;
+        ((long - 1.0).abs() < 1e-2).then_some(Self {
+            axis: Vec3::new(x, y, z),
+            w,
+        })
+    }
+
     /// The same four numbers.
     pub fn xyzw(self) -> [f32; 4] {
         [self.axis.x, self.axis.y, self.axis.z, self.w]

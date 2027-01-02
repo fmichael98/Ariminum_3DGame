@@ -8,8 +8,9 @@
 //!
 //! On top of it there are the helps of an arcade game, or it is hard work on
 //! a keyboard: hands that take their time, a wheel that never asks the tyres
-//! for more than they have, and that turns into a slide by itself.
-//! `docs/GUIDA.md` says why every number is what it is. Measures are those of
+//! for much more than they have, and that turns into a slide by itself. How
+//! much of each is a [`Tuning`]. `docs/GUIDA.md` says why every number is what
+//! it is. Measures are those of
 //! a compact off-roader of the early 2000s, the same as
 //! `assets/veicoli/rav4.glb`.
 
@@ -24,9 +25,11 @@ use crate::walkable::{STEP_RISE, Stature};
 use crate::world::World;
 
 mod springs;
+pub mod state;
+pub mod tuning;
 mod tyres;
 
-pub use tyres::Tyres;
+use tuning::{Knob, Tuning};
 
 #[cfg(test)]
 mod measures;
@@ -102,14 +105,37 @@ const STILL: (f32, f32) = (0.3, 0.3);
 /// stiller: leaning on an edge it takes its time before it falls.
 const SLEEPS: u32 = TICK_RATE / 2;
 const STILLER: f32 = 0.05;
+/// Slower than this, in metres per second, a wall does not throw it back.
+const BOUNCES_FROM: f32 = 1.5;
+/// How quickly a blow is forgotten, per second.
+const SHOCK_FADES: f32 = 5.0;
+/// The body as one sees it on its springs: how quickly it goes to and fro, in
+/// radians per second, how soon it settles (1: never past it), and how much
+/// more than its own weight can push it.
+const SWAYS: f32 = 10.0;
+const SETTLES: f32 = 0.6;
+const LURCHES: f32 = 2.2;
 /// How long it lies still before somebody puts it back on its wheels.
 pub const PUT_BACK_AFTER: u32 = 3 * TICK_RATE;
+
+/// What the hands steer with. A key is all or nothing, and it is the wheel
+/// that takes its time; a stick already says how much.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum By {
+    /// A stick, or whoever knows how much to steer.
+    #[default]
+    Stick,
+    /// Keys.
+    Keys,
+}
 
 /// What hands and feet ask of the car.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Pedals {
     /// To the right (+) or to the left (−).
     pub steer: Axis,
+    /// With what.
+    pub by: By,
     /// The accelerator: from 0 to 1.
     pub gas: Axis,
     /// The brake, from 0 to 1; standing, it goes backwards. With the
@@ -210,7 +236,9 @@ pub struct Car {
     mass: Mass,
     /// Which way it looked when that last made sense.
     yaw: f32,
-    /// How far the wheel in the hands is turned to the right, from −1 to 1.
+    /// How far the hands have got to the right, from −1 to 1, and how much of
+    /// it the wheel turns: a short touch of a key is little.
+    hands: f32,
     helm: f32,
     /// How far the front wheels are turned to the right.
     steer: f32,
@@ -230,7 +258,15 @@ pub struct Car {
     braking: bool,
     /// Where in one of its pulses the pressure is, when the wheels would lock.
     pulse: f32,
-    tyres: Tyres,
+    tuning: Tuning,
+    /// How much the tail slides because one wants it to, from −1, round a bend
+    /// to the left, to 1, to the right.
+    skid: f32,
+    /// How the body is seen leaning, to the right and nose up, over what its
+    /// springs do, and how quickly that changes.
+    leans: [Vec2; 2],
+    /// What is left of the last blow, in metres per second.
+    shock: f32,
     /// The front wheels are held and the rear ones spin: how much, from 0 to 1.
     burning: f32,
     /// Some of it is in a hedge.
@@ -268,6 +304,7 @@ impl Car {
         let mut car = Self {
             mass: Mass::still(to_world(at, height) + turn.up() * WEIGHT_AT, turn),
             yaw,
+            hands: 0.0,
             helm: 0.0,
             steer: 0.0,
             gear: 0,
@@ -280,7 +317,10 @@ impl Car {
             brake: 0.0,
             braking: false,
             pulse: 0.0,
-            tyres: Tyres::default(),
+            tuning: Tuning::default(),
+            skid: 0.0,
+            leans: [Vec2::ZERO; 2],
+            shock: 0.0,
             burning: 0.0,
             in_leaves: false,
             scrapes: false,
@@ -300,9 +340,25 @@ impl Car {
         car
     }
 
-    /// Puts other tyres on.
-    pub fn fit(&mut self, tyres: Tyres) {
-        self.tyres = tyres;
+    /// Makes it drive in another way.
+    pub fn fit(&mut self, tuning: Tuning) {
+        self.tuning = tuning;
+    }
+
+    /// How it drives.
+    pub fn tuning(&self) -> &Tuning {
+        &self.tuning
+    }
+
+    /// What is left of the last blow: how fast it went against something, in
+    /// metres per second, fading in a moment.
+    pub fn shock(&self) -> f32 {
+        self.shock
+    }
+
+    /// How much the tail slides because one wants it to, from 0 to 1.
+    pub fn skid(&self) -> f32 {
+        self.skid.abs()
     }
 
     /// Turned on its roof, a little over the ground.
@@ -369,6 +425,11 @@ impl Car {
     /// How fast it goes ahead; negative backwards.
     pub fn speed(&self) -> f32 {
         self.velocity().dot(facing(self.yaw))
+    }
+
+    /// How fast it turns to the right, in radians per second.
+    pub fn turning(&self) -> f32 {
+        -self.mass.spin.y
     }
 
     /// How far the front wheels are turned to the right, in radians.
@@ -513,6 +574,7 @@ impl Car {
             self.lying += 1;
             return;
         }
+        let went = self.mass.velocity;
         let (mut stopped, mut struck) = (0.0_f32, 0.0_f32);
         self.scrapes = false;
         for part in 1..=PARTS {
@@ -520,11 +582,17 @@ impl Car {
             let mut push = Push::default();
             let down = f32::from(part) / f32::from(PARTS);
             stopped = stopped.max(self.press(down, &mut push));
-            self.turn_the_wheel(pedals.steer.get(), seconds);
+            self.turn_the_wheel(pedals, seconds);
             self.roll_on(pedals, seconds, &mut push);
             self.fly(pedals, &mut push);
             push.force.y -= HEAVY;
+            let free = self.mass.velocity + push.force * seconds;
             let met = around.advance(&mut self.mass, &push, seconds);
+            if met.walls && met.speed > BOUNCES_FROM {
+                // It springs back a little, as sheet metal does.
+                let blow = (self.mass.velocity - free).with_y(0.0);
+                self.mass.velocity += blow * self.tuning.get(Knob::Bounces);
+            }
             struck = struck.max(met.speed);
             self.scrapes |= met.touches;
         }
@@ -533,6 +601,7 @@ impl Car {
             self.yaw = yaw_towards(ahead);
         }
         self.rest(pedals);
+        self.lean(went, struck);
         if struck > 1.0 {
             bumps.push(Bump::Wall(struck));
         }
@@ -595,6 +664,30 @@ impl Car {
         }
     }
 
+    /// How the body is seen leaning: out of a bend, back when it pushes, down
+    /// on its nose when it brakes or hits something. Only seen: what it does
+    /// to the wheels is already in their springs.
+    fn lean(&mut self, went: Vec3, struck: f32) {
+        self.shock = (self.shock * (1.0 - SHOCK_FADES * DT)).max(struck);
+        let pushed = (self.mass.velocity - went) / DT;
+        let down = self.wheels.iter().filter(|wheel| wheel.is_down()).count();
+        let turn = self.mass.turn;
+        let wanted = if down < 3 || self.is_over() {
+            Vec2::ZERO
+        } else {
+            let most = self.tuning.get(Knob::Grip) * HEAVY;
+            let aside = (pushed.dot(turn.right()) / most).clamp(-1.3, 1.3);
+            let along = (pushed.dot(turn.ahead()) / HEAVY).clamp(-LURCHES, LURCHES);
+            Vec2::new(
+                -aside * self.tuning.get(Knob::Leans).to_radians(),
+                along * self.tuning.get(Knob::Nods).to_radians(),
+            )
+        };
+        let [at, pace] = &mut self.leans;
+        *pace += ((wanted - *at) * SWAYS * SWAYS - *pace * 2.0 * SETTLES * SWAYS) * DT;
+        *at += *pace * DT;
+    }
+
     /// Left alone and nearly still it stops, on a slope too; lying, it is
     /// known how long it has been.
     fn rest(&mut self, pedals: &Pedals) {
@@ -634,6 +727,7 @@ impl Car {
             height: foot.y,
             yaw: turned(self.yaw, next.yaw),
             turn,
+            lean: self.leans[0].lerp(next.leans[0], part),
             steer: lerp(self.seen_steer(), next.seen_steer(), part),
             wheels: [of(0), of(1), of(2), of(3)],
         }
@@ -651,6 +745,9 @@ pub struct Pose {
     pub yaw: f32,
     /// How it is turned, whichever way up it is.
     pub turn: Turn,
+    /// How much more the body is seen leaning: to the right and nose up, in
+    /// radians. The wheels do not.
+    pub lean: Vec2,
     /// How far the front wheels are turned to the right.
     pub steer: f32,
     /// The wheels, in the order of [`WHEELS`].

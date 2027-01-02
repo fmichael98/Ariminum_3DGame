@@ -2,6 +2,7 @@
 //! `cargo test --release -p game-domain -- --ignored --nocapture the_curves`.
 
 use super::tests::{KMH, Trial, gas, steer, until};
+use super::tuning::Preset;
 use super::*;
 use crate::fixtures;
 
@@ -130,11 +131,12 @@ fn bends(world: &World) {
     println!(
         "# curva: tenuta, km/h, gas, g di lato, raggio m, s fino al 90%, deriva gradi, rollio gradi"
     );
-    for (tyres, name) in [(Tyres::Generous, "generosa"), (Tyres::Real, "vera")] {
+    for preset in Preset::ALL {
+        let name = preset.key();
         for kmh in [30.0, 50.0, 80.0, 110.0, 130.0, 160.0] {
             for foot in [-1.0, -0.5, 0.0, 0.3, 1.0] {
                 let mut car = at_speed(world, kmh * KMH);
-                car.car.fit(tyres);
+                car.car.fit(Tuning::of(preset));
                 let mut turning = Vec::new();
                 let (mut slid, mut leant, mut g, mut radius) =
                     (0.0_f32, 0.0_f32, 0.0_f32, f32::MAX);

@@ -75,6 +75,26 @@ impl Ground {
         }
     }
 
+    pub(super) fn words(&self) -> [f32; 7] {
+        let Self {
+            at,
+            height,
+            slope,
+            lumps,
+        } = self;
+        [at.x, at.y, *height, slope.x, slope.y, lumps[0], lumps[1]]
+    }
+
+    pub(super) fn from_words(words: [f32; 7]) -> Self {
+        let [x, y, height, east, north, before, now] = words;
+        Self {
+            at: Vec2::new(x, y),
+            height,
+            slope: Vec2::new(east, north),
+            lumps: [before, now],
+        }
+    }
+
     /// How high it is at a point, this part of the step gone.
     fn height(&self, at: Vec2, part: f32) -> f32 {
         let lump = lerp(self.lumps[0], self.lumps[1], part);
