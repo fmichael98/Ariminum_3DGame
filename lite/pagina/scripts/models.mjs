@@ -12,7 +12,7 @@ const from = path.resolve(here, "../../../assets")
 const to = path.resolve(here, "../src/models")
 
 // name, and which part of the triangles stays; `error` is a part of the size of each mesh
-const MODELS = [["veicoli/rav4.glb", "rav4.glb", 0.12, 0.02]]
+const MODELS = [["veicoli/rav4.glb", "rav4.glb", 0.07, 0.02]]
 
 const triangles = (document) =>
   document.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives())

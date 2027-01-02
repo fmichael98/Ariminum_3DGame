@@ -66,6 +66,7 @@ La memoria del lavoro. **Ciò che resta sta nelle
 - [x] Nucleo in WebAssembly, città a zone, pagina con three.js, server con password, zip per SMonitor ([`LITE.md`](LITE.md), ADR 0010)
 - [x] Esplora a piedi e in volo, guida libera, bersagli; minimappa, mappa grande, gamepad
 - [x] Utenti e pannello, mappa nuova caricata dal pannello (0.2.0)
+- [x] Guida e camera nuove, tenuta in curva, menu subito e prima la zona di partenza, controller anche nei menu; gioco per Windows e mappa da scaricare (0.3.0)
 - [ ] Suoni, arma in mano, la notte, comandi a schermo per il telefono
 - [ ] Tutti contro tutti
 

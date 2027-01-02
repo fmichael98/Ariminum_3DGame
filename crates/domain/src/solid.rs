@@ -392,40 +392,64 @@ impl Block {
 /// All the triangles that stop a shot.
 #[derive(Debug, Clone, Default)]
 pub struct Solid {
+    groups: Vec<Group>,
+}
+
+/// Blocks that came together, and the box around them: a ray that misses it
+/// misses them all. One that came alone is a group by itself.
+#[derive(Debug, Clone)]
+struct Group {
+    part: Option<u32>,
+    around: Boxed,
     blocks: Vec<Block>,
 }
 
 impl Solid {
     /// The whole city, part by part.
     pub fn new(blocks: Vec<Block>) -> Self {
-        Self {
-            blocks: blocks
-                .into_iter()
-                .filter(|block| !block.is_empty())
-                .collect(),
+        let mut all = Self::default();
+        for block in blocks {
+            all.add(block);
         }
+        all
     }
 
     /// Adds a part: a city that arrives a little at a time.
     pub fn add(&mut self, block: Block) {
-        if !block.is_empty() {
-            self.blocks.push(block);
+        let Some(around) = block.nodes.first().map(|node| node.around) else {
+            return;
+        };
+        let mut groups = self.groups.iter_mut();
+        let group = groups.find(|group| block.part.is_some() && group.part == block.part);
+        if let Some(group) = group {
+            group.around = group.around.with(around.low).with(around.high);
+            group.blocks.push(block);
+        } else {
+            self.groups.push(Group {
+                part: block.part,
+                around,
+                blocks: vec![block],
+            });
         }
     }
 
     /// Lets go of a part: of a wide city one keeps what is around.
     pub fn forget(&mut self, part: u32) {
-        self.blocks.retain(|block| block.part != Some(part));
+        self.groups.retain(|group| group.part != Some(part));
+    }
+
+    fn blocks(&self) -> impl Iterator<Item = &Block> {
+        self.groups.iter().flat_map(|group| &group.blocks)
     }
 
     /// How many triangles in all.
     pub fn triangles(&self) -> usize {
-        self.blocks.iter().map(Block::len).sum()
+        self.blocks().map(Block::len).sum()
     }
 
     /// Every triangle, and what it is made of.
     pub fn faces(&self) -> impl Iterator<Item = ([Vec3; 3], Matter)> {
-        self.blocks.iter().flat_map(|block| {
+        self.blocks().flat_map(|block| {
             let corner = |at: u32| block.corners[at as usize];
             (block.triangles.iter()).map(move |(at, matter)| (at.map(corner), *matter))
         })
@@ -434,7 +458,7 @@ impl Solid {
     /// Every triangle near a box, and what it is made of: for who needs the
     /// things around a place as they are. Always in the same order.
     pub fn touching(&self, low: Vec3, high: Vec3, mut tell: impl FnMut([Vec3; 3], Matter)) {
-        for block in &self.blocks {
+        for block in self.blocks() {
             block.touching(low, high, &mut tell);
         }
     }
@@ -443,8 +467,13 @@ impl Solid {
     pub fn first_hit(&self, ray: &Ray, reach: f32) -> Option<Hit> {
         let inverse = ray.towards.recip();
         let (mut best, mut reach) = (None, reach);
-        for block in &self.blocks {
-            block.hit(ray, inverse, &mut best, &mut reach);
+        for group in &self.groups {
+            if group.around.entered(ray.from, inverse, reach).is_none() {
+                continue;
+            }
+            for block in &group.blocks {
+                block.hit(ray, inverse, &mut best, &mut reach);
+            }
         }
         best
     }
@@ -513,6 +542,11 @@ mod tests {
         assert_eq!((first(&city), city.triangles()), (Some(Matter::Brick), 2));
         city.add(wall(10.0, Matter::Marble).of_part(3));
         assert_eq!(first(&city), Some(Matter::Marble));
+        // What comes together is met together, nearer and farther.
+        city.add(wall(3.0, Matter::Wood).of_part(3));
+        assert_eq!((first(&city), city.triangles()), (Some(Matter::Wood), 6));
+        city.forget(3);
+        assert_eq!(first(&city), Some(Matter::Brick));
     }
 
     #[test]

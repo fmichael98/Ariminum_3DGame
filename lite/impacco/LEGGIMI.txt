@@ -20,8 +20,22 @@ Il pannello (dal menu del gioco, o aggiungendo /admin all'indirizzo)
   al primo accesso ne sceglie una sua. Si possono sospendere e togliere.
   Mappa: trascina lo zip di Rimini3D (rimini-mappa.zip, lo stesso del gioco per
   Windows, anche dentro lo zip che si scarica da GitHub). Il server lo controlla
-  e lo prepara in qualche minuto, con circa 1 GB di memoria; intanto si gioca.
-  «Rimetti quella di prima» torna indietro.
+  e lo prepara in qualche minuto, con circa 1 GB di memoria (2 per la Rimini larga); intanto si gioca.
+  «Rimetti quella di prima» torna indietro. Il pacchetto originale resta sul
+  server, per chi lo vuole scaricare, e occupa altrettanto.
+  Windows: il gioco completo per Windows che tutti possono scaricare. Arriva con
+  gli aggiornamenti; se ne può caricare uno più nuovo.
+
+Il gioco per Windows (dal menu, «Scarica per Windows»)
+  Due zip: il gioco e la mappa in uso. Si scompattano, si mette la cartella
+  rimini-mappa accanto ad Ariminum.exe, e si avvia. Se la mappa non si può
+  scaricare (quella arrivata con l'app, o caricata con la 0.2.0) basta caricarla
+  di nuovo dal pannello.
+
+Aggiornamenti da GitHub
+  SMonitor legge il repository dal config (github_repo) quando installa Ariminum
+  la prima volta. Chi lo aveva già: in SMonitor, nella configurazione del
+  servizio, Repository = fmichael98/Ariminum_3DGame.
 
 Che cosa serve per giocare
   Un computer con Chrome, Edge o Firefox recenti, tastiera e mouse. Il
@@ -34,6 +48,7 @@ Dove finisce
   /var/lib/ariminum                utenti (solo impronte delle password) e mappe
                                    caricate: è la cartella da copiare
   /usr/local/share/ariminum/web    la pagina e la città
+  /usr/local/share/ariminum/windows  il gioco per Windows da scaricare
   /etc/ariminum/config.toml        porta, indirizzo pubblico, durata degli accessi
   /etc/caddy/conf.d/ariminum.caddy solo se si è scelto l'accesso da fuori
   servizio systemd: ariminum       (utente di sistema: ariminum)
