@@ -1,0 +1,119 @@
+name: Prove 38 (provvisorio)
+
+# Provvisorio, solo nel ramo 38-prove-lavoro: controlla e compila; i risultati
+# vanno nei rami `38-prove-*`.
+on:
+  push:
+    branches: [38-prove-lavoro]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prove-38-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: never
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  firme:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    if: contains(github.event.head_commit.message, '[firme]')
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - run: |
+          mkdir -p uscita; cargo fetch --locked > /dev/null 2>&1
+          R=$(ls -d ~/.cargo/registry/src/*/ | head -1); export R
+          bash .prove/firme.sh > uscita/firme.txt 2>&1 || true
+          bash .prove/consegna.sh uscita 38-prove-firme
+
+  nucleo:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    if: contains(github.event.head_commit.message, '[nucleo]')
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: prove-38-nucleo
+          cache-on-failure: true
+      - shell: bash
+        run: |
+          mkdir -p uscita; set +e; male=0
+          if [ "${{ matrix.os }}" = ubuntu-24.04 ]; then
+            cargo fmt --all --check > uscita/fmt.txt 2>&1 || male=1
+            cargo clippy -p game-domain -p game-app -p game-map --all-targets --all-features --keep-going -- -D warnings > uscita/clippy.txt 2>&1 || male=1
+          fi
+          cargo test --release -p game-domain --all-features --no-fail-fast -- --nocapture --test-threads 2 > uscita/test.txt 2>&1 || male=1
+          cargo test --release -p game-app --all-features --no-fail-fast >> uscita/test.txt 2>&1 || male=1
+          cargo test --release -p game-map --all-features --no-fail-fast >> uscita/test.txt 2>&1 || male=1
+          cargo test --release -p game-app --all-features -- --ignored --nocapture wreck > uscita/costi.txt 2>&1
+          echo "esito $male $(cat .prove/commit.txt)" > uscita/esito.txt
+          bash .prove/consegna.sh uscita 38-prove-nucleo-${{ matrix.os }}
+          if [ "${{ matrix.os }}" = ubuntu-24.04 ]; then
+            mkdir -p prog
+            for b in $(cargo test --release -p game-domain -p game-app -p game-map --all-features --no-run 2>&1 | grep -oE 'target/release/[^ )]*/(game_app|game_domain|game_map|auto|package)-[0-9a-f]+'); do
+              n=$(basename $b | sed 's/-[0-9a-f]*$//'); strip --strip-debug -o prog/$n $b; gzip -9 prog/$n
+            done
+            cp .prove/commit.txt prog/
+            bash .prove/consegna.sh prog 38-prove-prog-nucleo
+          fi
+          exit $male
+
+  client:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    if: contains(github.event.head_commit.message, '[client]')
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: prove-38-client
+          cache-on-failure: true
+      - run: |
+          mkdir -p uscita prog; set +e; male=0
+          cargo clippy -p game-client -p game --all-targets --keep-going -- -D warnings > uscita/clippy.txt 2>&1 || male=1
+          cargo build --release --locked > uscita/compila.txt 2>&1 || male=1
+          echo "esito $male $(cat .prove/commit.txt)" > uscita/esito.txt
+          bash .prove/consegna.sh uscita 38-prove-client
+          if [ -f target/release/game ]; then
+            strip -o prog/game target/release/game; gzip -9 prog/game; cp .prove/commit.txt prog/
+            bash .prove/consegna.sh prog 38-prove-prog-client
+          fi
+          if contains="${{ contains(github.event.head_commit.message, '[clientprove]') }}"; [ "$contains" = true ]; then
+            cargo test --release -p game-client -p game --no-fail-fast > uscita2.txt 2>&1 || male=1
+            mkdir -p u2; mv uscita2.txt u2/test.txt; echo "esito $male $(cat .prove/commit.txt)" > u2/esito.txt
+            bash .prove/consegna.sh u2 38-prove-client-test
+          fi
+          exit $male
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    if: contains(github.event.head_commit.message, '[windows]')
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-dist
+          cache-on-failure: true
+      - shell: bash
+        run: |
+          mkdir -p uscita; set +e; male=0
+          cargo build --profile dist --locked > uscita/compila.txt 2>&1 || male=1
+          ls -la target/dist/game.exe >> uscita/compila.txt 2>&1 || male=1
+          echo "esito $male $(cat .prove/commit.txt)" > uscita/esito.txt
+          bash .prove/consegna.sh uscita 38-prove-windows
+          exit $male
