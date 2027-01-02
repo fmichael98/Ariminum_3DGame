@@ -1,0 +1,10 @@
+4
+               total        used        free      shared  buff/cache   available
+Mem:           15983        1195        9375          47        5807       14788
+total 162860
+-rw-r--r-- 1 runner runner 166760587 Jan  2 08:20 rimini-mappa.zip
+-rw-r--r-- 1 runner runner        83 Jan  2 08:20 rimini-mappa.zip.sha256
+mappa intera: 16.81 s, 18.00 s di processore, picco 664520 KB
+provo i luoghi da cui si parte
+fatto: 5535024 triangoli da vicino, 1008432 da più in là, 435986 da lontano
+115	/tmp/misura

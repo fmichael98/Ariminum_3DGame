@@ -1,0 +1,24 @@
+senza accesso: alla porta
+206 100000000
+206 66760587
+la mappa è il pacchetto originale, anche ripresa a metà
+Content-Disposition: attachment; filename="Ariminum-windows-v9.9.9.zip"
+Accept-Ranges: bytes
+ETag: "251-6b38cfaa"
+il nono: riprova fra poco
+una zona intanto: 200 in 0.046204 s
+una zona intanto: 200 in 0.046436 s
+una zona intanto: 200 in 0.045754 s
+memoria del server con otto download: 119 MB, 38 fili
+274	/var/lib/ariminum/mappe/m1798885180
+1	/var/lib/ariminum/windows
+93	/usr/local/share/ariminum/web
+51	/usr/local/share/ariminum/windows
+curl: (18) transfer closed with 151358590 bytes remaining to read
+curl: (18) transfer closed with 152515199 bytes remaining to read
+curl: (18) transfer closed with 151914427 bytes remaining to read
+curl: (18) transfer closed with 150166639 bytes remaining to read
+curl: (18) transfer closed with 150101156 bytes remaining to read
+curl: (18) transfer closed with 149721674 bytes remaining to read
+curl: (18) transfer closed with 149726656 bytes remaining to read
+curl: (18) transfer closed with 149552080 bytes remaining to read

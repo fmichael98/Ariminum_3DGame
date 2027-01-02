@@ -1,0 +1,51 @@
+
+Running kernel seems to be up-to-date.
+
+Restarting services...
+
+Service restarts being deferred:
+ /etc/needrestart/restart.d/dbus.service
+ systemctl restart networkd-dispatcher.service
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+ok  senza password si arriva alla porta
+ok  una password sbagliata non entra
+ok  i dati senza password non si scaricano
+ok  si gioca 
+ok  si cammina: 5.3 m
+ok  di una mappa senza originale si dice che cosa fare
+ok  sgommata: l'auto gira di 152 gradi, la camera di 0.0
+ok  si guida: 21.4 m, 3 km/h
+ok  X guarda dietro
+ok  «Tenuta in curva» resta scelta
+ok  B sul controller riprende dalla pausa
+ok  col controller si guida
+ok  Menu sul controller mette in pausa
+ok  la croce gira fra i tasti
+ok  si spara: 10 colpi
+ok  nessun errore nella pagina 
+ok  admin crea un utente e ne vede la password provvisoria
+ok  al primo accesso si sceglie la password
+ok  e prima non si va da nessuna parte
+ok  chi gioca non vede il pannello
+ok  né ci arriva scrivendo l'indirizzo
+ok  né lo può chiedere al server
+ok  né può togliere admin
+ok  uno zip d'altro si rifiuta, e si dice perché
+ok  una mappa rovinata si rifiuta, e resta quella di prima
+ok  la mappa vera si prepara: fatto: 5535024 triangoli da vicino, 1008432 da più in là, 435986 da lontano
+ok  in uso la 8dd2dc1, prima la 857032a
+ok  chi stava giocando continua nella mappa che aveva
+ok  i crediti sono quelli della mappa nuova
+ok  il gioco si scarica intero: Ariminum-windows-v0.1.0.zip
+ok  la mappa è il pacchetto originale, tolto dallo zip di GitHub: rimini-mappa-8dd2dc1.zip
+ok  un gioco più nuovo si carica dal pannello, e vale lui
+ok  se gioco e mappa non vanno d'accordo, si dice
+ok  un tasto rimette la mappa di prima
+ok  e si torna alla nuova
+ok  chi è sospeso è fuori subito
+ok  nessun errore nelle pagine 
