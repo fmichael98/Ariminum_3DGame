@@ -16,8 +16,9 @@ struct File {
     valori: Vec<Vec<Value>>,
 }
 
-/// Reads the file. A row that is not a light is left out.
-pub fn read(text: &[u8]) -> Result<Vec<Lamp>, serde_json::Error> {
+/// Reads the file: each light with the number of its row. A row that is not a
+/// light is left out.
+pub fn read(text: &[u8]) -> Result<Vec<(u32, Lamp)>, serde_json::Error> {
     let file: File = serde_json::from_slice(text)?;
     let column = |name: &str| file.campi.iter().position(|field| field == name);
     let columns = Columns {
@@ -35,7 +36,8 @@ pub fn read(text: &[u8]) -> Result<Vec<Lamp>, serde_json::Error> {
     Ok(file
         .valori
         .iter()
-        .filter_map(|row| columns.lamp(row))
+        .enumerate()
+        .filter_map(|(at, row)| Some((at as u32, columns.lamp(row)?)))
         .collect())
 }
 
@@ -82,6 +84,7 @@ impl Columns {
             colour: colour.unwrap_or(LAMPLIGHT),
             reach,
             shown: !(guessed && beam == Beam::Around),
+            on: None,
         })
     }
 }
@@ -108,7 +111,9 @@ mod tests {
             ["sole artificiale", 0, 0, 1, 1, null, null, null, null, null, "visto"],
             ["rotto"]]}"##;
         let lamps = read(text.as_bytes()).expect("the lights");
-        assert_eq!(lamps.len(), 5);
+        let rows: Vec<u32> = lamps.iter().map(|(row, _)| *row).collect();
+        assert_eq!(rows, [0, 1, 2, 3, 4]);
+        let lamps: Vec<Lamp> = lamps.into_iter().map(|(_, lamp)| lamp).collect();
         assert!(
             lamps[0].shown && !lamps[1].shown,
             "a guessed pole is not drawn"

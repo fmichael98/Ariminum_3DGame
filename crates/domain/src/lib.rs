@@ -15,6 +15,8 @@
 //!   without a person, finding the way with [`nav`];
 //! * [`car`] — a car with its weight, tyres and springs; [`drive`] — going
 //!   around in it, along the [`streets`];
+//! * [`things`] — the things of the street one can push, bend and break;
+//!   [`around`] moves them;
 //! * [`event`] — what happened in a step, for eyes and ears;
 //! * [`matter`] — what things are made of, for whatever hits them;
 //! * [`math`], [`rng`], [`units`], [`grid`] — the tools of the above.
@@ -38,6 +40,7 @@ pub mod skirmish;
 pub mod solid;
 pub mod streets;
 pub mod target;
+pub mod things;
 pub mod turn;
 pub mod units;
 pub mod walkable;

@@ -7,6 +7,8 @@
 //! * [`package`] — the folder, and how its files come together;
 //! * [`glb`] — the drawn city: meshes, materials, trees;
 //! * [`walk`] — `camminabile.json`: ground, floors, obstacles;
+//! * [`things`] — `oggetti.json` and `oggetti.glb`: the things of the street,
+//!   one by one; [`panes`], the glass one leans on;
 //! * [`lights`] — `luci.json`: the lights of the night;
 //! * [`places`] — `luoghi.json`: names, start, sun;
 //! * [`picture`] — pictures and their smaller copies.
@@ -14,8 +16,10 @@
 pub mod glb;
 pub mod lights;
 pub mod package;
+pub mod panes;
 pub mod picture;
 pub mod places;
+pub mod things;
 pub mod walk;
 
 pub use package::{Package, PackageError};

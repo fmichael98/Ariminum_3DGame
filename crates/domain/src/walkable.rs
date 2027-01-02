@@ -261,7 +261,7 @@ impl Obstacle {
             && self.foot < self.top
     }
 
-    fn stops(&self, stature: Stature, ground: f32) -> bool {
+    pub(crate) fn stops(&self, stature: Stature, ground: f32) -> bool {
         let feet = match self.datum {
             Datum::Ground => stature.feet - ground,
             Datum::Sea => stature.feet,
@@ -269,6 +269,36 @@ impl Obstacle {
         self.against != Against::Nothing
             && feet + STEP_RISE < self.top
             && self.foot < feet + stature.tall
+    }
+
+    /// Where a round thing goes to be free of it; `None` if it already is.
+    /// `rescue`: how far behind a one-sided one it is still put in front.
+    pub(crate) fn free_of(&self, at: Vec2, radius: f32, rescue: f32) -> Option<Vec2> {
+        let radius = match self.against {
+            Against::Body | Against::Nothing => radius,
+            Against::Feet => radius.min(TOE),
+        };
+        let nearest = closest_on_segment(at, self.a, self.b);
+        let gap = at - nearest;
+        let side = (at - self.a).dot(self.normal);
+        let beside =
+            nearest.distance_squared(self.a) > 1e-8 && nearest.distance_squared(self.b) > 1e-8;
+        if self.sides == Sides::One && beside {
+            // Too close in front of the wall, or just behind it.
+            let caught = side < radius && side > -rescue;
+            return caught.then(|| at + self.normal * (radius - side));
+        }
+        let distance = gap.length();
+        (distance < radius).then(|| {
+            let away = if distance > 1e-5 {
+                gap / distance
+            } else if side >= 0.0 {
+                self.normal
+            } else {
+                -self.normal
+            };
+            at + away * (radius - distance)
+        })
     }
 }
 
@@ -459,6 +489,11 @@ impl Walkable {
         &self.free
     }
 
+    /// How far behind a one-sided obstacle a body is still put in front.
+    pub(crate) fn rescue(&self) -> f32 {
+        self.rescue
+    }
+
     /// What carries feet that are at this height: the highest surface not
     /// more than a step above them.
     pub fn support(&self, at: Vec2, feet: f32) -> Support {
@@ -505,7 +540,7 @@ impl Walkable {
             for index in self.obstacle_grid.near(near) {
                 let obstacle = &self.obstacles[index];
                 if obstacle.stops(body, ground)
-                    && let Some(freed) = self.free_of(obstacle, at, body.radius)
+                    && let Some(freed) = obstacle.free_of(at, body.radius, self.rescue)
                 {
                     at = freed;
                     moved = true;
@@ -518,7 +553,6 @@ impl Walkable {
         at
     }
 
-    /// Where a body goes to be free of one obstacle; `None` if it already is.
     /// Everything that pushes a round thing away, each on its own: for what
     /// is not a body and must know where it is hit.
     pub fn pushes(&self, at: Vec2, thing: Stature, mut tell: impl FnMut(Vec2)) {
@@ -527,7 +561,7 @@ impl Walkable {
         for index in self.obstacle_grid.near(near) {
             let obstacle = &self.obstacles[index];
             if obstacle.stops(thing, ground)
-                && let Some(freed) = self.free_of(obstacle, at, thing.radius)
+                && let Some(freed) = obstacle.free_of(at, thing.radius, self.rescue)
             {
                 tell(freed - at);
             }
@@ -578,34 +612,6 @@ impl Walkable {
                     && thing.feet - ground < one.top
                     && closest_on_segment(at, one.a, one.b).distance(at) < thing.radius
             })
-    }
-
-    fn free_of(&self, obstacle: &Obstacle, at: Vec2, radius: f32) -> Option<Vec2> {
-        let radius = match obstacle.against {
-            Against::Body | Against::Nothing => radius,
-            Against::Feet => radius.min(TOE),
-        };
-        let nearest = closest_on_segment(at, obstacle.a, obstacle.b);
-        let gap = at - nearest;
-        let side = (at - obstacle.a).dot(obstacle.normal);
-        let beside = nearest.distance_squared(obstacle.a) > 1e-8
-            && nearest.distance_squared(obstacle.b) > 1e-8;
-        if obstacle.sides == Sides::One && beside {
-            // Too close in front of the wall, or just behind it.
-            let caught = side < radius && side > -self.rescue;
-            return caught.then(|| at + obstacle.normal * (radius - side));
-        }
-        let distance = gap.length();
-        (distance < radius).then(|| {
-            let away = if distance > 1e-5 {
-                gap / distance
-            } else if side >= 0.0 {
-                obstacle.normal
-            } else {
-                -obstacle.normal
-            };
-            at + away * (radius - distance)
-        })
     }
 
     /// Whether a body can be here without touching anything.

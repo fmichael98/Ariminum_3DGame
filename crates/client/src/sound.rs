@@ -19,7 +19,7 @@ use game_app::domain::rng::DetRng;
 use game_app::domain::solid::Ray;
 use game_app::domain::target::Part;
 use game_app::domain::weapon::{Gun, Report};
-use game_app::session::{Event, Struck};
+use game_app::session::{Event, Struck, ThingEvent};
 
 use crate::config::ClientConfig;
 use crate::flow::{Happened, Screen, Session, Step};
@@ -593,6 +593,61 @@ impl Voice<'_, '_, '_> {
         }
     }
 
+    /// A thing of the street is hit, falls, breaks: the sound of a shot on
+    /// its matter for the crack, that of a body for the weight.
+    fn in_the_street(&mut self, sounds: &Sounds, event: ThingEvent) {
+        let of = |matter: Matter| {
+            let mut all = sounds.impacts.iter();
+            let found = all.find(|(of, _)| *of == matter.breaks());
+            found.map(|(_, takes)| takes)
+        };
+        match event {
+            ThingEvent::Knocked {
+                at, matter, hard, ..
+            } => {
+                let loud = (hard / 16.0).clamp(0.06, 0.8);
+                if let Some(takes) = of(matter) {
+                    self.there(takes, loud * 0.7, at, 16.0);
+                }
+                if hard > 3.0 {
+                    self.there(&sounds.body, loud * 0.6, at, 16.0);
+                }
+            }
+            ThingEvent::Bent { at, matter, .. } => {
+                if let Some(takes) = of(matter) {
+                    self.there(takes, 0.5, at, 20.0);
+                }
+                self.there(&sounds.steel, 0.16, at, 20.0);
+            }
+            ThingEvent::Torn { at, matter, .. } => {
+                if let Some(takes) = of(matter) {
+                    self.there(takes, 0.7, at, 26.0);
+                }
+                self.there(&sounds.body, 0.7, at, 26.0);
+                if matter == Matter::Iron {
+                    self.there(&sounds.steel, 0.24, at, 26.0);
+                }
+            }
+            ThingEvent::Shattered {
+                at, matter, size, ..
+            } => {
+                // More than one piece falls.
+                for late in 0..2 {
+                    if let Some(takes) = of(matter) {
+                        let loud = 0.35 + 0.3 * size.min(1.5) - 0.15 * late as f32;
+                        self.there(takes, loud, at, 24.0);
+                    }
+                }
+            }
+            ThingEvent::Pierced(hit) => {
+                if let Some(takes) = of(hit.matter) {
+                    self.there(takes, 0.3, hit.point, 14.0);
+                }
+            }
+            ThingEvent::Back { .. } => {}
+        }
+    }
+
     fn at_the_range(&mut self, sounds: &Sounds, event: RangeEvent) {
         match event {
             RangeEvent::TargetHit { part, down, .. } => {
@@ -641,6 +696,7 @@ fn play(
             Event::Match(event) => voice.at_the_match(&sounds, *event),
             Event::Range(event) => voice.at_the_range(&sounds, *event),
             Event::Drive(event) => voice.at_the_wheel(&sounds, *event),
+            Event::Thing(event) => voice.in_the_street(&sounds, *event),
         }
     }
 }

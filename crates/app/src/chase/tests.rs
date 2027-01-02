@@ -5,7 +5,7 @@ use game_domain::around::Around;
 use game_domain::car::{Pedals, WIDE};
 use game_domain::fixtures;
 use game_domain::matter::Matter;
-use game_domain::solid::Block;
+use game_domain::solid::{Block, Solid};
 use game_domain::units::{Axis, DT};
 
 use super::*;
@@ -148,7 +148,7 @@ fn measured(world: &World, shot: Shot, pose: &Pose, time: f32, lasts: f32) -> Fr
         (low.min(at), high.max(at))
     });
     let roof = foot + pose.turn.up() * (TALL + 0.1);
-    let sees = clear_line(world.solid(), roof, shot.eyes - roof, 0.0);
+    let sees = clear_line(world, roof, shot.eyes - roof, 0.0);
     let ground = world.walkable().terrain().height_at(to_plan(shot.eyes));
     Frame {
         time,

@@ -9,6 +9,7 @@ use glam::{Vec2, Vec3};
 use crate::math::{approach, facing, right_of, sin_cos, to_world, wrap_angle};
 use crate::matter::Matter;
 use crate::solid::Ray;
+use crate::things::manners::THROUGH_LEAVES;
 use crate::units::{Axis, DT, Ticks};
 use crate::walkable::{STEP_RISE, Stature};
 use crate::world::World;
@@ -146,6 +147,10 @@ pub struct Body {
     boost: Ticks,
     rested: u16,
     boosting: bool,
+    /// The speed it lost against what is in the way.
+    lean: Vec2,
+    /// What of its pace is left where it is: leaves hold one back.
+    eased: f32,
 }
 
 impl Body {
@@ -168,6 +173,8 @@ impl Body {
             boost: BOOST_TIME,
             rested: 0,
             boosting: false,
+            lean: Vec2::ZERO,
+            eased: 1.0,
         }
     }
 
@@ -199,6 +206,21 @@ impl Body {
     /// How it moves on the plan, in metres per second.
     pub fn velocity(&self) -> Vec2 {
         self.velocity
+    }
+
+    /// How it leans against what is in the way: the speed it lost there.
+    pub fn lean(&self) -> Vec2 {
+        self.lean
+    }
+
+    /// Whether it goes through leaves.
+    pub fn is_in_leaves(&self) -> bool {
+        self.eased < 1.0
+    }
+
+    /// How much room it takes now.
+    pub(crate) fn room(&self) -> Stature {
+        self.stature(self.tall)
     }
 
     /// How tall it is now, from the feet up.
@@ -238,6 +260,12 @@ impl Body {
             feet: self.feet,
             tall,
         }
+    }
+
+    /// Lets it fall from this high.
+    #[cfg(test)]
+    pub(crate) fn lift(&mut self, feet: f32) {
+        (self.feet, self.airborne) = (feet, true);
     }
 
     /// Advances by one step. `aiming` slows down; `heard` collects what
@@ -337,7 +365,7 @@ impl Body {
     }
 
     fn can_be(&self, world: &World, tall: f32) -> bool {
-        tall <= self.tall || world.walkable().has_room(self.at, self.stature(tall))
+        tall <= self.tall || world.has_room(self.at, self.stature(tall))
     }
 
     fn choose_gait(
@@ -397,6 +425,7 @@ impl Body {
             Gait::Upright | Gait::Sliding(_) | Gait::Ghost => WALK,
         };
         let pace = if aiming { pace * AIMING_PACE } else { pace };
+        let pace = pace * self.eased;
         let grip = if self.airborne { AIR_GRIP } else { GRIP };
         self.velocity = approach(self.velocity, wish * pace, grip * DT);
     }
@@ -405,11 +434,18 @@ impl Body {
     fn travel(&mut self, world: &World) {
         let wanted = self.at + self.velocity * DT;
         let stature = self.stature(self.tall);
-        let reached = world.walkable().push_out(wanted, stature);
+        let reached = world.push_out(wanted, stature);
         let reached = world.past_drawn_walls(self.at, reached, stature);
+        self.lean = Vec2::ZERO;
+        self.eased = if world.is_in_leaves(reached, stature) {
+            THROUGH_LEAVES
+        } else {
+            1.0
+        };
         if reached.distance_squared(wanted) > 1e-10 {
             // Keep only the speed that was not lost against the wall.
             let kept = (reached - self.at) / DT;
+            self.lean = (wanted - reached) / DT;
             self.velocity = kept.clamp_length_max(self.speed());
         }
         self.at = reached;
@@ -422,7 +458,12 @@ impl Body {
             let reach = self.tall + self.rise * DT;
             let above = Ray::new(to_world(self.at, self.feet), Vec3::Y)
                 .and_then(|up| world.solid().first_hit(&up, reach));
-            if above.is_some() {
+            let head = self.feet + self.tall;
+            let cloth = world
+                .things()
+                .top_at(self.at, head + self.rise * DT + 0.02)
+                .is_some_and(|(high, ..)| high > head - 0.02);
+            if above.is_some() || cloth {
                 self.rise = 0.0;
             }
         }

@@ -19,6 +19,7 @@
 //!   pad;
 //! * [`people`] — the others, walking, aiming and falling;
 //! * [`targets`] — the silhouettes of the range;
+//! * [`street`] — the things of the street, where the game has put them;
 //! * [`impact`] — marks, chips, dust, tracers and flashes;
 //! * [`sound`] — every sound, made here from numbers;
 //! * [`hud`] and [`board`] — what is written over the city, always and in a
@@ -61,6 +62,7 @@ pub mod scene;
 pub mod sound;
 pub mod spyglass;
 pub mod start;
+pub mod street;
 pub mod targets;
 pub mod text;
 
@@ -127,7 +129,7 @@ pub fn run(
         .add_plugins((
             flow::FlowPlugin,
             (scene::ScenePlugin, canvas::CanvasPlugin),
-            night::NightPlugin,
+            (night::NightPlugin, street::StreetPlugin),
             (loading::LoadingPlugin, start::StartPlugin),
             (
                 menu::MenuPlugin,

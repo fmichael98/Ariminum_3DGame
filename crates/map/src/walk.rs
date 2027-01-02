@@ -3,6 +3,8 @@
 //! What a field means is written in `docs/CAMMINABILITA.md` of the map.
 //! Fields we do not know are ignored: the format may grow.
 
+use std::collections::BTreeSet;
+
 use game_domain::matter::Matter;
 use game_domain::walkable::{
     Against, Datum, Floor, FreePlaces, Obstacle, Sides, Terrain, Walkable, WalkableError,
@@ -86,8 +88,42 @@ fn points(numbers: &[f32]) -> Vec<Vec2> {
         .collect()
 }
 
+/// What the file says, before it is known which of its rows are of the things
+/// of the street.
+#[derive(Debug)]
+pub struct Rows {
+    terrain: Terrain,
+    /// The floors, by their place in the file.
+    floors: Vec<Option<Floor>>,
+    /// The obstacles, by their row; and which are of glass.
+    pub obstacles: Vec<Option<Obstacle>>,
+    /// See [`obstacles`](Self::obstacles).
+    pub glass: Vec<bool>,
+    free: FreePlaces,
+    rescue: f32,
+}
+
+impl Rows {
+    /// A place to walk, without the rows that are somebody else's.
+    pub fn without(self, rows: &BTreeSet<usize>, floors: &BTreeSet<usize>) -> Walkable {
+        fn rest<T>(all: Vec<Option<T>>, but: &BTreeSet<usize>) -> Vec<T> {
+            let all = all.into_iter().enumerate();
+            all.filter(|(at, _)| !but.contains(at))
+                .filter_map(|(_, one)| one)
+                .collect()
+        }
+        Walkable::new(
+            self.terrain,
+            rest(self.floors, floors),
+            rest(self.obstacles, rows),
+            self.free,
+            self.rescue,
+        )
+    }
+}
+
 /// Reads the file.
-pub fn read(text: &[u8]) -> Result<Walkable, WalkError> {
+pub fn read(text: &[u8]) -> Result<Rows, WalkError> {
     let file: File = serde_json::from_slice(text)?;
     let ground = file.terreno;
     let quays = ground
@@ -114,7 +150,7 @@ pub fn read(text: &[u8]) -> Result<Walkable, WalkError> {
     let floors = file
         .pavimenti
         .iter()
-        .filter_map(|level| {
+        .map(|level| {
             Floor::new(
                 points(&level.contorno),
                 level.quota,
@@ -133,19 +169,24 @@ pub fn read(text: &[u8]) -> Result<Walkable, WalkError> {
         file.liberi.lato,
         &free,
     )?;
-    let leaves = file.materie.iter().position(|name| name == "foliage");
-    let obstacles = obstacles(&file.ostacoli, leaves)?;
-    Ok(Walkable::new(
+    let matter = |wanted: &str| file.materie.iter().position(|name| name == wanted);
+    let (obstacles, glass) = obstacles(&file.ostacoli, matter("foliage"), matter("glass"))?;
+    Ok(Rows {
         terrain,
         floors,
         obstacles,
+        glass,
         free,
-        file.ostacoli.soccorso,
-    ))
+        rescue: file.ostacoli.soccorso,
+    })
 }
 
-/// `leaves` is the place of the leaves in the list of what things are of.
-fn obstacles(table: &Obstacles, leaves: Option<usize>) -> Result<Vec<Obstacle>, WalkError> {
+/// `leaves` and `glass` are their places in the list of what things are of.
+fn obstacles(
+    table: &Obstacles,
+    leaves: Option<usize>,
+    glass: Option<usize>,
+) -> Result<(Vec<Option<Obstacle>>, Vec<bool>), WalkError> {
     // By name: the contract lets columns be added.
     let column = |name: &'static str| {
         table
@@ -189,8 +230,15 @@ fn obstacles(table: &Obstacles, leaves: Option<usize>) -> Result<Vec<Obstacle>, 
             },
         })
     };
+    let is_glass = |row: &Vec<Option<f32>>| {
+        let of = row.get(matter).copied().flatten().map(|at| at as usize);
+        of.is_some() && of == glass
+    };
     // A row that is not an obstacle never stops the reading.
-    Ok(table.valori.iter().filter_map(read).collect())
+    Ok((
+        table.valori.iter().map(read).collect(),
+        table.valori.iter().map(is_glass).collect(),
+    ))
 }
 
 #[cfg(test)]
@@ -216,7 +264,8 @@ mod tests {
 
     #[test]
     fn the_file_is_read_as_the_contract_says() {
-        let yard = read(FILE.as_bytes()).expect("a yard");
+        let none = BTreeSet::new();
+        let yard = read(FILE.as_bytes()).expect("a yard").without(&none, &none);
         assert_eq!(yard.terrain().height_at(Vec2::new(-8.0, -8.0)), -2.0);
         assert_eq!(yard.support(Vec2::ONE, 1.0).height(), 1.2);
         let body = Stature {
@@ -240,6 +289,20 @@ mod tests {
         assert!(yard.has_room(Vec2::new(0.0, 5.0), body));
         assert!(!yard.has_room(Vec2::new(0.0, 5.0), Stature { tall: 2.6, ..body }));
         assert!(!yard.free_places().holds(Vec2::new(5.0, -5.0)));
+    }
+
+    #[test]
+    fn what_is_of_a_thing_is_not_of_the_city() {
+        let all = read(FILE.as_bytes()).expect("a yard");
+        assert!(all.obstacles[0].is_some() && all.obstacles[3].is_none());
+        let yard = all.without(&BTreeSet::from([0]), &BTreeSet::from([0]));
+        let body = Stature {
+            radius: 0.3,
+            feet: 1.0,
+            tall: 1.8,
+        };
+        assert!(yard.has_room(Vec2::new(4.9, 0.0), body));
+        assert_eq!(yard.support(Vec2::ONE, 1.0).height(), 1.0);
     }
 
     #[test]

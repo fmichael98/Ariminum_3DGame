@@ -24,6 +24,28 @@ Dopo l'ADR 0006: **da misurare**.
   percorso lunga in tutta la città ne chiede fino a 10 in un colpo solo.
 - Per i passaggi del disegno: ADR 0006.
 
+## Gli oggetti della strada
+
+Misurato il 2/1/2027, prima (ramo 37) e dopo, sulla Rimini vera con 926 oggetti.
+
+| | Prima | Dopo |
+|---|---|---|
+| Memoria di picco (rendering software) | 4.887 MB | 4.910 MB |
+| Dalla mappa aperta a «si gioca» | 8,6 s | 9,2 s |
+| Un passo, auto in giro per la città | 0,15 ms (oggetti come muri) | 0,17 ms |
+
+Un passo dura al più 16,7 ms; quanto ne prendono gli oggetti in moto (macchina di GitHub):
+
+| In moto insieme | Un passo |
+|---|---|
+| nessuno | 0,03 ms |
+| circa 50 | 2,4–2,6 ms |
+| fino a 103 | uno su cento 5,9 ms, il peggiore 6,3 |
+
+Memoria e avvio sono una corsa sola per versione: differenze così piccole stanno nel rumore. Il tempo di disegno **non è
+misurato**: col rendering software lo stesso programma va da 250 a 660 ms. Da guardare sul PC vero, con F3, dentro un
+dehors.
+
 ## L'avvio
 
 Il menu in un secondo. A giocare, col centro da 52 secondi a 5–8, poi 4–6; con

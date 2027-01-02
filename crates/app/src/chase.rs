@@ -9,7 +9,7 @@
 
 use game_domain::car::{Car, NOSE, Pose, TAIL, TALL, WEIGHT_AT, WHEELBASE};
 use game_domain::math::{PI, atan2, lerp, sin_cos, to_plan, to_world, wrap_angle, yaw_towards};
-use game_domain::solid::{Ray, Solid};
+use game_domain::solid::Ray;
 use game_domain::world::World;
 use glam::{Vec2, Vec3};
 
@@ -535,7 +535,7 @@ impl Trail {
         self.looked = round;
         let sweeps = if cut { 0.0 } else { turned * perch.far * SOON };
         let aside = (ASIDE + sweeps).min(FARTHEST);
-        let (free, soon) = clear_part(world.solid(), roof(middle), whole, aside);
+        let (free, soon) = clear_part(world, roof(middle), whole, aside);
         if cut {
             (self.near, self.free) = (soon, 0.0);
         } else if soon < self.near {
@@ -552,7 +552,7 @@ impl Trail {
         let (mut eyes, _) = seat(self.near);
         // Near a wall there is no way back: up, then, as far as there is air.
         let up = (1.0 - self.near) * 1.5;
-        let air = clear_line(world.solid(), eyes, Vec3::Y * up, 0.3);
+        let air = clear_line(world, eyes, Vec3::Y * up, 0.3);
         eyes.y += up * air;
         let ground = world.walkable().terrain().height_at(to_plan(eyes));
         eyes.y = eyes.y.max(ground + KEEPS);
@@ -568,10 +568,10 @@ impl Trail {
 /// Which part of the way from the roof of the car to the eyes is free of
 /// walls: where they can be now, and where it is better to go, for what is at
 /// the sides is about to be in the middle.
-fn clear_part(solid: &Solid, roof: Vec3, eyes: Vec3, far: f32) -> (f32, f32) {
+fn clear_part(world: &World, roof: Vec3, eyes: Vec3, far: f32) -> (f32, f32) {
     let way = eyes - roof;
     let aside = way.cross(Vec3::Y).normalize_or_zero();
-    let line = |off: f32| clear_line(solid, roof, way + aside * off, KEEPS);
+    let line = |off: f32| clear_line(world, roof, way + aside * off, KEEPS);
     let [left, middle, right] = [line(-ASIDE), line(0.0), line(ASIDE)];
     // Something thin: the way is free on both sides of it. Only with the eyes
     // in it there is nothing to see.
@@ -592,7 +592,7 @@ fn clear_part(solid: &Solid, roof: Vec3, eyes: Vec3, far: f32) -> (f32, f32) {
 }
 
 /// How much of a way is free, from 0.12 to 1. Leaves are not walls.
-fn clear_line(solid: &Solid, from: Vec3, way: Vec3, keeps: f32) -> f32 {
+fn clear_line(world: &World, from: Vec3, way: Vec3, keeps: f32) -> f32 {
     let whole = way.length();
     if whole < 0.01 {
         return 1.0;
@@ -602,7 +602,7 @@ fn clear_line(solid: &Solid, from: Vec3, way: Vec3, keeps: f32) -> f32 {
         let Some(ray) = Ray::new(from + way * (gone / whole), way) else {
             break;
         };
-        match solid.first_hit(&ray, whole + keeps - gone) {
+        match world.first_standing(&ray, whole + keeps - gone) {
             Some(hit) if hit.matter.lets_shots_through() => gone += hit.distance + 0.05,
             Some(hit) => return ((gone + hit.distance - keeps) / whole).clamp(0.12, 1.0),
             None => break,

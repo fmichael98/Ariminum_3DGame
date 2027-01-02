@@ -72,3 +72,11 @@ La memoria del lavoro. **Ciò che resta sta nelle
 - [x] Camera dell'auto morbida con levetta e mouse; R3, o X, guarda dietro
 - [x] Secondo giro sulla guida: freni a pressione, motore con coppia e marce vere, curve legate alla presa, peso basso; «Tenuta in curva» nelle impostazioni (`docs/GUIDA.md`)
 - [x] Camera dell'auto rifatta e provata fotogramma per fotogramma (`app::chase`); auto alle misure vere, 185 km/h al massimo
+
+## 7. La città che risponde
+
+- [x] Gli oggetti della mappa si spostano, si piegano, si rompono: una tabella sola per tutti (`things::manners`, ADR 0009, `OGGETTI.md`)
+- [x] Lampioni che cadono e si spengono, ombrelloni su cui si cammina, cassonetti che si spingono, vasi e parapetti di vetro in pezzi
+- [x] Siepi che si aprono e rallentano anche chi cammina
+- [x] Tornano a posto quando nessuno li vede; mezz'ora di guida fra duecento oggetti senza che niente voli, tremi o blocchi l'auto
+- [ ] Vetrine dei negozi: dietro non c'è ancora un interno

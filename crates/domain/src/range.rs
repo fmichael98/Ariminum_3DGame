@@ -155,7 +155,7 @@ impl Range {
                 let base = world.footing(at, base).height;
                 let in_sight = [0.7, HEAD.0]
                     .into_iter()
-                    .all(|up| world.solid().is_clear(eye, to_world(at, base + up)));
+                    .all(|up| world.is_clear(eye, to_world(at, base + up)));
                 if in_sight {
                     let yaw = yaw_towards(stand - at);
                     let moves = posts.len() % MOVING_EVERY == MOVING_EVERY - 1
@@ -374,11 +374,7 @@ mod tests {
         for (index, target) in range.targets().iter().enumerate() {
             let post = target.post;
             assert!(world.is_free(post.at, RADIUS, TALL));
-            assert!(
-                world
-                    .solid()
-                    .is_clear(eye, to_world(post.at, post.base + 1.0))
-            );
+            assert!(world.is_clear(eye, to_world(post.at, post.base + 1.0)));
             assert!(facing(post.yaw).dot((stand - post.at).normalize()) > 0.99);
             let others = &range.targets()[index + 1..];
             assert!(

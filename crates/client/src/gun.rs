@@ -293,8 +293,8 @@ fn light_up(
     mut dot_on: Local<Option<bool>>,
 ) {
     let eye = session.0.body().eye();
-    let reached = Ray::new(eye, sun.0)
-        .is_none_or(|ray| session.0.world().solid().first_hit(&ray, 250.0).is_none());
+    let reached =
+        Ray::new(eye, sun.0).is_none_or(|ray| session.0.world().first_hit(&ray, 250.0).is_none());
     let wanted = match choices.0.hour {
         Hour::Night => NIGHT,
         Hour::Day if reached => 1.0,

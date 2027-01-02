@@ -35,10 +35,20 @@ La stessa città arriva in due forme, e non si mescolano:
 - **`World`** (dominio), per le regole. `walkable`: dove si sta e che cosa
   ferma un corpo, da `camminabile.json`. `solid`: i triangoli che fermano un
   colpo, ordinati in alberi di scatole, una per zona. `places`: i luoghi.
-- **`Scenery`** (app), per gli occhi: mesh, superfici, immagini, alberi.
+- **`Scenery`** (app), per gli occhi: mesh, superfici, immagini, alberi, oggetti.
 
 Per camminare **non** si leggono i triangoli, tranne in due casi: sull'asfalto
 (disegnato 12 cm sotto i dati) e per non attraversare un soffitto saltando.
+
+### Ciò che si muove
+
+Panchine, lampioni, sedie non sono nella città: sono `World::things`. La città è
+in comune fra tutte le copie di un `World`; gli oggetti ogni partita li ha per
+sé, e ricorda solo quelli che non sono al loro posto. Quindi **dove si passa si
+chiede a `World`** (`push_out`, `first_hit`, `footing`), non a `walkable()` o
+`solid()`, che non sanno se una panchina c'è ancora. `things/manners.rs` è la
+sola tabella di chi vola, chi si piega e chi non si muove; a muoverli è `Around`
+([ADR 0009](adr/0009-gli-oggetti-della-strada.md), [`OGGETTI.md`](OGGETTI.md)).
 
 ## Il tempo
 
@@ -67,6 +77,7 @@ ciò che servirà al server. C'è un test che lo controlla.
 | `scenery::Cover` | una superficie insieme forata e a velo |
 | `fighter::Vitals` | essere a terra con della vita, o in piedi senza |
 | `settings::Dial` | un'impostazione fuori scala |
+| `things::manners::Gives` | un oggetto che si stacca senza una velocità a cui lo fa |
 
 ## Chi gioca e chi no
 
@@ -80,7 +91,8 @@ gioca, e altri man mano che va avanti, un riquadro alla volta: a pezzi o tutta
 insieme, la rete è la stessa.
 
 Ordine di un passo di `Skirmish`: le menti decidono, tutti si muovono, poi i
-colpi, tutti insieme; poi chi torna, poi l'orologio.
+colpi, tutti insieme; poi chi torna, poi l'orologio. Dopo il passo, `settle`:
+chi ha spinto o colpito un oggetto lo muove, e il mondo cambia lì.
 
 ## L'auto
 

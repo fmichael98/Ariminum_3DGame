@@ -12,16 +12,17 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use game_app::domain::event::PLAYER;
-use game_app::domain::math::to_world;
+use game_app::domain::math::{to_plan, to_world};
 use game_app::domain::matter::{Break, Matter};
 use game_app::domain::rng::DetRng;
 use game_app::domain::solid::Hit;
-use game_app::session::{Event, Struck};
+use game_app::session::{Event, Struck, ThingEvent};
 
 use crate::config::{Choices, Hour};
 use crate::flow::{Happened, Screen, Session, Step};
 use crate::gun::{Muzzle, SMALL};
 use crate::people::Muzzles;
+use crate::street::{Onstage, PieceOf};
 
 /// How far from the wall a hole is drawn: over the dirt of the city too.
 const HOLE_OUT: f32 = 0.0125;
@@ -46,6 +47,8 @@ struct Chip {
     speed: Vec3,
     spin: Vec3,
     left: f32,
+    /// Where it lies down instead of falling for ever, in metres above the sea.
+    floor: f32,
 }
 
 /// A puff of dust, or the smoke of the muzzle.
@@ -105,7 +108,7 @@ impl Plugin for ImpactPlugin {
             .add_systems(OnExit(Screen::Loading), stock_up)
             .add_systems(
                 Update,
-                (struck, smoke, fly, drift, run, fade)
+                (struck, knocked, smoke, fly, drift, run, fade)
                     .chain()
                     .in_set(Step::Effects)
                     .run_if(in_state(Screen::Playing)),
@@ -324,6 +327,7 @@ fn struck(
     mut happened: MessageReader<Happened>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     camera: Single<&Transform, With<crate::scene::Camera>>,
+    street: Street,
 ) {
     let rng = &mut chance.0;
     for Happened(event) in happened.read() {
@@ -369,7 +373,7 @@ fn struck(
         }
         match end {
             Some(Struck::City(hit)) => {
-                mark(&mut commands, &stock, &mut marks, hit, rng);
+                mark(&mut commands, &stock, &mut marks, hit, street.of(hit), rng);
                 burst(&mut commands, &stock, &mut materials, hit, rng);
             }
             Some(Struck::Target(at)) => {
@@ -378,6 +382,7 @@ fn struck(
                     point: *at,
                     normal: -ray.towards(),
                     matter: Matter::Iron,
+                    of: None,
                 };
                 burst(&mut commands, &stock, &mut materials, &steel, rng);
             }
@@ -388,10 +393,70 @@ fn struck(
                     point: *at,
                     normal: -ray.towards(),
                     matter: Matter::Earth,
+                    of: None,
                 };
                 burst(&mut commands, &stock, &mut materials, &cloth, rng);
             }
             None => {}
+        }
+    }
+}
+
+/// The things of the street as they are drawn: for what hangs from them.
+#[derive(bevy::ecs::system::SystemParam, Debug)]
+struct Street<'w, 's> {
+    stage: Res<'w, Onstage>,
+    pieces: Query<'w, 's, &'static Transform, (With<PieceOf>, Without<crate::scene::Camera>)>,
+}
+
+impl Street<'_, '_> {
+    /// The piece a shot has hit, and where it is drawn.
+    fn of(&self, hit: &Hit) -> Option<(Entity, Transform)> {
+        let of = hit.of?;
+        let entity = self.stage.of(of.thing, of.piece)?;
+        Some((entity, *self.pieces.get(entity).ok()?))
+    }
+}
+
+/// What is seen of the blows the things of the street take.
+fn knocked(
+    mut commands: Commands,
+    stock: Res<Stock>,
+    session: Res<Session>,
+    street: Street,
+    mut chance: ResMut<Chance>,
+    mut marks: ResMut<Marks>,
+    mut happened: MessageReader<Happened>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let rng = &mut chance.0;
+    let (commands, materials) = (&mut commands, &mut *materials);
+    for Happened(event) in happened.read() {
+        let Event::Thing(event) = event else { continue };
+        let mut puff = |at: Vec3, matter: Matter, rng: &mut DetRng| {
+            burst(commands, &stock, materials, &blow(at, matter), rng);
+        };
+        match event {
+            ThingEvent::Pierced(hit) => {
+                mark(commands, &stock, &mut marks, hit, street.of(hit), rng);
+                burst(commands, &stock, materials, hit, rng);
+            }
+            ThingEvent::Shattered {
+                at, matter, size, ..
+            } => {
+                puff(*at, *matter, rng);
+                let ground = session.0.world().footing(to_plan(*at), at.y).height;
+                shatter(commands, &stock, (*at, *matter, *size, ground), rng);
+            }
+            ThingEvent::Torn { at, .. } => {
+                puff(*at, Matter::Stone, rng);
+                puff(*at, Matter::Iron, rng);
+            }
+            ThingEvent::Bent { at, matter, .. } => puff(*at, *matter, rng),
+            ThingEvent::Knocked {
+                at, matter, hard, ..
+            } if *hard > 5.0 => puff(*at, *matter, rng),
+            ThingEvent::Knocked { .. } | ThingEvent::Back { .. } => {}
         }
     }
 }
@@ -436,7 +501,68 @@ fn flash_up(
     ));
 }
 
-fn mark(commands: &mut Commands, stock: &Stock, marks: &mut Marks, hit: &Hit, rng: &mut DetRng) {
+/// A blow against something, as a shot would be that came from above.
+fn blow(at: Vec3, matter: Matter) -> Hit {
+    Hit {
+        distance: 0.0,
+        point: at,
+        normal: Vec3::Y,
+        matter,
+        of: None,
+    }
+}
+
+/// Something goes to pieces: shards as large as they should be, that fall and
+/// lie about for a while.
+fn shatter(
+    commands: &mut Commands,
+    stock: &Stock,
+    (at, matter, size, ground): (Vec3, Matter, f32, f32),
+    rng: &mut DetRng,
+) {
+    let Some(look) = stock.chips.get(matter as usize) else {
+        return;
+    };
+    let count = (14.0 + size * 30.0) as u32;
+    for _ in 0..count {
+        let mut off = |far: f32| rng.between(-far, far);
+        let from = Vec3::new(off(size * 0.4), off(size * 0.4), off(size * 0.4));
+        let speed = Vec3::new(off(2.2), off(1.3) + 1.4, off(2.2)) + from * 2.0;
+        // Glass breaks in blades, earthenware in flat pieces.
+        let thin = if matter == Matter::Glass { 0.1 } else { 0.28 };
+        let side = rng.between(0.012, 0.05) * (0.7 + size * 0.6);
+        let shape = Vec3::new(side, side * thin, side * rng.between(0.5, 1.3));
+        commands.spawn((
+            DespawnOnExit(Screen::Playing),
+            Chip {
+                speed,
+                spin: from.normalize_or(Vec3::X) * rng.between(4.0, 15.0),
+                left: rng.between(7.0, 14.0),
+                floor: ground + shape.y * 0.5,
+            },
+            Mesh3d(stock.chip.clone()),
+            MeshMaterial3d(look.clone()),
+            Transform::from_translation((at + from).max(Vec3::new(
+                f32::NEG_INFINITY,
+                ground + 0.02,
+                f32::NEG_INFINITY,
+            )))
+            .with_rotation(Quat::from_rotation_y(rng.unit() * TAU))
+            .with_scale(shape),
+            NotShadowCaster,
+        ));
+    }
+}
+
+/// A mark where a shot has hit; on a thing of the street it hangs from it.
+fn mark(
+    commands: &mut Commands,
+    stock: &Stock,
+    marks: &mut Marks,
+    hit: &Hit,
+    hung: Option<(Entity, Transform)>,
+    rng: &mut DetRng,
+) {
     let breaks = hit.matter.breaks();
     let Some(look) = stock.marks.get(hit.matter as usize) else {
         return;
@@ -475,6 +601,17 @@ fn mark(commands: &mut Commands, stock: &Stock, marks: &mut Marks, hit: &Hit, rn
         .and_modify(move |mut place| {
             place.rotate_local_z(turn);
         });
+    if let Some((thing, place)) = hung {
+        let back = place.rotation.inverse();
+        commands
+            .entity(mark)
+            .entry::<Transform>()
+            .and_modify(move |mut mark| {
+                mark.translation = back * (mark.translation - place.translation);
+                mark.rotation = back * mark.rotation;
+            });
+        commands.entity(thing).add_child(mark);
+    }
     marks.0.push_back(mark);
     if marks.0.len() > MOST_MARKS
         && let Some(oldest) = marks.0.pop_front()
@@ -522,6 +659,7 @@ fn burst(
                 speed,
                 spin: scatter * 14.0,
                 left: 0.45 + shape.x * 0.3,
+                floor: f32::NEG_INFINITY,
             },
             Mesh3d(stock.chip.clone()),
             MeshMaterial3d(look.clone()),
@@ -649,6 +787,11 @@ fn fly(
         }
         chip.speed.y -= 9.8 * seconds;
         place.translation += chip.speed * seconds;
+        if place.translation.y < chip.floor {
+            place.translation.y = chip.floor;
+            (chip.speed, chip.spin) = (Vec3::ZERO, Vec3::ZERO);
+            continue;
+        }
         place.rotate(Quat::from_scaled_axis(chip.spin * seconds));
     }
 }

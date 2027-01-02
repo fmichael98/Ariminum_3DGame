@@ -312,6 +312,12 @@ impl Car {
         self.mass.place.y += 0.9;
     }
 
+    /// Going this fast where it looks.
+    #[cfg(test)]
+    pub(crate) fn launch(&mut self, speed: f32) {
+        self.mass.velocity = to_world(facing(self.yaw), 0.0) * speed;
+    }
+
     /// Thrown over, as after a bad jump: for who tries or pictures it.
     pub(crate) fn throw_over(&mut self) {
         let ahead = self.mass.turn.ahead();
@@ -480,7 +486,7 @@ impl Car {
             world
                 .walkable()
                 .pushes(at, self.stature(), |push| free &= push.length() < 0.02);
-            free
+            free && world.things().leaves_room(world, at, self.stature())
         })
     }
 
@@ -536,8 +542,8 @@ impl Car {
     }
 
     fn brush_the_leaves(&mut self, world: &World) {
-        let (stature, walkable) = (self.stature(), world.walkable());
-        let brushes = self.room().any(|at| walkable.is_in_leaves(at, stature));
+        let stature = self.stature();
+        let brushes = self.room().any(|at| world.is_in_leaves(at, stature));
         self.in_leaves = brushes;
         if brushes {
             self.mass.velocity *= 1.0 - LEAVES * DT;

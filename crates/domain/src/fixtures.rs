@@ -3,10 +3,13 @@
 
 use glam::{Vec2, Vec3};
 
-use crate::math::to_world;
+use crate::math::{FRAC_PI_2, PI, to_plan, to_world};
 use crate::matter::Matter;
 use crate::solid::{Block, Solid};
 use crate::streets::{Street, Streets};
+use crate::things::manners::{Kind, Stands};
+use crate::things::{Facts, Model, Piece, Role, Things, Top};
+use crate::turn::Turn;
 use crate::walkable::{
     Against, Datum, Floor, FreePlaces, Obstacle, STEP_RISE, Sides, Terrain, Walkable,
 };
@@ -340,4 +343,248 @@ pub fn bridge() -> World {
         .filter_map(|(at, half, level)| Floor::new(square(at, half), level, Matter::Stone));
     let walkable = Walkable::new(ground, floors.collect(), Vec::new(), free, 0.3);
     World::new(walkable, Solid::default(), Vec::new(), Vec2::ZERO)
+}
+
+/// A thing for a test: what it is, how it stands, where, how it is turned,
+/// what it weighs, and how wide, tall and deep it is.
+#[derive(Debug, Clone, Copy)]
+pub struct Sample {
+    /// As the map calls it.
+    pub kind: &'static str,
+    /// As the map calls it.
+    pub stands: &'static str,
+    /// On the plan.
+    pub at: Vec2,
+    /// Which way it looks.
+    pub yaw: f32,
+    /// In kilogrammes.
+    pub mass: f32,
+    /// Wide, tall, deep.
+    pub size: Vec3,
+}
+
+/// The usual one of a kind, as the map has them.
+///
+/// # Panics
+/// If it is a kind nobody has written here.
+#[expect(clippy::panic, reason = "a mistake in a test is to be seen")]
+pub fn sample(kind: &'static str, at: Vec2) -> Sample {
+    let (stands, mass, size) = match kind {
+        "sedia" => ("appoggiato", 4.0, [0.44, 0.84, 0.48]),
+        "tavolino" => ("appoggiato", 14.0, [0.6, 0.74, 0.6]),
+        "cono" => ("appoggiato", 3.0, [0.36, 0.54, 0.36]),
+        "lavagnetta" => ("appoggiato", 8.0, [0.61, 1.1, 0.59]),
+        "bicicletta" => ("appoggiato", 16.0, [0.56, 1.02, 1.77]),
+        "transenna" => ("appoggiato", 17.6, [2.2, 1.1, 0.47]),
+        "cestino" => ("fissato", 18.0, [0.4, 0.92, 0.38]),
+        "vaso" => ("appoggiato", 101.0, [0.79, 1.07, 0.87]),
+        "fioriera" => ("appoggiato", 245.0, [1.5, 1.3, 0.8]),
+        "cassonetto" => ("appoggiato", 62.6, [1.37, 1.36, 1.05]),
+        "scooter" => ("appoggiato", 115.0, [0.65, 1.13, 1.8]),
+        "panchina" => ("fissato", 60.0, [1.7, 0.48, 0.5]),
+        "panchina_di_pietra" => ("appoggiato", 490.0, [1.9, 0.46, 0.5]),
+        "cartello" => ("murato", 14.8, [0.6, 2.95, 0.09]),
+        "ombrellone" => ("fissato", 70.0, [3.0, 2.78, 3.0]),
+        "paletto" => ("murato", 12.8, [0.22, 0.85, 0.22]),
+        "parcometro" => ("fissato", 90.0, [0.36, 1.65, 0.28]),
+        "rastrelliera" => ("fissato", 34.2, [3.8, 0.8, 0.71]),
+        "cassetta_posta" => ("fissato", 45.0, [0.46, 1.4, 0.34]),
+        "lampione" => ("fissato", 170.0, [0.36, 4.47, 0.36]),
+        "lampione di ghisa" => ("fissato", 237.0, [0.66, 6.2, 0.66]),
+        "paracarro" => ("murato", 137.5, [0.31, 0.72, 0.31]),
+        "sfera" => ("murato", 95.0, [0.42, 0.44, 0.42]),
+        "siepe" => ("radicato", 90.0, [4.0, 1.4, 0.8]),
+        "vetrata" => ("fissato", 60.0, [2.0, 1.1, 0.02]),
+        other => panic!("no sample of «{other}»"),
+    };
+    Sample {
+        kind: kind.split(' ').next().unwrap_or(kind),
+        stands,
+        at,
+        yaw: 0.0,
+        mass,
+        size: Vec3::from_array(size),
+    }
+}
+
+/// A box from one corner to the other, with its foot on the origin.
+fn crate_of(low: Vec3, high: Vec3, matter: Matter) -> (Vec<Vec3>, Vec<([u32; 3], Matter)>) {
+    let corner = |at: u32| {
+        let pick = |bit: u32, low: f32, high: f32| if at & bit == 0 { low } else { high };
+        Vec3::new(
+            pick(1, low.x, high.x),
+            pick(2, low.y, high.y),
+            pick(4, low.z, high.z),
+        )
+    };
+    let faces = [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+    ];
+    let triangles = faces
+        .iter()
+        .flat_map(|[a, b, c, d]| [[*a, *b, *c], [*a, *c, *d]])
+        .map(|names| (names, matter));
+    ((0..8).map(corner).collect(), triangles.collect())
+}
+
+/// The pieces of a sample, and where one stands on it.
+fn pieces_of(one: &Sample) -> (Vec<Piece>, Vec<Top>) {
+    let half = one.size.with_y(0.0) / 2.0;
+    let tall = one.size.y;
+    let slim = Vec3::new(0.04, 0.0, 0.04);
+    let piece = |role, matter, part: f32, low: Vec3, high: Vec3| {
+        let (corners, triangles) = crate_of(low, high, matter);
+        Piece::new(role, matter, one.mass * part, corners, triangles).ok()
+    };
+    let level = |piece: usize, half: Vec3, high: f32| Top {
+        piece,
+        ring: [(-1.0, 1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)]
+            .map(|(x, z)| Vec3::new(half.x * x, high, half.z * z))
+            .to_vec(),
+    };
+    let whole = |matter| vec![piece(Role::Body, matter, 1.0, -half, half.with_y(tall))];
+    let (pieces, tops) = match one.kind {
+        "lampione" => {
+            let lamp = tall - 0.4;
+            let (foot, top) = (half / 3.0, half.with_y(tall));
+            let pole = piece(Role::Body, Matter::Iron, 0.96, -foot, foot.with_y(lamp));
+            let glass = piece(Role::Lamp, Matter::Glass, 0.04, (-half).with_y(lamp), top);
+            (vec![pole, glass], Vec::new())
+        }
+        "ombrellone" => {
+            let foot = Vec3::new(0.25, 0.0, 0.25);
+            let (edge, tip) = (tall - 0.56, tall - 0.08);
+            let corners: Vec<Vec3> = [(-1.0, 1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)]
+                .map(|(x, z)| Vec3::new(half.x * x, edge, half.z * z))
+                .into_iter()
+                .chain([Vec3::Y * tip])
+                .collect();
+            let names = [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]];
+            let tops = names.map(|names| Top {
+                piece: 2,
+                ring: names.map(|at: u32| corners[at as usize]).to_vec(),
+            });
+            let sides = names.map(|names| (names, Matter::Foliage)).to_vec();
+            let cloth = Piece::new(
+                Role::Cloth,
+                Matter::Foliage,
+                one.mass * 0.15,
+                corners.clone(),
+                sides,
+            );
+            let base = piece(Role::Foot, Matter::Iron, 0.6, -foot, foot.with_y(0.11));
+            let pole = piece(Role::Body, Matter::Iron, 0.25, -slim, slim.with_y(tall));
+            (vec![base, pole, cloth.ok()], tops.to_vec())
+        }
+        "vaso" => {
+            let pot = half.with_y(tall * 0.5);
+            let earthen = piece(Role::Pot, Matter::Terracotta, 0.9, -half, pot);
+            let low = (-half).with_y(tall * 0.5);
+            let plant = piece(Role::Plant, Matter::Foliage, 0.1, low, half.with_y(tall));
+            (vec![earthen, plant], Vec::new())
+        }
+        "tavolino" => {
+            let leg = Vec3::new(0.2, 0.0, 0.2);
+            let board = piece(
+                Role::Body,
+                Matter::Iron,
+                0.4,
+                (-half).with_y(tall - 0.03),
+                half.with_y(tall),
+            );
+            let foot = piece(Role::Body, Matter::Iron, 0.6, -leg, leg.with_y(tall - 0.03));
+            (vec![board, foot], vec![level(0, half, tall)])
+        }
+        "vetrata" => {
+            let glass = piece(Role::Pane, Matter::Glass, 1.0, -half, half.with_y(tall));
+            (vec![glass], Vec::new())
+        }
+        "sedia" | "panchina" => (whole(Matter::Wood), vec![level(0, half, 0.48)]),
+        "cassonetto" | "fioriera" => (whole(Matter::Iron), vec![level(0, half, tall)]),
+        "panchina_di_pietra" | "paracarro" => (whole(Matter::Stone), vec![level(0, half, tall)]),
+        "siepe" => (whole(Matter::Foliage), Vec::new()),
+        _ => (whole(Matter::Iron), Vec::new()),
+    };
+    (pieces.into_iter().flatten().collect(), tops)
+}
+
+/// The same place with some things in it, each of its own model and with the
+/// sides the map would give it.
+pub fn furnished(world: World, samples: &[Sample]) -> World {
+    let mut models = Vec::new();
+    let mut facts = Vec::new();
+    for (number, one) in samples.iter().enumerate() {
+        let (pieces, tops) = pieces_of(one);
+        let Some(model) = Model::new(pieces, tops) else {
+            continue;
+        };
+        models.push(model);
+        // Under an umbrella one passes, and a sign is a post.
+        let wide = match one.kind {
+            "ombrellone" | "cartello" | "lampione" => Vec2::splat(0.06),
+            _ => Vec2::new(one.size.x, one.size.z) / 2.0,
+        };
+        let turn = Turn::looking(one.yaw, 0.0, 0.0);
+        let ring: Vec<Vec2> = square(Vec2::ZERO, wide)
+            .iter()
+            .map(|corner| one.at + to_plan(turn.out(to_world(*corner, 0.0))))
+            .collect();
+        let against = if one.kind == "siepe" {
+            Against::Nothing
+        } else {
+            Against::Body
+        };
+        let sides = (0..4).map(|at| {
+            let (a, b) = (ring[at], ring[(at + 1) % 4]);
+            let out = Vec2::new(b.y - a.y, a.x - b.x).normalize_or_zero();
+            Obstacle {
+                against,
+                ..stretch(a, b, out, one.size.y)
+            }
+        });
+        let ground = world.walkable().terrain().height_at(one.at);
+        facts.push(Facts {
+            id: format!("{}/{number}", one.kind),
+            kind: Kind::named(one.kind),
+            stands: Stands::named(one.stands),
+            model: number,
+            place: to_world(one.at, ground),
+            yaw: one.yaw,
+            mass: one.mass,
+            sides: sides.collect(),
+            lamps: Vec::new(),
+            tied: Vec::new(),
+        });
+    }
+    world.with_things(Things::new(models, facts))
+}
+
+/// Tables with four chairs each and an umbrella for every second table, in
+/// rows four metres apart, from a corner to the east and to the north.
+pub fn bar(corner: Vec2, columns: usize, rows: usize) -> Vec<Sample> {
+    let mut all = Vec::new();
+    for (row, column) in (0..rows).flat_map(|row| (0..columns).map(move |column| (row, column))) {
+        let at = corner + Vec2::new(column as f32, row as f32) * 3.2;
+        all.push(sample("tavolino", at));
+        for (way, yaw) in [
+            (Vec2::X, FRAC_PI_2),
+            (Vec2::Y, PI),
+            (Vec2::NEG_X, -FRAC_PI_2),
+            (Vec2::NEG_Y, 0.0),
+        ] {
+            all.push(Sample {
+                yaw,
+                ..sample("sedia", at + way * 0.62)
+            });
+        }
+        if (row + column) % 2 == 0 {
+            all.push(sample("ombrellone", at + Vec2::new(1.2, 1.2)));
+        }
+    }
+    all
 }

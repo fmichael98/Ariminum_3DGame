@@ -15,7 +15,7 @@ use crate::scenery::Piece;
 
 /// The way things are written, and how they are worked out: to be raised
 /// whenever either changes.
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 2;
 /// The first bytes of everything that is kept.
 const MARK: [u8; 8] = *b"ARIMINUM";
 

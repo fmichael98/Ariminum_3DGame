@@ -38,7 +38,7 @@ con i tuoi occhi** (`docs/STRUMENTI.md`).
    client legge stato ed eventi. Un avversario preme tasti come una persona
    (`mind.rs`): non sposta corpi e non decide chi è colpito.
 8. **Una cosa, un posto**: parole per il giocatore in `client/src/text.rs`,
-   numeri delle armi in `Gun::spec`, misure del corpo in `body.rs`, colori in
+   numeri delle armi in `Gun::spec`, soglie degli oggetti in `things/manners.rs`, misure del corpo in `body.rs`, colori in
    `look.rs`.
 9. **La mappa non si tocca** (`docs/MAPPA.md`): sola lettura, niente coordinate
    a mano, i difetti in `SEGNALAZIONI-MAPPA.md`, il pacchetto mai nella repo.
@@ -97,6 +97,11 @@ con i tuoi occhi** (`docs/STRUMENTI.md`).
   triangoli grandi e vicini vale centimetri, e fa emergere ciò che sta sotto.
 - **I suoni, senza audio, si guardano**: uno spettro e la forma dell'onda, poi un
   orecchio vero. Due motori giusti sulla carta erano un'onda quadra.
+- **Un oggetto della strada non è nella città**: `world.walkable()` e
+  `world.solid()` non lo vedono. Chi cammina, spara o guarda usa `World`; chi
+  avanza un passo chiama poi `settle`, o niente si muove (ADR 0009).
+- **Il primo oggetto sciolto cambia il mondo di Rapier** (peso, paraurti basso):
+  finché non c'è, l'auto fa gli stessi conti di prima, e una prova lo vede.
 - **Il prato all'orizzonte** sono triangoli di chilometri: `game-map` li
   disegna ma non li dà ai colpi.
 

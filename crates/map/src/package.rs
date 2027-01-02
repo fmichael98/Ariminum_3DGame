@@ -4,15 +4,19 @@ use std::path::{Path, PathBuf};
 
 use game_app::kept;
 use game_app::ports::{City, CitySource, Glimpse, Origin, SourceError, Stage};
-use game_app::scenery::Scenery;
+use game_app::scenery::{Lamp, Placed, Scenery, Surface};
 use game_domain::solid::{Block, Solid};
+use game_domain::things::Things;
+use game_domain::walkable::Stature;
 use game_domain::world::World;
+use glam::Quat;
 use serde::Deserialize;
 
 use crate::glb::{self, Glb, GlbError, Pictures};
-use crate::lights;
 use crate::places::{self, Places};
-use crate::walk::{self, WalkError};
+use crate::things::{self, Stock};
+use crate::walk::{self, Rows, WalkError};
+use crate::{lights, panes};
 
 /// The version of the format we read. A larger one may mean other things
 /// with the same names: it is refused, not guessed.
@@ -128,27 +132,86 @@ impl Package {
                 Ok(walk::read(&self.file("camminabile.json")?)?)
             });
             let told = places::read(&self.file(PLACES)?).map_err(table(PLACES))?;
-            let (scenery, blocks, gallery) = self.drawn(&told, say)?;
-            let walkable = match walkable.join() {
-                Ok(walkable) => walkable?,
+            let rows = || match walkable.join() {
+                Ok(rows) => rows,
                 Err(panic) => std::panic::resume_unwind(panic),
             };
-            let solid = Solid::new(blocks);
+            let Seen {
+                mut scenery,
+                blocks,
+                gallery,
+                mut stock,
+                rows,
+            } = self.drawn(&told, rows, say)?;
+            stock.give(&rows.obstacles);
+            let walkable = rows.without(&stock.taken, &stock.floors);
+            stock.open(|at, radius, (low, high)| {
+                let ground = walkable.terrain().height_at(at);
+                let body = Stature {
+                    radius,
+                    feet: ground + low,
+                    tall: high - low,
+                };
+                walkable.has_room(at, body)
+            });
+            let lit = stock.facts.iter().enumerate();
+            let lit = lit.flat_map(|(which, one)| one.lamps.iter().map(move |row| (*row, which)));
+            for (row, which) in lit {
+                let mut lamps = scenery.lamps.iter_mut();
+                if let Some((_, lamp)) = lamps.find(|(of, _)| *of == row) {
+                    lamp.on = Some(which as u32);
+                }
+            }
+            let Stock {
+                models,
+                shapes,
+                facts,
+                ..
+            } = stock;
+            let shape_of: Vec<usize> = facts.iter().map(|one| one.model).collect();
+            let things = Things::new(models, facts);
+            let world = World::new(walkable, Solid::new(blocks), told.places, told.start)
+                .with_streets(told.streets)
+                .with_things(things);
+            let placed = (0..world.things().len() as u32).filter_map(|which| {
+                let home = world.things().thing(which)?.home();
+                Some(Placed {
+                    shape: *shape_of.get(which as usize)?,
+                    at: home.place,
+                    turn: Quat::from_array(home.turn.xyzw()),
+                })
+            });
+            let things = placed.collect();
             Ok(City {
-                world: World::new(walkable, solid, told.places, told.start)
-                    .with_streets(told.streets),
-                scenery,
+                scenery: Scenery {
+                    shapes,
+                    things,
+                    lamps: scenery.lamps.into_iter().map(|(_, lamp)| lamp).collect(),
+                    ..scenery.rest
+                },
+                world,
                 gallery: Box::new(gallery),
             })
         })
+    }
+
+    /// The things of the street, if the package has them one by one.
+    fn things(&self, surfaces: &mut Vec<Surface>) -> Option<Stock> {
+        // Younger than the format: an older package has them in the city, and
+        // there they stay.
+        let text = self.file("oggetti.json").ok()?;
+        let bytes = self.file(things::FILE).ok()?;
+        let drawn = Glb::open(&bytes).ok()?;
+        things::read(&text, &drawn, surfaces).ok()
     }
 
     /// The city to be seen, and what of it stops a shot.
     fn drawn(
         &self,
         told: &Places,
+        rows: impl FnOnce() -> Result<Rows, PackageError>,
         say: &mut dyn FnMut(Stage),
-    ) -> Result<(Scenery, Vec<Block>, Pictures), PackageError> {
+    ) -> Result<Seen, PackageError> {
         let fault = |file| move |problem| PackageError::Drawn { file, problem };
         let bytes = self.file(CITY)?;
         let city = Glb::open(&bytes).map_err(fault(CITY))?;
@@ -166,25 +229,57 @@ impl Package {
             Ok(text) => lights::read(&text).map_err(table("luci.json"))?,
             Err(_) => Vec::new(),
         };
-        let pieces = city.pieces().map_err(fault(CITY))?;
-        let (crowns, trees) = glb::crowns(&city, far.as_ref()).map_err(fault(CITY))?;
-        let surfaces = city.surfaces();
+        let mut surfaces = city.surfaces();
         let gallery = city.pictures(&surfaces).map_err(fault(CITY))?;
+        let stock = self.things(&mut surfaces);
+        let mut pieces = city.pieces(stock.is_none()).map_err(fault(CITY))?;
+        let mut stock = stock.unwrap_or_default();
+        let (crowns, trees) = glb::crowns(&city, far.as_ref()).map_err(fault(CITY))?;
+        let rows = rows()?;
+        panes::take_out(
+            &mut pieces,
+            &surfaces,
+            &rows.obstacles,
+            &rows.glass,
+            &mut stock,
+        );
 
         say(Stage::Sorting);
         let blocks = glb::blocks(&pieces, &surfaces, told.bounds).map_err(fault(CITY))?;
-        let scenery = Scenery {
+        let rest = Scenery {
             pieces: pieces.into_iter().map(|(_, piece)| piece).collect(),
             leaves: city.leaves(),
             surfaces,
             crowns,
             trees,
             far_from,
-            lamps,
             towards_sun: told.towards_sun,
+            ..Scenery::default()
         };
-        Ok((scenery, blocks, gallery))
+        Ok(Seen {
+            scenery: Half { lamps, rest },
+            blocks,
+            gallery,
+            stock,
+            rows,
+        })
     }
+}
+
+/// What is known once the drawn city has been read, and before its things
+/// have been told from it.
+struct Seen {
+    scenery: Half,
+    blocks: Vec<Block>,
+    gallery: Pictures,
+    stock: Stock,
+    rows: Rows,
+}
+
+/// What is drawn, without its things, and with the rows of its lights.
+struct Half {
+    lamps: Vec<(u32, Lamp)>,
+    rest: Scenery,
 }
 
 /// How a table that cannot be read is told.

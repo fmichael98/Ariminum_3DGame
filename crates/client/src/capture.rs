@@ -111,6 +111,18 @@ fn act(
             };
         }
         Script::Crash => asked.held.pedals = Pedals::foot(1.0),
+        Script::Walk => asked.held.moves.forward = Axis::clamped(1.0),
+        Script::Climb => {
+            phases.time += frame.delta_secs();
+            let moves = &mut asked.held.moves;
+            let (up, lands) = (phases.time < 0.9, phases.time < 1.5);
+            (moves.jump, moves.boost) = (phases.time < 0.25, up);
+            moves.forward = Axis::clamped(if up { 0.72 } else { 0.16 });
+            if (1.5..1.7).contains(&phases.time) || phases.time > 4.5 {
+                moves.forward = Axis::default();
+            }
+            asked.pressed.moves.tilt = if lands { 0.0 } else { -0.004 };
+        }
         Script::Slide => {
             let fast = session.0.drive().map_or(0.0, |drive| drive.car().speed());
             phases.time += frame.delta_secs();
@@ -165,7 +177,7 @@ fn watch(
 fn play_alone(session: &Session, asked: &mut Asked) {
     let game = &session.0;
     let eye = game.body().eye();
-    let clear = |at: Vec3| game.world().solid().is_clear(eye, at);
+    let clear = |at: Vec3| game.world().is_clear(eye, at);
     let near = game
         .fighters()
         .iter()
