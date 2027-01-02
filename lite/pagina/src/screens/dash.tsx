@@ -6,7 +6,7 @@ const BEGINNING = 600
 const HINTS: Record<Play, string> = {
   esplora: "WASD cammina · Maiusc corri · Spazio salta · V vola · M mappa · Esc pausa e tutti i comandi",
   bersagli: "Tasto sinistro spara · destro mira · R ricarica · E comincia la prova · Esc pausa e tutti i comandi",
-  guida: "WASD guida · Spazio freno a mano · C visuale · R torna in strada · Esc pausa e tutti i comandi",
+  guida: "WASD guida · W e S insieme sgommata · Spazio freno a mano · C visuale · R torna in strada · Esc tutti i comandi",
 }
 
 /** What is written over the city while one plays. */
@@ -24,6 +24,12 @@ export function Dash({ engine, state }: { engine: Engine; state: State }) {
       {said && (
         <div className="over absolute inset-x-0 top-1/4 text-center text-2xl font-semibold" role="status">
           {said}
+        </div>
+      )}
+
+      {shown?.car?.over && !said && (
+        <div className="over absolute inset-x-0 top-1/4 text-center text-lg font-medium" role="status">
+          R · B: rimetti in strada, o dondola con lo sterzo
         </div>
       )}
 

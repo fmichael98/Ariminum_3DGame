@@ -68,11 +68,11 @@ try {
   await page.reload()
   await page.getByRole("button", { name: "Gioca" }).waitFor({ timeout: 120_000 })
   numbers.menu_secondi = (Date.now() - began) / 1000
-  await shot("02-menu")
   await page.getByRole("button", { name: "Gioca" }).click()
   await until(() => ["playing", "failed"].includes(window.ariminum.report.phase.at))
   const ready = await report()
   check(ready.phase.at === "playing", `si gioca ${ready.phase.words ?? ""}`)
+  numbers.menu_dalla_pagina = ready.menu
   numbers.pronti_secondi = ready.ready
   numbers.pronti_megabyte = bytes / 1e6
   await page.evaluate(() => window.ariminum.choose({ numbers: true }))
@@ -115,6 +115,15 @@ try {
   await page.getByText("In pausa").waitFor()
   await shot("07-pausa")
   await page.getByRole("button", { name: "Torna al menu" }).click()
+  await shot("02-menu")
+
+  // ---- che cosa si porta a casa, con la mappa arrivata con l'app
+  await page.getByRole("button", { name: "Scarica per Windows" }).click()
+  await page.getByText("Il gioco completo").waitFor()
+  await page.getByText(/Scarica, \d+ MB/).waitFor()
+  check(await page.getByText("carica di nuovo la mappa dal pannello").isVisible(), "di una mappa senza originale si dice che cosa fare")
+  await shot("13-scarica-senza-mappa")
+  await page.keyboard.press("Escape")
 
   // ---- in auto
   await page.getByRole("radio", { name: /Guida libera/ }).click()
@@ -123,20 +132,94 @@ try {
   await until(settled)
   await page.waitForTimeout(2500)
   await shot("08-auto-ferma")
-  const parked = (await report()).shown.car.at
+  const driving = async () => (await report()).shown
+  const angle = (one, other) => Math.abs(Math.atan2(Math.sin(one - other), Math.cos(one - other)))
+  const looks = ({ sight }) => Math.atan2(-sight.ahead[0], -sight.ahead[2])
+  const parked = (await driving()).car.at
+
+  // sgommata: freno e gas insieme, con lo sterzo. Gira l'auto, e non chi guarda
+  for (const key of ["KeyS", "KeyW", "KeyA"]) await page.keyboard.down(key)
+  await until(() => window.ariminum.report.shown.car.smoke.length > 0).catch(() => troubles.push("niente fumo"))
+  await page.waitForTimeout(1500)
+  const spin = [await driving()]
+  await shot("09-sgommata-1")
+  await page.waitForTimeout(2000)
+  spin.push(await driving())
+  await shot("09-sgommata-2")
+  for (const key of ["KeyS", "KeyW", "KeyA"]) await page.keyboard.up(key)
+  const [turned, followed] = [angle(spin[1].car.yaw, spin[0].car.yaw), angle(looks(spin[1]), looks(spin[0]))]
+  numbers.sgommata = { secondi: (spin[1].now - spin[0].now) / 60, auto_gradi: (turned * 180) / Math.PI, camera_gradi: (followed * 180) / Math.PI }
+  check(turned > 0.5 && followed < 0.1, `sgommata: l'auto gira di ${numbers.sgommata.auto_gradi.toFixed(0)} gradi, la camera di ${numbers.sgommata.camera_gradi.toFixed(1)}`)
+  await page.keyboard.press("KeyR")
+  await page.waitForTimeout(2500)
+
+  // e si va, in curva
   await page.keyboard.down("KeyW")
   await until(() => window.ariminum.report.shown.car.speed > 9).catch(() => troubles.push("l'auto non arriva a 30 all'ora"))
-  await shot("09-auto-va")
-  await page.keyboard.down("KeyA")
-  await page.waitForTimeout(1500)
-  await shot("10-auto-sterza")
-  await page.keyboard.up("KeyA")
+  await shot("10-auto-va")
+  await page.keyboard.down("KeyD")
+  await page.waitForTimeout(1200)
+  await shot("10-auto-in-curva")
+  await page.keyboard.up("KeyD")
   await page.keyboard.up("KeyW")
   const driven = await report()
   check(far(parked, driven.shown.car.at) > 5, `si guida: ${far(parked, driven.shown.car.at).toFixed(1)} m, ${(driven.shown.car.speed * 3.6).toFixed(0)} km/h`)
   numbers.in_auto = { ...driven.measures, ...driven.city }
   numbers.memoria_in_auto = await memory()
+
+  // X guarda dietro finché la si tiene, C cambia visuale
+  const ahead = looks(await driving())
+  await page.keyboard.down("KeyX")
+  await page.waitForTimeout(900)
+  const behind = looks(await driving())
+  await shot("10-guarda-dietro")
+  await page.keyboard.up("KeyX")
+  check(angle(ahead, behind) > 2, "X guarda dietro")
+  for (const name of ["lontano", "cofano", "volante"]) {
+    await page.keyboard.press("KeyC")
+    await page.waitForTimeout(900)
+    await shot(`10-visuale-${name}`)
+  }
+  await page.keyboard.press("KeyC")
+
+  // la tenuta si sceglie anche in pausa, e resta
   await page.keyboard.press("KeyP")
+  await page.getByText("In pausa").waitFor()
+  await page.getByRole("radio", { name: "Vera" }).click()
+  await shot("10-pausa-in-auto")
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("ariminum")).tyres)
+  check(kept === "vera" && (await report()).settings.tyres === "vera", "«Tenuta in curva» resta scelta")
+  await page.getByRole("radio", { name: "Generosa" }).click()
+
+  // un controller, finto: si riprende con B, si va col grilletto, si cambia visuale, si mette in pausa
+  await page.evaluate(() => {
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }))
+    const pad = { connected: true, mapping: "standard", id: "prova", index: 0, axes: [0, 0, 0, 0], buttons }
+    window.pad = (button, value) => Object.assign(buttons[button], { value, pressed: value > 0.5 })
+    window.stick = (axis, value) => (pad.axes[axis] = value)
+    navigator.getGamepads = () => [pad, null, null, null]
+  })
+  const press = async (button) => {
+    await page.evaluate((button) => window.pad(button, 1), button)
+    await page.waitForTimeout(700)
+    await page.evaluate((button) => window.pad(button, 0), button)
+    await page.waitForTimeout(700)
+  }
+  await press(1)
+  check((await report()).phase.at === "playing", "B sul controller riprende dalla pausa")
+  await press(1) // in gioco, B rimette in strada
+  const before_pad = (await driving()).car.at
+  await page.evaluate(() => (window.pad(7, 1), window.stick(0, 0.6)))
+  await until(() => window.ariminum.report.shown.car.speed > 5).catch(() => troubles.push("il grilletto non dà gas"))
+  await page.evaluate(() => (window.pad(7, 0), window.stick(0, 0)))
+  check(far(before_pad, (await driving()).car.at) > 1, "col controller si guida")
+  await press(9)
+  check((await report()).phase.at === "paused", "Menu sul controller mette in pausa")
+  const focused = () => page.evaluate(() => document.activeElement?.textContent)
+  const first = await focused()
+  await press(13)
+  check((await focused()) !== first, "la croce gira fra i tasti")
+  await page.evaluate(() => (navigator.getGamepads = () => []))
   await page.getByRole("button", { name: "Torna al menu" }).click()
 
   // ---- contro le sagome

@@ -9,6 +9,7 @@ use std::net::IpAddr;
 use std::sync::{Mutex, PoisonError};
 
 use ariminum_core::accounts::{AccountError, Accounts};
+use ariminum_core::downloads::Origin;
 use ariminum_core::maps::{Card, MapId};
 use ariminum_core::throttle::Throttle;
 use ariminum_core::user::{Role, User, UserError};
@@ -18,7 +19,8 @@ use serde_json::{Value, json};
 use crate::VERSION;
 use crate::config::Config;
 use crate::files::{self, Found, SitePath};
-use crate::workshop::{SendError, Work, Workshop, free_room, map_of, name_of};
+use crate::shelf::{self, GameError, Shelf};
+use crate::workshop::{ORIGINAL, SendError, Work, Workshop, free_room, map_of, name_of};
 
 /// The name of the session in the browser.
 pub const COOKIE: &str = "ariminum_sessione";
@@ -27,6 +29,11 @@ pub const COOKIE: &str = "ariminum_sessione";
 pub const OURS: &str = "X-Ariminum";
 /// Where a map is sent: the one request with a body of any size.
 pub const MAPS: &str = "/api/admin/maps";
+/// And where the game for Windows is: the other one.
+pub const GAME: &str = "/api/admin/windows";
+/// Where the two are taken from.
+const TAKE_GAME: &str = "/scarica/gioco";
+const TAKE_MAP: &str = "/scarica/mappa";
 
 const STYLE: &str = include_str!("accesso.css");
 const ICON: &str = include_str!("icona.svg");
@@ -82,6 +89,14 @@ pub enum Reply {
         /// Whether the browser may keep it for good.
         for_good: bool,
     },
+    /// Something large to take home: the whole of it, or the part that is
+    /// missing.
+    Download {
+        /// The file.
+        found: Found,
+        /// The name it is saved with.
+        name: String,
+    },
     /// The browser's copy is still good.
     NotModified(String),
     /// Not for this one, or not this way: a status and some words.
@@ -94,6 +109,7 @@ pub struct Site {
     config: Config,
     accounts: Accounts,
     workshop: Workshop,
+    shelf: Shelf,
     throttle: Mutex<Throttle>,
     /// When it was opened: seconds from 1970.
     since: u64,
@@ -145,11 +161,18 @@ fn with<T: for<'de> Deserialize<'de>>(body: &str, then: impl FnOnce(T) -> Reply)
 
 impl Site {
     /// Puts it together.
-    pub fn new(config: Config, accounts: Accounts, workshop: Workshop, now: u64) -> Self {
+    pub fn new(
+        config: Config,
+        accounts: Accounts,
+        workshop: Workshop,
+        shelf: Shelf,
+        now: u64,
+    ) -> Self {
         Self {
             config,
             accounts,
             workshop,
+            shelf,
             throttle: Mutex::default(),
             since: now,
         }
@@ -187,7 +210,8 @@ impl Site {
         let Some(user) = self.who(asked) else {
             let page = SitePath::parse(asked.address)
                 .is_some_and(|path| path.content_type().starts_with("text/html"));
-            return Err(if page || matches!(path, "/admin" | "/parola") {
+            let typed = matches!(path, "/admin" | "/parola" | TAKE_GAME | TAKE_MAP);
+            return Err(if page || typed {
                 Reply::Go("/accesso")
             } else {
                 Reply::No(401, "Serve la password.\n")
@@ -249,6 +273,9 @@ impl Site {
                     "version": VERSION,
                 }),
             ),
+            (true, "/api/downloads") => self.downloads(),
+            (true, TAKE_GAME) => self.game_to_take(),
+            (true, TAKE_MAP) => self.map_to_take(),
             (true, "/parola") => Reply::Choice(None),
             (false, "/parola") => self.choose(&user, asked),
             (true, "/admin") => self.file("/admin.html", asked),
@@ -262,6 +289,10 @@ impl Site {
         let Some(path) = SitePath::parse(address) else {
             return none();
         };
+        // In the folder of a map, but not for the page: it has its own way.
+        if path.as_str().ends_with(ORIGINAL) {
+            return none();
+        }
         // The files of a map are in the folder of that map.
         let (folders, name) = match path.as_str().strip_prefix("dati/") {
             Some(name) => (self.workshop.folders(name), name),
@@ -284,6 +315,59 @@ impl Site {
             }
         }
         none()
+    }
+
+    /// What there is to take home: the game for Windows, and the map in use.
+    fn downloads(&self) -> Reply {
+        let maps = self.workshop.maps();
+        let original = self.workshop.original(maps.using());
+        let bytes = original.and_then(|path| Some(path.metadata().ok()?.len()));
+        let here = self.shelf.game();
+        let opens = match (&here, maps.card()) {
+            (Some((here, _)), Some(card)) => here.game.opens(card.package),
+            _ => true,
+        };
+        let map = maps.card().map(|card| {
+            json!({
+                "address": TAKE_MAP,
+                "commit": card.commit,
+                "date": card.date,
+                // Without it, it has to be sent again: only then it can be taken.
+                "bytes": bytes,
+            })
+        });
+        Reply::Json(
+            200,
+            json!({ "game": here.map(|(here, from)| game_line(&here, from)), "map": map, "opens": opens }),
+        )
+    }
+
+    fn game_to_take(&self) -> Reply {
+        let Some((here, _)) = self.shelf.game() else {
+            return Reply::No(404, "Il gioco per Windows qui non c'è.\n");
+        };
+        let version = plain(&here.game.version);
+        let version = if version.is_empty() {
+            String::new()
+        } else {
+            format!("-v{version}")
+        };
+        take(&here.zip, format!("Ariminum-windows{version}.zip"))
+    }
+
+    fn map_to_take(&self) -> Reply {
+        let maps = self.workshop.maps();
+        let original = self.workshop.original(maps.using());
+        let (Some(original), Some(card)) = (original, maps.card()) else {
+            return Reply::No(
+                404,
+                "Di questa mappa non c'è l'originale: va caricata di nuovo dal pannello.\n",
+            );
+        };
+        take(
+            &original,
+            format!("rimini-mappa-{}.zip", plain(&card.commit)),
+        )
     }
 
     fn enter(&self, asked: &Asked<'_>) -> Reply {
@@ -376,6 +460,7 @@ impl Site {
                     trouble(409, "non c'è niente da annullare")
                 }
             }
+            (true, "windows") => self.windows(),
             (true, "system") => self.system(asked.now),
             _ => trouble(404, "qui non c'è niente"),
         }
@@ -407,6 +492,7 @@ impl Site {
                 "date": card.date,
                 "zones": card.zones,
                 "bytes": card.bytes,
+                "original": self.workshop.original(map).and_then(|path| Some(path.metadata().ok()?.len())),
                 "sent": sent,
             })
         };
@@ -431,6 +517,18 @@ impl Site {
                 "work": work,
                 "free": free_room(&self.config.data_dir),
                 "longest": crate::workshop::LONGEST,
+            }),
+        )
+    }
+
+    fn windows(&self) -> Reply {
+        let here = self.shelf.game();
+        Reply::Json(
+            200,
+            json!({
+                "game": here.map(|(here, from)| game_line(&here, from)),
+                "free": free_room(&self.config.data_dir),
+                "longest": shelf::LONGEST,
             }),
         )
     }
@@ -461,16 +559,69 @@ impl Site {
         }
         match self.workshop.take(from, length, asked.now) {
             Ok(()) => done(),
+            Err(problem) => trouble(status_of(&problem), &problem.to_string()),
+        }
+    }
+
+    /// The same for the game for Windows.
+    pub fn take_game(&self, asked: &Asked<'_>, length: Option<u64>, from: &mut dyn Read) -> Reply {
+        if !Self::is_from_here(asked, true) {
+            return trouble(403, "richiesta non valida");
+        }
+        if let Err(reply) = self.gate(asked, GAME) {
+            return reply;
+        }
+        match self.shelf.take(from, length, asked.now) {
+            Ok(()) => done(),
             Err(problem) => {
-                let status = match problem {
-                    SendError::Busy => 409,
-                    SendError::TooLong => 413,
-                    SendError::NoRoom { .. } => 507,
-                    SendError::Broken(_) => 400,
+                let status = match &problem {
+                    GameError::Send(problem) => status_of(problem),
+                    GameError::NotAGame(_) => 400,
+                    GameError::Older { .. } => 409,
+                    GameError::Outside(_) => {
+                        eprintln!("ERRORE: {problem}");
+                        500
+                    }
                 };
                 trouble(status, &problem.to_string())
             }
         }
+    }
+}
+
+fn status_of(problem: &SendError) -> u16 {
+    match problem {
+        SendError::Busy => 409,
+        SendError::TooLong(_) => 413,
+        SendError::NoRoom { .. } => 507,
+        SendError::Broken(_) => 400,
+    }
+}
+
+/// A game, for the page.
+fn game_line(here: &shelf::Here, from: Origin) -> Value {
+    json!({
+        "address": TAKE_GAME,
+        "version": here.game.version,
+        "commit": here.game.commit,
+        "date": here.game.made,
+        "bytes": here.bytes,
+        "sent": from == Origin::Sent,
+    })
+}
+
+/// What a package says of itself, as a part of the name of a file.
+fn plain(words: &str) -> String {
+    let kept = |one: &char| one.is_ascii_alphanumeric() || matches!(one, '.' | '-');
+    words.chars().filter(kept).take(20).collect()
+}
+
+/// A file to take home.
+fn take(path: &std::path::Path, name: String) -> Reply {
+    match files::open_whole(path) {
+        Ok(Some(found)) => Reply::Download { found, name },
+        Ok(None) => Reply::No(404, "Qui non c'è niente.\n"),
+        Err(_) => Reply::No(500, "Il file c'è ma non si legge.\n"),
     }
 }
 
@@ -505,6 +656,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::book::UserFile;
     use crate::locks::{self, Locks};
+    use crate::shelf::tests::{with_the_application, zip};
     use crate::workshop::tests::{bench, prepared};
 
     pub(crate) const DOOR: &str = "nome=admin&password=una+parola%20di+prova";
@@ -521,6 +673,7 @@ pub(crate) mod tests {
             web_dir: web,
             data_dir: places.data.clone(),
             cook: places.cook.clone(),
+            windows_dir: root.join("windows"),
             password_hash: locks::hash("una parola di prova").expect("a hash"),
             session: Duration::from_secs(1000),
             max_fails: 2,
@@ -530,7 +683,14 @@ pub(crate) mod tests {
         let book = UserFile(places.data.join("utenti.json"));
         let accounts = Accounts::open(Box::new(book), Box::new(Locks), &config.password_hash);
         let accounts = accounts.expect("accounts");
-        (Site::new(config, accounts, workshop, 50), root)
+        with_the_application(&config.windows_dir, "0.1.0", "2027-01-02T10:00");
+        let shelf = Shelf::open(
+            &config.windows_dir,
+            places.data.join("windows"),
+            places.cook.clone(),
+        );
+        let shelf = shelf.expect("a shelf");
+        (Site::new(config, accounts, workshop, shelf, 50), root)
     }
 
     fn asked(address: &str) -> Asked<'_> {
@@ -565,6 +725,35 @@ pub(crate) mod tests {
         }
     }
 
+    /// Sends a map that stands for a zip, and waits for it to be in use.
+    fn send_map(
+        site: &Site,
+        root: &std::path::Path,
+        cookies: &str,
+        commit: &str,
+        now: u64,
+    ) -> Value {
+        prepared(&root.join(commit), commit, "2027-01-02");
+        let text = format!("{}\n", root.join(commit).display());
+        let sending = Asked {
+            method: "POST",
+            cookies: Some(cookies),
+            ours: true,
+            now,
+            ..asked(MAPS)
+        };
+        let sent = site.take_map(&sending, Some(text.len() as u64), &mut text.as_bytes());
+        assert!(matches!(sent, Reply::Json(200, _)), "{sent:?}");
+        loop {
+            let (_, maps) = ask(site, cookies, MAPS, None);
+            if maps["work"]["at"] == "done" {
+                return maps;
+            }
+            assert_ne!(maps["work"]["at"], "failed", "{maps}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     /// A request of the page, with its header.
     fn ask(site: &Site, cookies: &str, address: &str, body: Option<&str>) -> (u16, Value) {
         let asked = Asked {
@@ -581,7 +770,7 @@ pub(crate) mod tests {
     }
 
     /// Everything an administrator can ask.
-    const IN_CHARGE: [(&str, Option<&str>); 9] = [
+    const IN_CHARGE: [(&str, Option<&str>); 10] = [
         ("/api/admin/users", None),
         ("/api/admin/users", Some(r#"{"name":"altro"}"#)),
         ("/api/admin/users/password", Some(r#"{"name":"admin"}"#)),
@@ -593,6 +782,7 @@ pub(crate) mod tests {
         ("/api/admin/maps", None),
         ("/api/admin/maps/use", Some(r#"{"name":"gioco"}"#)),
         ("/api/admin/maps/stop", Some("{}")),
+        ("/api/admin/windows", None),
         ("/api/admin/system", None),
     ];
 
@@ -618,11 +808,20 @@ pub(crate) mod tests {
     #[test]
     fn without_a_name_and_a_password_one_sees_the_door_and_nothing_else() {
         let (site, root) = site("porta");
-        for page in ["/", "/index.html", "/admin", "/admin.html", "/parola"] {
+        for page in [
+            "/",
+            "/index.html",
+            "/admin",
+            "/admin.html",
+            "/parola",
+            TAKE_GAME,
+            TAKE_MAP,
+        ] {
             let reply = site.answer(&asked(page));
             assert!(matches!(reply, Reply::Go("/accesso")), "{page}: {reply:?}");
         }
-        let (closed, open) = (["/dati/gioco.bin", "/api/me"], ["/accesso", "/api/version"]);
+        let closed = ["/dati/gioco.bin", "/api/me", "/api/downloads"];
+        let open = ["/accesso", "/api/version"];
         for file in closed {
             assert!(matches!(site.answer(&asked(file)), Reply::No(401, _)));
         }
@@ -676,6 +875,8 @@ pub(crate) mod tests {
             ..page
         };
         let reply = site.take_map(&sending, Some(4), &mut "zip!".as_bytes());
+        assert!(matches!(reply, Reply::Json(403, _)), "{reply:?}");
+        let reply = site.take_game(&sending, Some(4), &mut "zip!".as_bytes());
         assert!(matches!(reply, Reply::Json(403, _)), "{reply:?}");
         std::fs::remove_dir_all(&root).expect("cleaned");
     }
@@ -772,24 +973,7 @@ pub(crate) mod tests {
     fn a_map_that_is_sent_is_the_one_of_everybody_and_who_plays_goes_on() {
         let (site, root) = site("mappa");
         let admin = enter(&site, DOOR);
-        prepared(&root.join("nuova"), "abc", "2027-01-02");
-        let text = format!("{}\n", root.join("nuova").display());
-        let sending = Asked {
-            method: "POST",
-            cookies: Some(&admin),
-            ours: true,
-            ..asked(MAPS)
-        };
-        let sent = site.take_map(&sending, Some(text.len() as u64), &mut text.as_bytes());
-        assert!(matches!(sent, Reply::Json(200, _)), "{sent:?}");
-        let maps = loop {
-            let (_, maps) = ask(&site, &admin, MAPS, None);
-            if maps["work"]["at"] == "done" {
-                break maps;
-            }
-            assert_ne!(maps["work"]["at"], "failed", "{maps}");
-            std::thread::sleep(Duration::from_millis(20));
-        };
+        let maps = send_map(&site, &root, &admin, "abc", 100);
         assert_eq!(maps["maps"][0]["commit"], "abc");
         assert_eq!(
             (&maps["maps"][0]["using"], &maps["maps"][1]["before"]),
@@ -825,6 +1009,88 @@ pub(crate) mod tests {
         );
         let (_, maps) = ask(&site, &admin, MAPS, None);
         assert_eq!(maps["maps"][1]["using"], true);
+        std::fs::remove_dir_all(&root).expect("cleaned");
+    }
+
+    /// What is taken home from an address, and under which name.
+    fn taken(site: &Site, cookies: &str, address: &str) -> Result<(String, String), u16> {
+        let asked = Asked {
+            cookies: Some(cookies),
+            ..asked(address)
+        };
+        match site.answer(&asked) {
+            Reply::Download { found, name } => {
+                let text = std::io::read_to_string(found.file).expect("a file");
+                Ok((name, text))
+            }
+            Reply::No(status, _) => Err(status),
+            other => panic!("{address}: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn who_is_in_takes_home_the_game_and_the_map_as_it_was_sent() {
+        let (site, root) = site("scarica");
+        let (admin, luisa) = (enter(&site, DOOR), player(&site, "luisa"));
+        let game = taken(&site, &luisa, TAKE_GAME).expect("the game");
+        assert_eq!(game.0, "Ariminum-windows-v0.1.0.zip");
+        assert_eq!(game.1, "il gioco 0.1.0");
+
+        // The map that came with the application is not the one of the game.
+        assert_eq!(taken(&site, &luisa, TAKE_MAP), Err(404));
+        let (_, told) = ask(&site, &luisa, "/api/downloads", None);
+        assert_eq!(
+            (&told["map"]["commit"], &told["map"]["bytes"]),
+            (&json!("gioco"), &Value::Null)
+        );
+        assert_eq!(
+            (&told["game"]["version"], &told["opens"]),
+            (&json!("0.1.0"), &json!(true))
+        );
+
+        send_map(&site, &root, &admin, "abc", 100);
+        let text = format!("{}\n", root.join("abc").display());
+        let map = taken(&site, &luisa, TAKE_MAP).expect("the map");
+        assert_eq!(map, ("rimini-mappa-abc.zip".to_owned(), text.clone()));
+        let (_, told) = ask(&site, &luisa, "/api/downloads", None);
+        assert_eq!(told["map"]["bytes"], text.len());
+        // Nobody finds it among the files of the page, where it would be kept for good.
+        let inside = Asked {
+            cookies: Some(&luisa),
+            ..asked("/dati/originale.zip")
+        };
+        assert!(matches!(site.answer(&inside), Reply::No(404, _)));
+
+        // Two more, and the first is gone with its package.
+        send_map(&site, &root, &admin, "def", 101);
+        let maps = send_map(&site, &root, &admin, "ghi", 102);
+        assert_eq!(maps["maps"].as_array().map(Vec::len), Some(3));
+        assert!(!root.join("dati/mappe/m100").exists());
+        assert_eq!(
+            taken(&site, &luisa, TAKE_MAP).expect("the map").0,
+            "rimini-mappa-ghi.zip"
+        );
+
+        // A more recent game, that reads maps of another format.
+        let sending = Asked {
+            method: "POST",
+            cookies: Some(&admin),
+            ours: true,
+            ..asked(GAME)
+        };
+        let new = zip("0.9/../x", "2027-03-01T10:00", 2);
+        let reply = site.take_game(&sending, Some(new.len() as u64), &mut new.as_bytes());
+        assert!(matches!(reply, Reply::Json(200, _)), "{reply:?}");
+        let name = taken(&site, &luisa, TAKE_GAME).expect("the game").0;
+        assert_eq!(name, "Ariminum-windows-v0.9..x.zip");
+        let (_, told) = ask(&site, &luisa, "/api/downloads", None);
+        assert_eq!(
+            (&told["opens"], &told["game"]["sent"]),
+            (&json!(false), &json!(true))
+        );
+        let old = zip("0.0.1", "2026-01-01T10:00", 1);
+        let reply = site.take_game(&sending, Some(old.len() as u64), &mut old.as_bytes());
+        assert!(matches!(reply, Reply::Json(409, _)), "{reply:?}");
         std::fs::remove_dir_all(&root).expect("cleaned");
     }
 

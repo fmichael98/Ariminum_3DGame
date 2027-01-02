@@ -1,4 +1,4 @@
-# 0008 — Ariminum nel browser: nucleo in WebAssembly, disegno con three.js
+# 0010 — Ariminum nel browser: nucleo in WebAssembly, disegno con three.js
 
 **1/1/2027.** Proposta, con la prova più piccola che funziona (il numero 0007 è
 del corpo dell'auto, nel ramo della issue 34).

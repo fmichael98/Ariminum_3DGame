@@ -81,7 +81,7 @@ pub struct Surface {
     pub base: [f32; 4],
     /// Roughness, where no picture says it.
     pub roughness: f32,
-    /// The colour, as a place in [`Scenery::pictures`].
+    /// The colour, as a place in the [`Gallery`](crate::ports::Gallery).
     pub colour: Option<usize>,
     /// The relief (green upwards).
     pub relief: Option<usize>,
@@ -160,8 +160,6 @@ pub struct Scenery {
     pub pieces: Vec<Piece>,
     /// How things look.
     pub surfaces: Vec<Surface>,
-    /// The pictures of the surfaces.
-    pub pictures: Vec<Picture>,
     /// The kinds of crowns.
     pub crowns: Vec<Crown>,
     /// Every tree.

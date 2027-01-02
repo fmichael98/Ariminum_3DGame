@@ -6,12 +6,20 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use game_app::scenery::Cover;
+use game_app::chart::Chart;
+use game_app::chase::Chase;
+use game_app::errands::{Batch, batches};
+use game_app::kept::Keep;
+use game_app::layers::{Layers, Lifts};
+use game_app::ports::{CitySource, Stage};
+use game_app::scenery::{Cover, Piece};
 use game_app::session::Session;
+use game_app::{parallel, tangents};
+use game_domain::around::Around;
 use game_domain::body::{Body, Moves, RADIUS, TALL};
 use game_domain::car::{Bump, Car, Pedals};
 use game_domain::drive::{Drive, DriveEvent};
-use game_domain::math::{to_world, wrap_angle};
+use game_domain::math::{facing, to_world, wrap_angle, yaw_towards};
 use game_domain::matter::Matter;
 use game_domain::mind::Level;
 use game_domain::nav::Footpaths;
@@ -20,6 +28,7 @@ use game_domain::skirmish::{Format, Rules, Skirmish};
 use game_domain::solid::Ray;
 use game_domain::units::Axis;
 use game_domain::weapon::Hands;
+use game_domain::world::World;
 use game_map::{Package, PackageError};
 use glam::{Vec2, Vec3};
 use serde_json::{Value, json};
@@ -213,8 +222,7 @@ fn a_package_becomes_a_city_to_play_in() {
     let package = Package(invented("whole", 1));
     assert!(Package::is_in(&package.0) && !Package::is_in(Path::new("nowhere")));
     let city = package.read(&mut |stage| said.push(stage)).expect("a city");
-    assert_eq!(said.len(), 3);
-    assert_eq!(city.origin.commit, "abc1234");
+    assert_eq!(said, [Stage::Reading, Stage::Sorting]);
 
     let scenery = &city.scenery;
     assert_eq!((scenery.pieces.len(), scenery.surfaces.len()), (4, 3));
@@ -224,7 +232,9 @@ fn a_package_becomes_a_city_to_play_in() {
     );
     assert_eq!(scenery.trees[1].at, Vec3::new(-10.0, 3.0, -5.0));
     assert_eq!((scenery.far_from, scenery.towards_sun), (70.0, Vec3::Y));
-    assert_eq!(scenery.pictures[0].levels, 2);
+    assert_eq!(city.gallery.count(), 1);
+    assert_eq!(city.gallery.picture(0).expect("a picture").levels, 2);
+    assert!(city.gallery.picture(1).is_err(), "there is no other");
     let covers: Vec<Cover> = scenery.surfaces.iter().map(|one| one.cover).collect();
     assert_eq!(covers, [Cover::Whole, Cover::CutOut, Cover::Film]);
     // A matter the game does not know yet is still something.
@@ -239,6 +249,26 @@ fn a_package_becomes_a_city_to_play_in() {
 
     let game = Session::at_the_range(Arc::new(city.world), "Piazza", 5).expect("a range");
     assert_eq!(game.body().at(), Vec2::new(0.0, -20.0));
+}
+
+#[test]
+fn the_places_and_the_mark_of_a_map_are_known_at_once() {
+    let package = Package(invented("glimpsed", 1));
+    let first = package.glimpse().expect("a glimpse");
+    assert_eq!(first.origin.commit, "abc1234");
+    assert_eq!(first.places[0].name, "Piazza");
+    assert_eq!(
+        first,
+        package.glimpse().expect("a glimpse"),
+        "always the same"
+    );
+    assert!(first.mark.chars().all(|one| one.is_ascii_alphanumeric()));
+    // Another city in the same folder is another map, whatever the sheet says.
+    let city = package.0.join("citta.glb");
+    let mut bytes = std::fs::read(&city).expect("the city");
+    bytes.extend([0; 4]);
+    std::fs::write(&city, bytes).expect("written");
+    assert_ne!(first.mark, package.glimpse().expect("a glimpse").mark);
 }
 
 #[test]
@@ -424,7 +454,7 @@ fn the_real_squares_are_arenas() {
 /// find a way across a few streets.
 #[test]
 #[ignore = "needs the package of the map (GAME_MAP)"]
-fn the_whole_city_is_walked_once() {
+fn the_whole_city_is_walked_as_what_is_around_one() {
     let folder = std::env::var_os("GAME_MAP").expect("GAME_MAP says where the package is");
     let world = Package(folder.into())
         .read(&mut |_| ())
@@ -432,7 +462,7 @@ fn the_whole_city_is_walked_once() {
         .world;
     let middle = world.place("Piazza Cavour").expect("a place").at;
     let started = std::time::Instant::now();
-    let paths = Arc::new(Footpaths::everywhere(&world, middle));
+    let paths = Footpaths::everywhere(&world, middle);
     println!(
         "{} spots in {:.1} s",
         paths.spots().len(),
@@ -452,15 +482,60 @@ fn the_whole_city_is_walked_once() {
     }
     println!("{found} ways, the slowest in {:.2} ms", slowest * 1000.0);
 
+    // Who plays has only what is around: it must be the same.
+    let started = std::time::Instant::now();
+    let around = Footpaths::open(&world, middle);
+    let took = started.elapsed().as_secs_f32();
+    let (mut same, mut unreached) = (0u32, 0u32);
+    for spot in paths.spots() {
+        let (at, height) = (paths.at(*spot), paths.height(*spot));
+        if at.distance(middle) > 60.0 {
+            continue;
+        }
+        let here = around.standing(at, height);
+        if here.is_some_and(|here| around.at(here) == at && around.height(here) == height) {
+            same += 1;
+        } else {
+            unreached += 1;
+        }
+    }
+    // And going on, no step is long: a run across the city and back.
+    let mut walked = around.clone();
+    let mut took_each: Vec<f32> = (0..60 * 60)
+        .map(|step| {
+            let on = (step as f32 * 0.1 * std::f32::consts::PI / 180.0).sin() * 400.0;
+            let at = middle + Vec2::new(on, on * 0.5);
+            let feet = world.walkable().top_support(at).height();
+            let started = std::time::Instant::now();
+            walked.follow(&world, at, feet);
+            started.elapsed().as_secs_f32() * 1000.0
+        })
+        .collect();
+    took_each.sort_by(f32::total_cmp);
+    let part = |of: f32| took_each[((took_each.len() - 1) as f32 * of) as usize];
+    println!(
+        "going on: {:.2} ms half the times, {:.2} nearly always, {:.2} once in a thousand, {:.1} at most",
+        part(0.5),
+        part(0.95),
+        part(0.999),
+        part(1.0)
+    );
+    println!("around one: {took:.3} s, {same} spots as in the whole city, {unreached} not");
+    assert!(same > 1000 && unreached * 100 <= same, "{same} {unreached}");
+
     // A match in it: the others stay around who plays.
     let rules = Rules::usual(Format::Everyone, Level::Normal);
-    let mut game = Skirmish::across(&world, Arc::clone(&paths), rules, 3);
+    let mut game = Skirmish::across(&world, rules, 3);
     let (mut events, mut slowest, mut far) = (Vec::new(), 0.0_f32, 0.0_f32);
     let started = std::time::Instant::now();
-    for _ in 0..60 * 120 {
+    for at in 0..60 * 120 {
         let step = std::time::Instant::now();
         game.step(&world, &Moves::default(), Hands::default(), &mut events);
-        slowest = slowest.max(step.elapsed().as_secs_f32());
+        let took = step.elapsed().as_secs_f32();
+        slowest = slowest.max(took);
+        if took > 0.005 {
+            println!("  step {at}: {:.1} ms", took * 1000.0);
+        }
         let me = game.fighters()[0].body().at();
         let others = game.fighters().iter().skip(1).filter(|one| one.is_up());
         let nearest = others
@@ -512,6 +587,15 @@ fn cars_go_around_the_real_city() {
             let back = still > 240;
             if back {
                 (still, stuck) = (0, stuck + 1);
+                let car = drive.car();
+                let down = car.wheels().iter().filter(|wheel| wheel.is_down()).count();
+                println!(
+                    "  stuck at {:.1}, touching {}, {down} wheels down, roll {:.2}, pitch {:.2}",
+                    car.at(),
+                    car.scrapes(),
+                    car.roll(),
+                    car.pitch()
+                );
             }
             drive.step(&world, &pedals, back, &mut events);
             steps += 1;
@@ -535,6 +619,75 @@ fn cars_go_around_the_real_city() {
     let each = started.elapsed().as_secs_f64() * 1000.0 / f64::from(steps);
     println!("{begun} cars, {driven:.0} m, {each:.4} ms a step");
     assert!(begun * 10 >= world.places().len() * 9);
+}
+
+/// What the body of a car costs in the real city: how much of it is held
+/// around the car, how long a step takes, and the steps that bring squares in.
+#[test]
+#[ignore = "needs the package of the map (GAME_MAP)"]
+fn a_car_holds_little_of_the_real_city() {
+    let folder = std::env::var_os("GAME_MAP").expect("GAME_MAP says where the package is");
+    let world = Package(folder.into())
+        .read(&mut |_| ())
+        .expect("the city")
+        .world;
+    let (mut plain, mut bringing) = (Vec::new(), Vec::new());
+    let (mut squares, mut triangles) = (0, 0);
+    for name in ["Piazza Tre Martiri", "Arco d'Augusto", "Ponte di Tiberio"] {
+        let place = world.place(name).expect("a place");
+        let from = Drive::from(&world, name, place.seen_from, place.yaw).expect("a street");
+        let (mut car, mut around) = (from.car().clone(), Around::default());
+        for step in 0..60 * 30 {
+            let pedals = from_the_streets(&world, &car);
+            let before = around.brought();
+            let started = std::time::Instant::now();
+            car.step(&world, &mut around, &pedals, &mut Vec::new());
+            let took = started.elapsed().as_secs_f32() * 1000.0;
+            match around.brought() - before {
+                0 => plain.push(took),
+                // The first step has everything to bring: a game begins.
+                _ if step > 0 => bringing.push(took),
+                many => println!("{name}: {many} squares to begin with, {took:.1} ms"),
+            }
+            let held = around.held();
+            (squares, triangles) = (squares.max(held.0), triangles.max(held.1));
+        }
+    }
+    let told = |name: &str, times: &mut Vec<f32>| {
+        times.sort_by(f32::total_cmp);
+        let at = |part: f32| times[((times.len() - 1) as f32 * part) as usize];
+        let mean = times.iter().sum::<f32>() / times.len() as f32;
+        println!(
+            "{name}: {} times, {mean:.3} ms, one in a hundred {:.2}, the slowest {:.2}",
+            times.len(),
+            at(0.99),
+            at(1.0)
+        );
+        (mean, at(0.99))
+    };
+    let (mean, _) = told("a step", &mut plain);
+    let (_, slow) = told("a step that brings a square", &mut bringing);
+    println!(
+        "at most {squares} squares, {triangles} triangles of {}",
+        world.solid().triangles()
+    );
+    assert!(mean < 1.5 && slow < 12.0);
+    assert!(triangles * 20 < world.solid().triangles());
+}
+
+/// The pedals of who goes fast along the streets.
+fn from_the_streets(world: &World, car: &Car) -> Pedals {
+    let ahead = facing(car.yaw());
+    let there = car.at() + ahead * (7.0 + car.speed().abs() * 0.7);
+    let Some(spot) = world.streets().near(there, 30.0, true) else {
+        return Pedals::foot(-0.5);
+    };
+    let along = spot.along * spot.along.dot(ahead).signum();
+    let aside = wrap_angle(car.yaw() - yaw_towards(spot.at + along * 3.0 - car.at()));
+    Pedals {
+        steer: Axis::clamped(aside * 2.6),
+        ..Pedals::foot((18.0 - car.speed()) * 0.4)
+    }
 }
 
 /// Dropped from the sky over the houses, one stands on their roofs and
@@ -618,32 +771,218 @@ fn cars_brake_straight_in_the_real_city() {
         .world;
     let middle = world.place("Piazza Cavour").expect("a place").at;
     let mut rng = DetRng::new(5);
-    let pedals = |gas: f32| Pedals {
-        gas: Axis::clamped(gas),
-        ..Pedals::default()
-    };
-    let (mut times, mut worst) = (0, 0.0_f32);
+    let pedals = Pedals::foot;
+    let (mut times, mut left_out, mut worst) = (0, 0, 0.0_f32);
     for _ in 0..4000 {
         let off = Vec2::new(rng.between(-900.0, 900.0), rng.between(-900.0, 900.0));
         let mut car = Car::parked(&world, middle + off, rng.between(-3.0, 3.0));
+        let mut around = Around::default();
         let mut bumps = Vec::new();
         for _ in 0..400 {
             if !bumps.is_empty() || car.speed() > 60.0 / 3.6 || !car.has_room(&world) {
                 break;
             }
-            car.step(&world, &pedals(1.0), &mut bumps);
+            car.step(&world, &mut around, &pedals(1.0), &mut bumps);
         }
         let (fast, before) = (car.speed() > 58.0 / 3.6, car.yaw());
+        let (mut scraped, mut least) = (false, 4);
         for _ in 0..150 {
             if car.speed() > 2.0 {
-                car.step(&world, &pedals(-1.0), &mut bumps);
+                car.step(&world, &mut around, &pedals(-1.0), &mut bumps);
+                scraped |= car.scrapes();
+                least = least.min(car.wheels().iter().filter(|wheel| wheel.is_down()).count());
             }
         }
-        if fast && bumps.is_empty() {
+        // Flying off a bank, or against something, it is not braking.
+        if !fast || !bumps.is_empty() {
+            continue;
+        }
+        if scraped || least == 0 {
+            left_out += 1;
+        } else {
             times += 1;
             worst = worst.max(wrap_angle(car.yaw() - before).abs());
         }
     }
-    println!("{times} times, at worst {worst:.3} rad");
+    assert!(left_out * 20 < times, "{left_out} left out of {times}");
+    println!("{times} times, {left_out} left out, at worst {worst:.3} rad");
     assert!(times > 500 && worst < 0.08, "{worst}");
+}
+
+/// What the start of the game does with the real city, piece by piece, and
+/// how long it takes; and that by pieces it is the same as all together.
+#[test]
+#[ignore = "needs the package of the map (GAME_MAP)"]
+fn what_the_start_costs() {
+    let package = Package(std::env::var_os("GAME_MAP").expect("GAME_MAP").into());
+    let clock = |what: &str, since: std::time::Instant| {
+        println!("  {:7.2} s  {what}", since.elapsed().as_secs_f32());
+    };
+    let now = std::time::Instant::now;
+    let started = now();
+    let glimpse = package.glimpse().expect("a glimpse");
+    clock("a glimpse", started);
+    let started = now();
+    let city = package.read(&mut |_| ()).expect("the city");
+    clock("the city read", started);
+    let (world, scenery) = (&city.world, &city.scenery);
+    let here = glimpse.start;
+
+    let started = now();
+    let batches = batches(scenery);
+    clock("batches", started);
+    let near: Vec<&Batch> = batches
+        .iter()
+        .filter(|batch| batch.distance(here) < 250.0)
+        .collect();
+    let mut pictures: Vec<usize> = near.iter().flat_map(|one| one.pictures.clone()).collect();
+    pictures.sort_unstable();
+    pictures.dedup();
+    println!(
+        "{} batches, {} near, with {} pictures of {}",
+        batches.len(),
+        near.len(),
+        pictures.len(),
+        city.gallery.count()
+    );
+    let started = now();
+    let bytes: usize = parallel::each(&pictures, |index| {
+        let picture = city.gallery.picture(*index).expect("a picture");
+        picture.pixels.len()
+    })
+    .iter()
+    .sum();
+    clock(&format!("their pictures, {} MB", bytes >> 20), started);
+
+    let rank = |piece: &Piece| {
+        let surface = &scenery.surfaces[piece.surface];
+        (surface.cover == Cover::Whole).then_some(match surface.name.as_str() {
+            "marble" | "stone" | "kerb" | "paint" => 3,
+            "metal" | "porphyry" => 2,
+            "plaster" | "brick" => 1,
+            _ => 0,
+        })
+    };
+    let started = now();
+    let layers = Layers::new(&scenery.pieces, rank);
+    clock("the layers, laid", started);
+    let started = now();
+    let close = parallel::each(&near, |batch| layers.lifts(&batch.pieces));
+    clock("what is lifted near by", started);
+    drop(close);
+    let started = now();
+    let some = parallel::each(&batches, |batch| layers.lifts(&batch.pieces));
+    clock("what is lifted everywhere", started);
+    let mut little = vec![Lifts::new(); scenery.pieces.len()];
+    for (batch, lifts) in batches.iter().zip(some) {
+        for (piece, lifts) in batch.pieces.iter().zip(lifts) {
+            little[*piece] = lifts;
+        }
+    }
+    let all: Vec<usize> = (0..scenery.pieces.len()).collect();
+    let started = now();
+    let whole = layers.lifts(&all);
+    clock("the same, all together", started);
+    println!("{} faces", whole.iter().map(Vec::len).sum::<usize>());
+    assert!(little == whole, "by batches it is not the same");
+    let started = now();
+    let tangents = parallel::each(&scenery.pieces, |piece| tangents::of(&piece.mesh).len());
+    clock("tangents", started);
+    println!("{} corners", tangents.iter().sum::<usize>());
+
+    let started = now();
+    let arenas = game_app::session::arenas(world);
+    clock(&format!("{} arenas", arenas.len()), started);
+    let started = now();
+    let chart = Chart::of(world);
+    clock(&format!("the chart, {:?}", chart.squares()), started);
+    let started = now();
+    let mut packed = Vec::new();
+    chart.pack(&mut packed);
+    clock(
+        &format!("the chart kept in {} kB", packed.len() >> 10),
+        started,
+    );
+}
+
+/// Who drives around the real city sees the car and never the inside of a
+/// wall: how often the eyes are brought nearer, how fast, and whether they go
+/// to and fro.
+#[test]
+#[ignore = "needs the package of the map (GAME_MAP)"]
+fn the_eyes_of_who_drives_in_the_real_city() {
+    let folder = std::env::var_os("GAME_MAP").expect("GAME_MAP says where the package is");
+    let world = Package(folder.into())
+        .read(&mut |_| ())
+        .expect("the city")
+        .world;
+    // Leaves are not walls.
+    let sees = |from: Vec3, to: Vec3| {
+        let (way, mut gone) = (to - from, 0.0);
+        while let Some(ray) = Ray::new(from + way.normalize() * gone, way) {
+            match world.solid().first_hit(&ray, way.length() - gone) {
+                Some(hit) if hit.matter.lets_shots_through() => gone += hit.distance + 0.05,
+                hit => return hit.is_none(),
+            }
+        }
+        true
+    };
+    let (mut frames, mut blind, mut low) = (0u32, 0u32, 0u32);
+    let (mut near, mut pumps, mut runs) = (0u32, 0u32, Vec::new());
+    for place in world.places() {
+        let Ok(mut drive) = Drive::from(&world, &place.name, place.seen_from, place.yaw) else {
+            continue;
+        };
+        let (mut eyes, mut events) = (Chase::default(), Vec::new());
+        // How far the eyes are, where they last turned back, and which way.
+        let (mut last, mut turned, mut way) = (None::<f32>, 0.0_f32, 0.0_f32);
+        for step in 0..60 * 40 {
+            events.clear();
+            let back = step % 600 == 599 && drive.car().speed().abs() < 0.3;
+            let pedals = drive.along_the_street(&world, 13.0);
+            drive.step(&world, &pedals, back, &mut events);
+            let car = drive.car();
+            let pose = car.towards(car, 0.0);
+            let hands = game_app::chase::Hands::default();
+            let shot = eyes.step(&world, car, &pose, &hands, 1.0 / 60.0);
+            let roof = to_world(car.at(), car.height() + game_domain::car::TALL + 0.12);
+            let ground = world
+                .walkable()
+                .terrain()
+                .height_at(game_domain::math::to_plan(shot.eyes));
+            let far = shot.eyes.distance(roof);
+            frames += 1;
+            blind += u32::from(!sees(roof, shot.eyes));
+            low += u32::from(shot.eyes.y < ground + 0.3);
+            near += u32::from(far < 4.5);
+            if let Some(last) = last.filter(|_| !back && events.is_empty()) {
+                let gone = far - last;
+                runs.push(gone.abs() * 60.0);
+                if gone * way < 0.0 && (far - turned).abs() > 0.4 {
+                    pumps += 1;
+                    turned = far;
+                }
+                way = if gone.abs() > 0.005 { gone } else { way };
+            }
+            last = Some(far);
+        }
+    }
+    runs.sort_by(f32::total_cmp);
+    let part = |of: f32| runs[((runs.len() - 1) as f32 * of) as usize];
+    let minutes = f64::from(frames) / 3600.0;
+    println!(
+        "{minutes:.0} minutes: something in between {:.2}% of the time, under the ground {low}, \
+         nearer than usual {:.1}%, to and fro {:.1} times a minute, moving {:.1} m/s once in a \
+         hundred, {:.1} once in a thousand, {:.1} at most",
+        f64::from(blind) * 100.0 / f64::from(frames),
+        f64::from(near) * 100.0 / f64::from(frames),
+        f64::from(pumps) / minutes,
+        part(0.99),
+        part(0.999),
+        part(1.0),
+    );
+    assert!(
+        blind * 100 < frames && low == 0,
+        "{blind} {low} of {frames}"
+    );
 }

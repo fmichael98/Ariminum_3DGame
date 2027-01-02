@@ -2,14 +2,17 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::io::Write;
+use std::fs::File as Disk;
+use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use flate2::Compression;
+use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use game_app::chart::Chart;
-use game_app::layers;
+use game_app::layers::{self, Layers};
+use game_app::parallel;
 use game_app::scenery::{Content, Cover, Crown, Mesh, Picture, Piece, Surface, Tree};
 use game_app::session::{self, Mode, Session};
 use game_domain::grid::Area;
@@ -18,7 +21,7 @@ use game_domain::solid::{Block, Solid};
 use game_domain::world::World;
 use game_map::glb::{self, Glb, GlbError};
 use game_map::walk::{self, WalkError};
-use game_map::{parallel, picture, places};
+use game_map::{picture, places};
 use glam::{Vec2, Vec3};
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
@@ -134,6 +137,17 @@ impl Shelf<'_> {
             bytes: bytes.len(),
         })
     }
+
+    /// What stops a shot in a zone that is already here, read as the browser
+    /// will: the rules are tried on that, not on better.
+    fn blocks(&self, zone: &Zone) -> Result<Vec<Block>, CookError> {
+        let path = self.folder.join(format!("{}.gz", zone.file.name));
+        let mut bytes = Vec::with_capacity(zone.file.bytes);
+        Disk::open(&path)
+            .and_then(|file| GzDecoder::new(BufReader::new(file)).read_to_end(&mut bytes))
+            .map_err(written(&path))?;
+        Ok(zone::blocks(&bytes)?)
+    }
 }
 
 /// Names of zones and surfaces come from the package, and go in the name of a
@@ -157,7 +171,7 @@ fn write(file: &Path, bytes: &[u8]) -> Result<(), CookError> {
 }
 
 fn press(file: &Path, bytes: &[u8]) -> Result<(), CookError> {
-    let to = std::fs::File::create(file).map_err(written(file))?;
+    let to = Disk::create(file).map_err(written(file))?;
     let mut to = GzEncoder::new(std::io::BufWriter::new(to), Compression::best());
     to.write_all(bytes)
         .and_then(|()| to.finish()?.into_inner().map_err(Into::into))
@@ -361,7 +375,7 @@ fn crown_skins(crowns: &[Crown], leaves: Option<usize>) -> Vec<Skin> {
 fn plan(world: &World, shelf: &Shelf<'_>) -> Result<Plan, CookError> {
     let (south_west, north_east) = world.walkable().free_places().bounds();
     let side = (north_east - south_west).max_element();
-    let chart = Chart::of(world, PLAN_CELL.max(side / PLAN_SIDE));
+    let chart = Chart::with(world, PLAN_CELL.max(side / PLAN_SIDE));
     let (columns, rows) = chart.squares();
     let (spots, _) = chart.pixels().as_chunks::<4>();
     let pixels: Vec<u8> = spots
@@ -422,8 +436,6 @@ struct Drawn {
     middle: Vec<Skin>,
     /// Each of them from afar.
     afar: Vec<Skin>,
-    /// What stops a shot.
-    blocks: Vec<Block>,
 }
 
 impl Drawn {
@@ -438,8 +450,6 @@ impl Drawn {
         let skins = skins(pieces, surfaces);
         let (low, high) = zone::bounds(&skins);
         let file = zone::write(&skins)?;
-        // The rules are tried on what the browser will read, not on better.
-        self.blocks.extend(zone::blocks(&file)?);
         let things = from_afar(pieces, surfaces, looks);
         let (ground, rest): (Vec<_>, Vec<_>) =
             things.iter().copied().partition(|thing| thing.ground);
@@ -495,6 +505,21 @@ struct City {
     trees: File,
 }
 
+/// Lifts what trims where it lies at the very height of what it trims.
+fn lift(pieces: &mut [Piece], surfaces: &[Surface]) {
+    let lifts = {
+        let layers = Layers::new(pieces, |piece| {
+            let surface = surfaces.get(piece.surface)?;
+            (surface.cover == Cover::Whole).then(|| layers::rank(&surface.name))
+        });
+        let all: Vec<usize> = (0..pieces.len()).collect();
+        layers.lifts(&all)
+    };
+    for (piece, lifts) in pieces.iter_mut().zip(&lifts) {
+        layers::raise(&mut piece.mesh, lifts);
+    }
+}
+
 /// Cooks the drawn city, a zone at a time: whole, it would be in memory twice.
 fn city(
     package: &mut Package,
@@ -502,11 +527,13 @@ fn city(
     shelf: &Shelf<'_>,
     say: &mut dyn FnMut(Stage),
 ) -> Result<City, CookError> {
-    let city = Glb::open(package.file("citta.glb")?)?;
-    let far_trees = Glb::open(package.file("alberi_lontani.glb")?)?;
+    let file = package.file("citta.glb")?;
+    let city = Glb::open(&file)?;
     let surfaces = city.surfaces();
-    let (crowns, trees) = glb::crowns(&city, Some(&far_trees))?;
-    drop(far_trees);
+    let (crowns, trees) = {
+        let file = package.file("alberi_lontani.glb")?;
+        glb::crowns(&city, Some(&Glb::open(&file)?))?
+    };
     let halvings = package.picture_side().unwrap_or(PICTURE) / PICTURE;
     let looks = looks(&city, &surfaces, halvings.max(1).ilog2(), shelf)?;
 
@@ -529,10 +556,7 @@ fn city(
         let pieces: Vec<Piece> = pieces.into_iter().collect::<Result<_, _>>()?;
         let (mut pieces, far): (Vec<Piece>, Vec<Piece>) = pieces.into_iter().partition(inside);
         beyond.extend(far);
-        layers::part(&mut pieces, |piece| {
-            let surface = surfaces.get(piece.surface)?;
-            (surface.cover == Cover::Whole).then(|| layers::rank(&surface.name))
-        });
+        lift(&mut pieces, &surfaces);
         let pieces: Vec<&Piece> = pieces.iter().collect();
         if !pieces.is_empty() {
             drawn.add(name, &pieces, &surfaces, &looks, shelf)?;
@@ -576,12 +600,15 @@ pub fn cook(
     let walkable = walk::read(&walk_text)?;
     let walk = shelf.put("camminabile", "json", &walk_text)?;
     drop(walk_text);
-    let mut city = city(package, told.bounds, &shelf, say)?;
+    let city = city(package, told.bounds, &shelf, say)?;
 
+    // Only now, with the file of the city out of memory: of a wide one the
+    // two together would be half as much again.
     say(Stage::Places);
-    let blocks = std::mem::take(&mut city.drawn.blocks);
-    let world = World::new(walkable, Solid::new(blocks), told.places, told.start)
-        .with_streets(told.streets);
+    let blocks = parallel::each(&city.drawn.zones, |zone| shelf.blocks(zone));
+    let blocks: Vec<Vec<Block>> = blocks.into_iter().collect::<Result<_, _>>()?;
+    let solid = Solid::new(blocks.into_iter().flatten().collect());
+    let world = World::new(walkable, solid, told.places, told.start).with_streets(told.streets);
     let world = Arc::new(world);
     let spots = spots(&world);
     if !spots.iter().any(|spot| spot.range || spot.street) {
@@ -597,6 +624,7 @@ pub fn cook(
         version: VERSION,
         commit: package.commit().to_owned(),
         date: package.date().to_owned(),
+        package: package.format(),
         credits,
         sun: told.towards_sun.to_array(),
         middle: shelf.put("intorno", "bin", &zone::write(&middle)?)?,

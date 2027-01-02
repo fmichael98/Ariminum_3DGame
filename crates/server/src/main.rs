@@ -2,8 +2,8 @@
 //! (the page in `lite/pagina`, the city cooked by `game-lite`) to a browser.
 //!
 //! It serves the page and the map in use to who comes in with a name and a
-//! password; who looks after it makes users and sends new maps from the
-//! panel. It writes only in its own folder, and knows nothing of the game:
+//! password, and the game for Windows with its map to who wants to take them
+//! home; who looks after it makes users and sends new maps from the panel. It writes only in its own folder, and knows nothing of the game:
 //! the rules are in `ariminum-core`, here is the outside.
 //!
 //! ```text
@@ -25,6 +25,7 @@ mod config;
 mod files;
 mod locks;
 mod serve;
+mod shelf;
 mod site;
 mod workshop;
 
@@ -33,6 +34,7 @@ use ariminum_core::user::{SHORTEST, Username};
 use book::UserFile;
 use config::Config;
 use locks::Locks;
+use shelf::Shelf;
 use site::Site;
 use workshop::{Places, Workshop};
 
@@ -94,8 +96,14 @@ fn run(words: &[&str]) -> Result<(), String> {
                 cook: config.cook.clone(),
             });
             let workshop = workshop.map_err(|error| error.to_string())?;
+            let shelf = Shelf::open(
+                &config.windows_dir,
+                config.data_dir.join("windows"),
+                config.cook.clone(),
+            );
+            let shelf = shelf.map_err(|error| error.to_string())?;
             let bind = config.bind;
-            let site = Site::new(config, accounts, workshop, serve::now());
+            let site = Site::new(config, accounts, workshop, shelf, serve::now());
             serve::run(bind, site).map_err(|error| error.to_string())?;
         }
         _ => return Err(USAGE.to_owned()),

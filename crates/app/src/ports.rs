@@ -1,17 +1,16 @@
 //! What the game needs from outside.
 
-use game_domain::world::World;
+use game_domain::world::{Place, World};
+use glam::Vec2;
 use thiserror::Error;
 
-use crate::scenery::Scenery;
+use crate::scenery::{Picture, Scenery};
 
 /// What a source is busy with, for who waits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
     /// Reading the files.
     Reading,
-    /// Decoding the pictures.
-    Pictures,
     /// Sorting the triangles for the shots.
     Sorting,
 }
@@ -32,6 +31,29 @@ pub struct Origin {
     pub credits: String,
 }
 
+/// What is known of a city at once, before it is read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Glimpse {
+    /// A short word that changes whenever anything of the map does; it can
+    /// be the name of a folder.
+    pub mark: String,
+    /// The places with a name.
+    pub places: Vec<Place>,
+    /// A good place to begin.
+    pub start: Vec2,
+    /// Where it comes from.
+    pub origin: Origin,
+}
+
+/// The pictures of the surfaces of a city. They come one at a time, to
+/// whoever needs them, on any thread: decoding them all takes seconds.
+pub trait Gallery: core::fmt::Debug + Send + Sync {
+    /// How many there are.
+    fn count(&self) -> usize;
+    /// One of them, with its smaller copies. Slow.
+    fn picture(&self, index: usize) -> Result<Picture, SourceError>;
+}
+
 /// A city ready to be played in and drawn.
 #[derive(Debug)]
 pub struct City {
@@ -39,12 +61,14 @@ pub struct City {
     pub world: World,
     /// For the eyes.
     pub scenery: Scenery,
-    /// Where it comes from.
-    pub origin: Origin,
+    /// Its pictures.
+    pub gallery: Box<dyn Gallery>,
 }
 
 /// Gives a city.
-pub trait CitySource: Send {
+pub trait CitySource: Send + Sync {
+    /// The little one can say of it at once.
+    fn glimpse(&self) -> Result<Glimpse, SourceError>;
     /// Reads it. Slow: `say` is told what is being done.
     fn load(&self, say: &mut dyn FnMut(Stage)) -> Result<City, SourceError>;
 }
@@ -55,4 +79,15 @@ pub trait Drawer: Send + Sync {
     fn read(&self) -> Option<String>;
     /// Keeps this instead.
     fn write(&self, text: &str) -> Result<(), SourceError>;
+}
+
+/// Shelves for what has been worked out and can be again. Nothing here is
+/// precious: what cannot be read is not there.
+pub trait Larder: Send + Sync {
+    /// What was put on a shelf with a name.
+    fn take(&self, shelf: &str, name: &str) -> Option<Vec<u8>>;
+    /// Puts something there, whole or not at all.
+    fn put(&self, shelf: &str, name: &str, bytes: &[u8]) -> Result<(), SourceError>;
+    /// Throws away every other shelf.
+    fn keep_only(&self, shelf: &str);
 }

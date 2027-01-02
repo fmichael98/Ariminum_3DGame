@@ -11,6 +11,7 @@ const OURS: { what: string; whose: string; licence: string; where?: string }[] =
     licence: "CC BY 4.0",
     where: "https://sketchfab.com/iori308408",
   },
+  { what: "Contatti dell'auto", whose: "Rapier, Dimforge", licence: "Apache 2.0", where: "https://rapier.rs" },
   { what: "Disegno", whose: "three.js", licence: "MIT", where: "https://threejs.org" },
   { what: "Interfaccia", whose: "React, shadcn/ui, Radix UI, Sonner, Lucide", licence: "MIT e ISC" },
   { what: "Caratteri", whose: "Geist, Vercel", licence: "SIL OFL 1.1" },

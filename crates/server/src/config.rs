@@ -12,6 +12,8 @@ const DEFAULT_WEB_DIR: &str = "/usr/local/share/ariminum/web";
 
 /// Where the users and the maps that are sent are kept, unless it says otherwise.
 const DEFAULT_DATA_DIR: &str = "/var/lib/ariminum";
+/// The game for Windows that came with the application, unless it says otherwise.
+const DEFAULT_WINDOWS: &str = "/usr/local/share/ariminum/windows";
 /// The program that prepares a map, unless it says otherwise.
 const DEFAULT_COOK: &str = "/usr/local/lib/ariminum/cuoci";
 
@@ -53,6 +55,8 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// The program that prepares a map.
     pub cook: PathBuf,
+    /// Folder with the game for Windows that came with the application.
+    pub windows_dir: PathBuf,
     /// The Argon2 hash of the password of the first administrator. Only the
     /// first time: then the users are in `data_dir`.
     pub password_hash: String,
@@ -132,6 +136,7 @@ impl Config {
         let mut web_dir = PathBuf::from(DEFAULT_WEB_DIR);
         let mut data_dir = PathBuf::from(DEFAULT_DATA_DIR);
         let mut cook = PathBuf::from(DEFAULT_COOK);
+        let mut windows_dir = PathBuf::from(DEFAULT_WINDOWS);
         let (mut days, mut max_fails, mut minutes) = (30, 5, 15);
         for (index, text) in text.lines().enumerate() {
             let Some((key, value)) = line(index + 1, text)? else {
@@ -147,6 +152,7 @@ impl Config {
                 }
                 "web_dir" => web_dir = absolute("web_dir", value)?,
                 "data_dir" => data_dir = absolute("data_dir", value)?,
+                "windows_dir" => windows_dir = absolute("windows_dir", value)?,
                 "cuoci" => cook = absolute("cuoci", value)?,
                 "password_hash" if locks::is_hash(value) => {
                     password_hash = Some(value.to_owned());
@@ -169,6 +175,7 @@ impl Config {
             web_dir,
             data_dir,
             cook,
+            windows_dir,
             password_hash: password_hash.ok_or(ConfigError::Missing("password_hash"))?,
             session: Duration::from_secs(u64::from(days) * 24 * 60 * 60),
             max_fails,
@@ -190,7 +197,8 @@ mod tests {
 
     #[test]
     fn a_config_like_the_installed_one_is_read() {
-        let more = "public_host = \"esempio.example\"\npublic_port = 21443\n\nweb_dir = \"/srv/ariminum/web\"  # la pagina\nlock_minutes = 3\n";
+        // The last one is for SMonitor: who was installed before has not got it.
+        let more = "public_host = \"esempio.example\"\npublic_port = 21443\n\nweb_dir = \"/srv/ariminum/web\"  # la pagina\nlock_minutes = 3\n\ngithub_repo = \"fmichael98/Ariminum_3DGame\"\n";
         let config = Config::parse(&with(more)).expect("a good config");
         assert_eq!(config.bind.to_string(), "127.0.0.1:8118");
         assert_eq!(config.web_dir, PathBuf::from("/srv/ariminum/web"));
@@ -203,6 +211,7 @@ mod tests {
         assert_eq!(config.web_dir, PathBuf::from(DEFAULT_WEB_DIR));
         // The config of 0.1.0 had nothing else: it goes on being good.
         assert_eq!(config.data_dir, PathBuf::from(DEFAULT_DATA_DIR));
+        assert_eq!(config.windows_dir, PathBuf::from(DEFAULT_WINDOWS));
         assert_eq!((config.max_fails, config.session.as_secs()), (5, 2_592_000));
         assert!(matches!(
             Config::parse("bind = \"127.0.0.1:8118\"\n"),

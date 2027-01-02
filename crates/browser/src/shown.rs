@@ -1,19 +1,23 @@
 //! What the page is told after every frame: where the eyes are, what is in
 //! the hands or under the seat, what has just happened. The same names are
-//! in `lite/pagina/src/gioco/nucleo.ts`.
+//! in `lite/pagina/src/game/core.ts`.
 
+use game_app::chase::Shot;
 use game_app::seen::Seen;
 use game_app::session::{Event, Session, Struck};
 use game_domain::body::{Gait, Stirred};
-use game_domain::car::{Bump, Pose};
+use game_domain::car::{Bump, Car, Pose, Wheel};
 use game_domain::drive::{Drive, DriveEvent};
 use game_domain::math::to_world;
 use game_domain::matter::Matter;
 use game_domain::range::{Phase, Range, RangeEvent, Score};
 use game_domain::target::Part;
 use game_domain::weapon::{Doing, Gun, Report};
-use glam::{Quat, Vec3};
+use glam::Vec3;
 use serde::Serialize;
+
+/// A tyre that slides more than this smokes.
+const SMOKES_FROM: f32 = 0.3;
 
 /// The eyes.
 #[derive(Debug, Clone, Serialize)]
@@ -26,6 +30,30 @@ pub struct Eyes {
     pub pitch: f32,
     /// How near the sights are, from 0 to 1.
     pub aim: f32,
+}
+
+/// From where a car is seen.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Sight {
+    /// Where the eyes are, in the world.
+    pub at: [f32; 3],
+    /// Where they look.
+    pub ahead: [f32; 3],
+    /// What is up for them.
+    pub up: [f32; 3],
+    /// How many times as wide as usual they see.
+    pub wide: f32,
+}
+
+impl From<Shot> for Sight {
+    fn from(shot: Shot) -> Self {
+        Self {
+            at: shot.eyes.to_array(),
+            ahead: shot.ahead.to_array(),
+            up: shot.up.to_array(),
+            wide: shot.wide,
+        }
+    }
 }
 
 /// Who plays, on foot.
@@ -71,18 +99,29 @@ pub struct Ride {
     pub wheels: [[f32; 2]; 4],
     /// Metres per second, negative backwards.
     pub speed: f32,
-    /// Where it goes, on the plan.
-    pub velocity: [f32; 2],
     /// The gear from 1; 0 in reverse.
     pub gear: usize,
-    /// How much the tyres slide, from 0 to 1.
-    pub sliding: f32,
-    /// The pedal, from 0 to 1.
-    pub gas: f32,
+    /// The tyres that smoke, if any.
+    pub smoke: Vec<Smoke>,
+    /// The brakes let go and take again: a hand on a pad feels it.
+    pub pulsing: bool,
+    /// It lies on a side or on its roof.
+    pub over: bool,
     /// The stop lights.
     pub braking: bool,
     /// Kilometres driven.
     pub driven: f32,
+}
+
+/// A tyre that slides or spins, and what it raises.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Smoke {
+    /// Which wheel.
+    pub wheel: usize,
+    /// How much, up to 1.
+    pub much: f32,
+    /// Earth or gravel, and not burnt rubber.
+    pub dust: bool,
 }
 
 /// The range.
@@ -161,6 +200,8 @@ pub enum Happened {
     Splash,
     /// The car is back on the road.
     Back,
+    /// It lay there, and is back on its wheels.
+    Upright,
 }
 
 /// Everything the page is told.
@@ -176,6 +217,8 @@ pub struct Shown<'a> {
     pub hand: Option<InHand>,
     /// The car, in a car.
     pub car: Option<Ride>,
+    /// From where it is seen.
+    pub sight: Option<Sight>,
     /// The range, at the range.
     pub range: Option<Targets>,
     /// The street, or the nearest place.
@@ -243,30 +286,38 @@ pub fn happened(event: &Event) -> Option<Happened> {
         },
         Event::Drive(DriveEvent::Splash) => Happened::Splash,
         Event::Drive(DriveEvent::Back) => Happened::Back,
+        Event::Drive(DriveEvent::Upright) => Happened::Upright,
         Event::Body(..) | Event::Gun(..) | Event::Match(_) => return None,
     })
 }
 
-/// How the car is turned. The one place that knows how a pose says it.
-fn turn_of(pose: &Pose) -> Quat {
-    Quat::from_rotation_y(pose.yaw)
-        * Quat::from_rotation_x(pose.pitch)
-        * Quat::from_rotation_z(-pose.roll)
+/// The tyres that slide so much that one sees it.
+fn smoke(car: &Car) -> Vec<Smoke> {
+    let one = |(wheel, of): (usize, &Wheel)| {
+        let matter = of.matter().filter(|matter| *matter != Matter::Water)?;
+        let much = of.slips();
+        (much >= SMOKES_FROM).then_some(Smoke {
+            wheel,
+            much,
+            dust: matches!(matter, Matter::Earth | Matter::Gravel | Matter::Foliage),
+        })
+    };
+    car.wheels().iter().enumerate().filter_map(one).collect()
 }
 
 fn ride(drive: &Drive, pose: &Pose) -> Ride {
     let car = drive.car();
     Ride {
         at: to_world(pose.at, pose.height).to_array(),
-        turn: turn_of(pose).to_array(),
+        turn: pose.turn.xyzw(),
         yaw: pose.yaw,
         steer: pose.steer,
         wheels: pose.wheels.map(|wheel| [wheel.turn, wheel.pressed]),
         speed: car.speed(),
-        velocity: car.velocity().to_array(),
         gear: if car.is_reversing() { 0 } else { car.gear().0 },
-        sliding: car.sliding(),
-        gas: car.gas(),
+        smoke: smoke(car),
+        pulsing: car.is_pulsing(),
+        over: car.is_over(),
         braking: car.is_braking(),
         driven: drive.driven() / 1000.0,
     }
@@ -316,6 +367,7 @@ pub fn shown<'a>(
     session: &'a Session,
     seen: &Seen,
     part: f32,
+    shot: Option<Shot>,
     happened: Vec<Happened>,
 ) -> Shown<'a> {
     let eyes = seen.between(part);
@@ -337,6 +389,7 @@ pub fn shown<'a>(
         },
         hand: drive.is_none().then(|| in_hand(session)),
         car: drive.and_then(|drive| Some(ride(drive, &seen.car(part)?))),
+        sight: shot.map(Sight::from),
         range: session.range().map(|range| targets(range, session.now())),
         place: drive
             .and_then(|drive| drive.street(session.world()))

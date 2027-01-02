@@ -1,19 +1,20 @@
 //! The drawn city: glTF 2.0 without extensions, one mesh for each zone,
 //! surface and matter; trees are nodes that show the mesh of their crown.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::ops::Range;
 
+use game_app::parallel;
+use game_app::ports::{Gallery, SourceError};
 use game_app::scenery::{Content, Cover, Crown, Mesh, Picture, Piece, Surface, Tree};
 use game_domain::grid::Area;
 use game_domain::matter::Matter;
 use game_domain::solid::{Block, SolidError};
 use glam::{Quat, Vec2, Vec3};
-use gltf::Gltf;
 use gltf::image::Source;
+use gltf::{Glb as Binary, Gltf};
 use serde::Deserialize;
 
-use crate::parallel;
 use crate::picture;
 
 /// Pieces that go this far beyond the city are the lawn up to the horizon:
@@ -67,49 +68,26 @@ fn extras(of: &gltf::json::Extras) -> Extras {
 
 /// A file of the package, open.
 #[derive(Debug)]
-pub struct Glb {
-    document: gltf::Document,
-    /// The whole file: the numbers are a part of it, and are not copied out.
-    file: Vec<u8>,
-    numbers: Range<usize>,
+pub struct Glb<'a> {
+    document: Gltf,
+    /// As they are in the file: of a large city they are a gigabyte, and a
+    /// copy costs as much as reading them.
+    numbers: Cow<'a, [u8]>,
 }
 
-/// The parts of a binary glTF file: where its sheet is, and its numbers.
-fn parts(file: &[u8]) -> Option<(Range<usize>, Range<usize>)> {
-    let word = |at: usize| {
-        let four = file.get(at..at.checked_add(4)?)?.first_chunk::<4>()?;
-        usize::try_from(u32::from_le_bytes(*four)).ok()
-    };
-    let chunk = |at: usize, kind: &[u8; 4]| {
-        let from = at + 8;
-        let to = from.checked_add(word(at)?)?;
-        (file.get(at + 4..from)? == kind && to <= file.len()).then_some(from..to)
-    };
-    let sheet = chunk(12, b"JSON").filter(|_| file.starts_with(b"glTF"))?;
-    let numbers = chunk(sheet.end, b"BIN\0")?;
-    Some((sheet, numbers))
-}
-
-impl Glb {
+impl<'a> Glb<'a> {
     /// Opens a file from its bytes.
-    pub fn open(file: Vec<u8>) -> Result<Self, GlbError> {
-        let (sheet, numbers) = parts(&file).ok_or(GlbError::NoNumbers)?;
-        let document = Gltf::from_slice(&file[sheet])?.document;
-        Ok(Self {
-            document,
-            file,
-            numbers,
-        })
-    }
-
-    fn numbers(&self) -> &[u8] {
-        &self.file[self.numbers.clone()]
+    pub fn open(bytes: &'a [u8]) -> Result<Self, GlbError> {
+        let binary = Binary::from_slice(bytes)?;
+        let numbers = binary.bin.ok_or(GlbError::NoNumbers)?;
+        let document = Gltf::from_slice(&binary.json)?;
+        Ok(Self { document, numbers })
     }
 
     fn mesh(&self, mesh: &gltf::Mesh<'_>) -> Result<Mesh, GlbError> {
         let incomplete = || GlbError::Incomplete(mesh.name().unwrap_or("senza nome").to_owned());
         let primitive = mesh.primitives().next().ok_or_else(incomplete)?;
-        let reader = primitive.reader(|buffer| (buffer.index() == 0).then_some(self.numbers()));
+        let reader = primitive.reader(|buffer| (buffer.index() == 0).then_some(&*self.numbers));
         Ok(Mesh {
             positions: reader.read_positions().ok_or_else(incomplete)?.collect(),
             normals: reader.read_normals().ok_or_else(incomplete)?.collect(),
@@ -158,8 +136,8 @@ impl Glb {
             .collect()
     }
 
-    /// The pictures, with their smaller copies.
-    pub fn pictures(&self, surfaces: &[Surface]) -> Result<Vec<Picture>, GlbError> {
+    /// The pictures, to be decoded when they are needed.
+    pub fn pictures(&self, surfaces: &[Surface]) -> Result<Pictures, GlbError> {
         let content = |index: usize| {
             surfaces
                 .iter()
@@ -170,16 +148,12 @@ impl Glb {
                     Cover::Film => Content::Film,
                 })
         };
-        let images: Vec<usize> = self.document.images().map(|image| image.index()).collect();
-        parallel::each(&images, |index| {
-            let fault = |problem| GlbError::Picture {
-                index: *index,
-                problem,
-            };
-            picture::decode(self.encoded_picture(*index)?, content(*index)).map_err(fault)
-        })
-        .into_iter()
-        .collect()
+        let pictures = self.document.images().map(|image| {
+            let index = image.index();
+            let bytes = self.encoded_picture(index)?;
+            Ok((bytes.to_vec(), content(index)))
+        });
+        pictures.collect::<Result<_, _>>().map(Pictures)
     }
 
     /// A picture as it is in the file: JPEG or PNG.
@@ -192,7 +166,7 @@ impl Glb {
         let Source::View { view, .. } = image.ok_or_else(|| fault("non c'è"))?.source() else {
             return Err(fault("sta in un altro file"));
         };
-        self.numbers()
+        self.numbers
             .get(view.offset()..view.offset() + view.length())
             .ok_or_else(|| fault("è fuori dal file"))
     }
@@ -267,6 +241,33 @@ impl Glb {
     }
 }
 
+/// The pictures of a file, as they were written: the numbers of the city
+/// need not stay in memory for them.
+pub struct Pictures(Vec<(Vec<u8>, Content)>);
+
+impl core::fmt::Debug for Pictures {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_tuple("Pictures").field(&self.0.len()).finish()
+    }
+}
+
+impl Gallery for Pictures {
+    fn count(&self) -> usize {
+        self.0.len()
+    }
+
+    fn picture(&self, index: usize) -> Result<Picture, SourceError> {
+        let fault = |problem: String| {
+            let fault = GlbError::Picture { index, problem };
+            SourceError(fault.to_string())
+        };
+        let Some((bytes, content)) = self.0.get(index) else {
+            return Err(fault("non c'è".to_owned()));
+        };
+        picture::decode(bytes, *content).map_err(fault)
+    }
+}
+
 /// Only trees are placed; everything else is already in the world.
 fn is_tree(node: &gltf::Node<'_>) -> bool {
     node.name().is_some_and(|name| name.starts_with("albero"))
@@ -274,7 +275,7 @@ fn is_tree(node: &gltf::Node<'_>) -> bool {
 
 /// The crowns near and far, and the trees. The two files plant the same
 /// trees in the same places: the nth tree of one is the nth of the other.
-pub fn crowns(near: &Glb, far: Option<&Glb>) -> Result<(Vec<Crown>, Vec<Tree>), GlbError> {
+pub fn crowns(near: &Glb<'_>, far: Option<&Glb<'_>>) -> Result<(Vec<Crown>, Vec<Tree>), GlbError> {
     let (near_meshes, trees) = near.grove()?;
     let (far_meshes, far_trees) = far.map(Glb::grove).transpose()?.unwrap_or_default();
     let mut far_of: Vec<Option<usize>> = vec![None; near_meshes.len()];

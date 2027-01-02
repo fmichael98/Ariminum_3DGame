@@ -7,6 +7,10 @@ use serde::{Deserialize, Serialize};
 /// may still have one of the two from before.
 pub const VERSION: u32 = 1;
 
+fn first() -> u32 {
+    1
+}
+
 /// A file, by the name it is asked for with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct File {
@@ -87,6 +91,10 @@ pub struct Index {
     pub commit: String,
     /// When the package of the map was made.
     pub date: String,
+    /// The version of that package: a game that reads another does not open
+    /// it. Sheets made before this was written are of the first.
+    #[serde(default = "first")]
+    pub package: u32,
     /// The credits of the map, whole.
     pub credits: String,
     /// Unit direction towards the sun.

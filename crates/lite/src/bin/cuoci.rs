@@ -1,5 +1,8 @@
-//! `cuoci PACCHETTO CARTELLA`: makes the light city from the package of the
-//! map, a folder or a zip.
+//! `cuoci PACCHETTO CARTELLA [DENTRO]`: makes the light city from the package
+//! of the map, a folder or a zip. If the package was in another zip, it is left
+//! in `DENTRO`, for who wants to give it to others as it is.
+//!
+//! `cuoci --gioco ZIP`: says, as JSON, which game for Windows is in a zip.
 //!
 //! The server runs it too, on what the administrator sends: it says what it
 //! does a line at a time on the standard output (`passo 12 di 170: …`), and
@@ -11,23 +14,28 @@ use std::process::ExitCode;
 
 use game_lite::cook::{self, Stage};
 use game_lite::package::Package;
+use game_lite::windows;
 
-/// What is held besides the drawn city, in bytes, and how many times over
-/// that is: measured, docs/adr/0008.
-const BESIDES: u64 = 100 << 20;
-const TIMES: u64 = 3;
+/// What is held besides the drawn city, in bytes, and how many tenths of it
+/// are held at the most: measured, docs/adr/0010.
+const BESIDES: u64 = 250 << 20;
+const TENTHS: u64 = 13;
 
 fn main() -> ExitCode {
     let paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
-    let [package, folder] = paths.as_slice() else {
-        eprintln!("uso: cuoci PACCHETTO CARTELLA-DI-USCITA");
-        return ExitCode::FAILURE;
-    };
     // If memory runs out it is this program that goes, not the server.
     let _ = std::fs::write("/proc/self/oom_score_adj", "800");
-    let aside = folder.with_extension("dentro");
-    let done = run(package, folder, &aside);
-    let _ = std::fs::remove_file(&aside);
+    let done = match paths.as_slice() {
+        [flag, zip] if flag.as_os_str() == "--gioco" => tell_game(zip),
+        [package, folder] => {
+            let aside = folder.with_extension("dentro");
+            let done = run(package, folder, &aside);
+            let _ = std::fs::remove_file(&aside);
+            done
+        }
+        [package, folder, aside] => run(package, folder, aside),
+        _ => Err("uso: cuoci PACCHETTO CARTELLA-DI-USCITA [DENTRO] | --gioco ZIP".to_owned()),
+    };
     match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
@@ -37,10 +45,19 @@ fn main() -> ExitCode {
     }
 }
 
+fn tell_game(zip: &Path) -> Result<(), String> {
+    let game = windows::look(zip).map_err(|problem| problem.to_string())?;
+    println!(
+        "{}",
+        serde_json::to_string(&game).map_err(|problem| problem.to_string())?
+    );
+    Ok(())
+}
+
 fn run(package: &Path, folder: &Path, aside: &Path) -> Result<(), String> {
     let mut package = Package::open(package, aside).map_err(|problem| problem.to_string())?;
     if let (Some(city), Some(free)) = (package.length("citta.glb"), free_memory()) {
-        let needed = city.saturating_mul(TIMES).saturating_add(BESIDES);
+        let needed = (city / 10).saturating_mul(TENTHS).saturating_add(BESIDES);
         if needed > free {
             return Err(format!(
                 "per preparare questa mappa servono circa {} MB di memoria liberi, e ce ne sono {}",

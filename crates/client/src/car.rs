@@ -18,7 +18,7 @@ use crate::pad;
 const MODEL: &str = "veicoli/rav4.glb#Scene0";
 
 /// Where the head lamps are, on the right side: aside, up, ahead.
-const HEAD_LAMP: Vec3 = Vec3::new(0.57, 0.85, -1.86);
+const HEAD_LAMP: Vec3 = Vec3::new(0.58, 0.89, -1.88);
 /// How strong they are, in lumens as the engine counts them.
 const BEAM: f32 = 700_000.0;
 /// The shade under the car: how much wider and longer it is, how dark, and
@@ -82,9 +82,7 @@ pub fn is_driving(session: Option<Res<Session>>) -> bool {
 pub fn place_of(pose: &Pose) -> Transform {
     Transform {
         translation: to_world(pose.at, pose.height),
-        rotation: Quat::from_rotation_y(pose.yaw)
-            * Quat::from_rotation_x(pose.pitch)
-            * Quat::from_rotation_z(-pose.roll),
+        rotation: Quat::from_array(pose.turn.xyzw()),
         scale: Vec3::ONE,
     }
 }
@@ -246,6 +244,8 @@ fn roll(
         return;
     };
     **car = place_of(&pose);
+    // Upside down its shade would be on the wrong side of it.
+    shade.scale = Vec3::splat(f32::from(u8::from(pose.turn.up().y > 0.3)));
     // It lies on the ground, where the wheels are; in the air it stays there.
     let ground = |index: usize| pose.height + pose.wheels[index].pressed + pose.lift(index);
     let (front, rear) = (
@@ -262,7 +262,7 @@ fn roll(
         rotation: Quat::from_rotation_y(pose.yaw)
             * Quat::from_rotation_x(((front - rear) / WHEELBASE).atan())
             * Quat::from_rotation_z(((right - left) / TRACK).atan()),
-        scale: Vec3::ONE,
+        scale: shade.scale,
     };
     let back = shade.back() * ((TAIL - NOSE) / 2.0);
     shade.translation += back;
@@ -318,14 +318,15 @@ fn shine(
 
 #[cfg(test)]
 mod tests {
+    use game_app::domain::turn::Turn;
+
     use super::*;
 
     #[test]
     fn the_model_goes_the_way_the_car_goes() {
         let pose = Pose {
             yaw: core::f32::consts::FRAC_PI_2,
-            pitch: 0.1,
-            roll: 0.1,
+            turn: Turn::looking(core::f32::consts::FRAC_PI_2, 0.1, 0.1),
             ..Pose::default()
         };
         let place = place_of(&pose);

@@ -23,6 +23,7 @@ enum Line {
     Speed,
     Gear,
     Driven,
+    Over,
 }
 
 /// A mark of the revs: which one.
@@ -48,6 +49,18 @@ impl Plugin for DashPlugin {
 
 fn lay(mut commands: Commands, fonts: Res<Fonts>) {
     let (bold, body) = (&fonts.bold, &fonts.body);
+    commands.spawn((
+        DespawnOnExit(Screen::Playing),
+        Overlay,
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            top: percent(9),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        children![(written(bold, 34.0, palette::CHALK, ""), Line::Over)],
+    ));
     commands
         .spawn((
             DespawnOnExit(Screen::Playing),
@@ -135,6 +148,8 @@ fn write(
             Line::Gear if car.is_reversing() => "R".to_owned(),
             Line::Gear if car.speed() < 0.3 => "N".to_owned(),
             Line::Gear => car.gear().0.to_string(),
+            Line::Over if car.is_over() => text::OVER.to_owned(),
+            Line::Over => String::new(),
             Line::Driven if told.1 > 0.0 => text::motor_now(motor),
             Line::Driven => text::driven(drive.driven()),
         };

@@ -120,6 +120,8 @@ pub struct Block {
     corners: Vec<Vec3>,
     triangles: Vec<([u32; 3], Matter)>,
     nodes: Vec<Node>,
+    /// The part of the city it came with, if that may go again.
+    part: Option<u32>,
 }
 
 impl Block {
@@ -206,6 +208,7 @@ impl Block {
             corners,
             triangles,
             nodes,
+            part: None,
         })
     }
 
@@ -273,7 +276,18 @@ impl Block {
             corners,
             triangles,
             nodes,
+            part: None,
         })
+    }
+
+    /// The same, as something of a part of the city that may go again (see
+    /// [`Solid::forget`]).
+    #[must_use]
+    pub fn of_part(self, part: u32) -> Self {
+        Self {
+            part: Some(part),
+            ..self
+        }
     }
 
     /// The corners of each triangle by their place, in the order they are kept.
@@ -289,6 +303,30 @@ impl Block {
     /// Whether it has none.
     pub fn is_empty(&self) -> bool {
         self.triangles.is_empty()
+    }
+
+    /// Tells every triangle whose box touches a box, always in the same order.
+    fn touching(&self, low: Vec3, high: Vec3, tell: &mut impl FnMut([Vec3; 3], Matter)) {
+        let apart = |one: &Boxed| one.low.cmpgt(high).any() || one.high.cmplt(low).any();
+        let mut waiting: Vec<u32> = (!self.nodes.is_empty()).then_some(0).into_iter().collect();
+        while let Some(index) = waiting.pop() {
+            let node = &self.nodes[index as usize];
+            if apart(&node.around) {
+                continue;
+            }
+            if node.count == 0 {
+                waiting.extend([node.next, index + 1]);
+                continue;
+            }
+            let leaf = node.next as usize..(node.next + node.count) as usize;
+            for (corners, matter) in &self.triangles[leaf] {
+                let corners = corners.map(|corner| self.corners[corner as usize]);
+                let around = corners.into_iter().fold(Boxed::NOTHING, Boxed::with);
+                if !apart(&around) {
+                    tell(corners, *matter);
+                }
+            }
+        }
     }
 
     fn hit(&self, ray: &Ray, inverse: Vec3, best: &mut Option<Hit>, reach: &mut f32) {
@@ -375,6 +413,11 @@ impl Solid {
         }
     }
 
+    /// Lets go of a part: of a wide city one keeps what is around.
+    pub fn forget(&mut self, part: u32) {
+        self.blocks.retain(|block| block.part != Some(part));
+    }
+
     /// How many triangles in all.
     pub fn triangles(&self) -> usize {
         self.blocks.iter().map(Block::len).sum()
@@ -386,6 +429,14 @@ impl Solid {
             let corner = |at: u32| block.corners[at as usize];
             (block.triangles.iter()).map(move |(at, matter)| (at.map(corner), *matter))
         })
+    }
+
+    /// Every triangle near a box, and what it is made of: for who needs the
+    /// things around a place as they are. Always in the same order.
+    pub fn touching(&self, low: Vec3, high: Vec3, mut tell: impl FnMut([Vec3; 3], Matter)) {
+        for block in &self.blocks {
+            block.touching(low, high, &mut tell);
+        }
     }
 
     /// The first thing a ray meets within `reach` metres.
@@ -447,6 +498,38 @@ mod tests {
         city.add(Block::default());
         let hit = city.first_hit(&along_x(1.5), 100.0).expect("a hit");
         assert_eq!((hit.matter, city.triangles()), (Matter::Marble, 4));
+    }
+
+    #[test]
+    fn a_part_that_goes_takes_only_its_own_away_and_can_come_back() {
+        let mut city = Solid::new(vec![wall(20.0, Matter::Brick)]);
+        city.add(wall(10.0, Matter::Marble).of_part(3));
+        city.add(wall(5.0, Matter::Wood).of_part(4));
+        let first = |city: &Solid| city.first_hit(&along_x(1.5), 100.0).map(|hit| hit.matter);
+        city.forget(4);
+        assert_eq!(first(&city), Some(Matter::Marble));
+        city.forget(3);
+        city.forget(3);
+        assert_eq!((first(&city), city.triangles()), (Some(Matter::Brick), 2));
+        city.add(wall(10.0, Matter::Marble).of_part(3));
+        assert_eq!(first(&city), Some(Matter::Marble));
+    }
+
+    #[test]
+    fn what_is_near_a_box_is_told_once_and_nothing_else() {
+        let city = Solid::new(vec![wall(20.0, Matter::Brick), wall(10.0, Matter::Marble)]);
+        let told = |low: Vec3, high: Vec3| {
+            let mut told = Vec::new();
+            city.touching(low, high, |_, matter| told.push(matter));
+            told
+        };
+        let near = told(Vec3::new(8.0, 0.0, -9.0), Vec3::new(12.0, 1.0, 9.0));
+        assert_eq!(near, [Matter::Marble; 2]);
+        assert_eq!(told(Vec3::splat(-50.0), Vec3::splat(50.0)).len(), 4);
+        assert_eq!(
+            told(Vec3::new(11.0, 0.0, 0.0), Vec3::new(19.0, 9.0, 1.0)),
+            []
+        );
     }
 
     #[test]

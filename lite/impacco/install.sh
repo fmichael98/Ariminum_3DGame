@@ -87,6 +87,9 @@ session_days = 30
 # Tentativi sbagliati prima di dover aspettare (per indirizzo), e minuti di attesa
 max_fails = 5
 lock_minutes = 15
+
+# Da dove SMonitor prende gli aggiornamenti: lo legge alla prima installazione, il gioco non lo usa.
+github_repo = "fmichael98/Ariminum_3DGame"
 CONF
   install -m 640 -o root -g ariminum "$TMP" "$CFG"; rm -f "$TMP"
   NEW=1
@@ -105,6 +108,12 @@ install -m 755 cuoci "$LIB/cuoci"
 rm -rf "$SHARE/web.new" "$SHARE/web.prev"
 cp -r web "$SHARE/web.new"
 chown -R root:root "$SHARE/web.new"; chmod -R a+rX,go-w "$SHARE/web.new"
+# il gioco per Windows da scaricare, se in questo zip c'è: se no resta quello di prima
+if [ -f windows/gioco.zip ] && [ -f windows/gioco.json ]; then
+  rm -rf "$SHARE/windows.new"; cp -r windows "$SHARE/windows.new"
+  chown -R root:root "$SHARE/windows.new"; chmod -R a+rX,go-w "$SHARE/windows.new"
+  rm -rf "$SHARE/windows"; mv "$SHARE/windows.new" "$SHARE/windows"
+fi
 [ -d "$SHARE/web" ] && mv "$SHARE/web" "$SHARE/web.prev"
 mv "$SHARE/web.new" "$SHARE/web"
 "$BIN" check-config "$CFG" >/dev/null || { echo "  ERRORE nel config: $CFG"; "$BIN" check-config "$CFG" || true; exit 1; }

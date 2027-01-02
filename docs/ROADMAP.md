@@ -44,6 +44,7 @@ La memoria del lavoro. **Ciò che resta sta nelle
 
 - [x] Superfici alla stessa quota: chi rifinisce si alza di un pelo dove coincide (`layers`), senza spinte di profondità
 - [x] Dettagli piccoli (persiane, ringhiere) disegnati solo da vicino
+- [x] Avvio veloce: il menu subito, prima la zona di partenza, il resto mentre si gioca, ciò che si calcola si tiene (ADR 0008)
 
 ## 4. Giocare contro qualcuno
 
@@ -53,7 +54,7 @@ La memoria del lavoro. **Ciò che resta sta nelle
 - [x] Avversari guidati dal computer (`mind`): vedono, sentono, si riparano, sbagliano come una mano che trema
 - [x] Personaggio 3D animato (`people`)
 - [x] Tutti contro tutti e a squadre, tre difficoltà, menu, tabellone
-- [x] Tutta la città come campo (`skirmish::Field::City`): i percorsi di tutta la mappa si camminano una volta al caricamento
+- [x] Tutta la città come campo (`skirmish::Field::City`): i percorsi si camminano intorno a chi gioca
 - [x] Balzo tenendo Spazio
 - [x] Minimappa disegnata dai triangoli della città (`chart`), grande con M
 - [x] Interfaccia ridisegnata: menu, punti, vita, colpi, cronaca
@@ -62,7 +63,7 @@ La memoria del lavoro. **Ciò che resta sta nelle
 
 ## Ariminum lite: nel browser, sul server di casa
 
-- [x] Nucleo in WebAssembly, città a zone, pagina con three.js, server con password, zip per SMonitor ([`LITE.md`](LITE.md), ADR 0008)
+- [x] Nucleo in WebAssembly, città a zone, pagina con three.js, server con password, zip per SMonitor ([`LITE.md`](LITE.md), ADR 0010)
 - [x] Esplora a piedi e in volo, guida libera, bersagli; minimappa, mappa grande, gamepad
 - [x] Utenti e pannello, mappa nuova caricata dal pannello (0.2.0)
 - [ ] Suoni, arma in mano, la notte, comandi a schermo per il telefono
@@ -74,3 +75,8 @@ La memoria del lavoro. **Ciò che resta sta nelle
 - [x] Guida rifatta sul modello di GTA: mani che ci mettono il loro tempo, presa che non finisce, controsterzo da solo, cambio che sale presto se si va piano; i test in `car.rs` dicono di quanto
 - [x] Quattro voci per il motore, da suoni liberi, che si cambiano guidando (`engine`, `scripts/suoni_motore.py`)
 - [x] Sterzo che risponde subito e frenata dritta: i freni si dividono per il peso, le ruote dietro tengono anche col muso giù, zona morta sulla leva, ruote che si vedono girate
+- [x] L'auto è un corpo vero: cade, si ribalta, rotola e torna sulle ruote (`around`, ADR 0007); una rampa è un salto solo, 40 cm si salgono, 100–0 in meno di 30 m
+- [x] Sgommata sul posto con freno e gas, perno sull'asse davanti; fumo dalle gomme
+- [x] Camera dell'auto morbida con levetta e mouse; R3, o X, guarda dietro
+- [x] Secondo giro sulla guida: freni a pressione, motore con coppia e marce vere, curve legate alla presa, peso basso; «Tenuta in curva» nelle impostazioni (`docs/GUIDA.md`)
+- [x] Camera dell'auto rifatta e provata fotogramma per fotogramma (`app::chase`); auto alle misure vere, 185 km/h al massimo

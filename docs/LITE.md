@@ -2,7 +2,7 @@
 
 Una pagina servita dal server di casa. Le regole sono quelle del gioco
 (`game-domain`, `game-app`) compilate in WebAssembly; il disegno è di three.js.
-Perché così: [ADR 0008](adr/0008-ariminum-nel-browser.md).
+Perché così: [ADR 0010](adr/0010-ariminum-nel-browser.md).
 
 ```
 pacchetto leggero della mappa ──cuoci──► zone, lontananze, indice ─┐

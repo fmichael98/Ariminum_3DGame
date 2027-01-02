@@ -1,7 +1,18 @@
 // The city that arrives a little at a time: near, its zones as they are; far, a light copy of each. The same file of a
 // zone goes to the rules, that take from it what stops a shot.
 
-import { Color, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Quaternion, Vector3 } from "three"
+import {
+  Color,
+  Group,
+  IcosahedronGeometry,
+  InstancedMesh,
+  type Material,
+  Matrix4,
+  Mesh,
+  MeshLambertMaterial,
+  Quaternion,
+  Vector3,
+} from "three"
 import type { Core } from "@/game/core"
 import { type FileName, type Progress, readFile } from "@/game/files"
 import { type Look, Looks } from "@/game/looks"
@@ -57,6 +68,8 @@ export interface Reach {
 
 /** A zone that is already near goes away only this much farther: at the edge it would come and go. */
 const SLACK = 50
+/** Farther than this the rules let go of it too: who goes around a wide city would hold all of it. */
+const FORGOTTEN = 700
 /** From here on a zone is drawn as it is from afar, in metres. */
 const AFAR = 450
 /** From here on a crown is a ball of leaves; from there on it is not drawn. */
@@ -66,11 +79,20 @@ const NO_CROWNS = 1600
 const HAZE = 3200
 /** Under a zone that is near stays its coarse ground, this much lower: between two slabs one would see the sky. */
 const UNDER = 0.45
-/** Zones that are asked for at once. */
+/** Zones that are asked for at once; and zones whose trees are made ready in an instant. */
 const AT_ONCE = 4
+const TREES_AT_ONCE = 3
+
+/** The crowns of a zone one by one: made when one comes near, for a wide city has sixty thousand. */
+interface Crowns {
+  near: InstancedMesh[]
+  far: InstancedMesh[]
+}
 
 interface Part {
   sheet: ZoneSheet
+  /** its place in the index: the rules call it so */
+  number: number
   /** drawn as it is */
   near: Group | null
   fine: Mesh[]
@@ -79,8 +101,12 @@ interface Part {
   middle: Mesh | null
   /** drawn from afar */
   far: Mesh | null
-  trees: { near: InstancedMesh[]; far: InstancedMesh[]; balls: InstancedMesh } | null
-  asked: AbortController | null
+  balls: InstancedMesh | null
+  trees: Crowns | null
+  /** its file is on its way */
+  asked: Promise<void> | null
+  /** after a failure, when it can be asked for again */
+  again: number
   /** the rules have it */
   solid: boolean
   away: number
@@ -91,8 +117,10 @@ export class City {
   private readonly looks: Looks
   private readonly parts: Part[]
   private crowns: Skin[] = []
-  private crownScale = new Vector3(1, 1, 1)
-  private crownOrigin = new Vector3()
+  /** from the numbers of a crown to its metres; where every tree stands; what leaves look like */
+  private own = new Matrix4()
+  private table = new Float32Array()
+  private leaves: Material | null = null
   /** zones whose file is here and waits its turn: one for each frame, not to stop the picture */
   private readonly arrived: { part: Part; file: Uint8Array }[] = []
   private broken: string | null = null
@@ -104,15 +132,18 @@ export class City {
     sharp: number,
   ) {
     this.looks = new Looks(index.looks, sharp)
-    this.parts = index.zones.map((sheet) => ({
+    this.parts = index.zones.map((sheet, number) => ({
       sheet,
+      number,
       near: null,
       fine: [],
       ground: null,
       middle: null,
       far: null,
+      balls: null,
       trees: null,
       asked: null,
+      again: 0,
       solid: false,
       away: Infinity,
     }))
@@ -126,6 +157,8 @@ export class City {
       near: wanted.length,
       here: wanted.filter((part) => part.near).length,
       solid: this.parts.filter((part) => part.solid).length,
+      /** zones with their trees one by one */
+      trees: this.parts.filter((part) => part.trees).length,
       pictures: this.looks.waiting,
       problem: this.broken,
     }
@@ -136,23 +169,48 @@ export class City {
     return Math.hypot(Math.max(low[0] - x, 0, x - high[0]), Math.max(low[2] - z, 0, z - high[2]))
   }
 
-  /** The zones within some metres of a point, before the game begins there. */
-  async prepare(x: number, z: number, metres: number, progress: Progress) {
-    const wanted = this.parts.filter((part) => !part.near && City.away(part.sheet, x, z) <= metres)
-    for (const part of wanted) progress.expect(part.sheet.file.bytes)
-    await Promise.all(
-      wanted.map(async (part) => {
-        const file = await readFile(part.sheet.file, progress)
-        if (!part.near) this.place(part, file)
-      }),
-    )
+  /** what was last wanted before a game: a place chosen after it comes first */
+  private goal = 0
+
+  /**
+   * The zones within some metres of a point, the nearest first: for the place one is about to begin from, and already
+   * while one chooses it. Gives how many were missing.
+   */
+  async prepare(x: number, z: number, metres: number, progress?: Progress) {
+    const goal = ++this.goal
+    const away = (part: Part) => City.away(part.sheet, x, z)
+    const wanted = this.parts
+      .filter((part) => !part.near && away(part) <= metres)
+      .sort((one, other) => away(one) - away(other))
+    for (const part of wanted) progress?.expect(part.sheet.file.bytes)
+    const waiting = [...wanted]
+    const fetcher = async () => {
+      for (let part = waiting.shift(); part && goal === this.goal; part = waiting.shift()) {
+        await this.fetch(part)
+        const late = this.arrived.findIndex((one) => one.part === part)
+        // it was on its way for who is playing: its turn is now
+        if (late >= 0) this.place(part, this.arrived.splice(late, 1)[0].file)
+        progress?.arrived(part.sheet.file.bytes)
+      }
+    }
+    await Promise.all(Array.from({ length: AT_ONCE }, fetcher))
+    return wanted.length
+  }
+
+  /** Its file, once: whoever asks again waits with the first. */
+  private fetch(part: Part) {
+    part.asked ??= readFile(part.sheet.file)
+      .then((file) => {
+        this.arrived.push({ part, file })
+        this.broken = null
+      })
+      .finally(() => (part.asked = null))
+    return part.asked
   }
 
   /** What is not needed to begin: the city from afar, the lawn up to the horizon, the trees. */
-  async addTheRest(seats: Promise<[Uint8Array, Uint8Array]>) {
-    const { far, middle, horizon } = this.index
-    const [crowns, trees] = await seats
-    this.plant(readZone(crowns), new Float32Array(trees.buffer, trees.byteOffset, trees.length / 4))
+  async addTheRest() {
+    const { far, middle, horizon, crowns, trees } = this.index
     const afar = readZone(await readFile(far))
     for (const skin of afar.skins) {
       const part = this.parts.find((part) => part.sheet.name === skin.name)
@@ -163,6 +221,8 @@ export class City {
     }
     const lawn = readZone(await readFile(horizon))
     for (const skin of lawn.skins) this.group.add(this.mesh(lawn, skin))
+    const [kinds, places] = await Promise.all([readFile(crowns), readFile(trees)])
+    this.plant(readZone(kinds), new Float32Array(places.buffer, places.byteOffset, places.length / 4))
     const around = readZone(await readFile(middle))
     for (const skin of around.skins) {
       const part = this.parts.find((part) => part.sheet.name === skin.name)
@@ -203,7 +263,7 @@ export class City {
   /** A zone is here: to the eyes and to the rules. */
   private place(part: Part, file: Uint8Array) {
     if (!part.solid) {
-      this.core.addZone(file)
+      this.core.addZone(part.number, file)
       part.solid = true
     }
     const zone = readZone(file)
@@ -234,15 +294,13 @@ export class City {
 
   private plant(crowns: Zone, table: Float32Array) {
     this.crowns = crowns.skins
-    this.crownScale.copy(crowns.step)
-    this.crownOrigin.copy(crowns.origin)
+    this.table = table
     // the numbers of a crown are steps from a corner: that goes before the place of the tree
-    const own = new Matrix4().compose(this.crownOrigin, new Quaternion(), this.crownScale)
-    const place = new Matrix4()
-    const material = this.looks.of(this.index.leaves)
+    this.own.compose(crowns.origin, new Quaternion(), crowns.step)
+    this.leaves = this.looks.of(this.index.leaves)
     const ball = new IcosahedronGeometry(1, 1)
-    const leaves = this.index.leaves === null ? undefined : this.index.looks[this.index.leaves]
-    const green = new MeshLambertMaterial({ color: new Color(...(leaves?.mean ?? [1, 1, 1])) })
+    const look = this.index.leaves === null ? undefined : this.index.looks[this.index.leaves]
+    const green = new MeshLambertMaterial({ color: new Color(...(look?.mean ?? [1, 1, 1])) })
     /** each crown has its green in its corners */
     const tints = crowns.skins.map(({ geometry }) => meanTint(geometry.getAttribute("color").array))
     /** the ball as large as each crown */
@@ -251,82 +309,105 @@ export class City {
       const [middle, size] = [new Vector3(), new Vector3()]
       box?.getCenter(middle)
       box?.getSize(size).multiplyScalar(0.44)
-      return own.clone().multiply(new Matrix4().compose(middle, new Quaternion(), size))
+      return this.own.clone().multiply(new Matrix4().compose(middle, new Quaternion(), size))
     })
+    const place = new Matrix4()
     for (const part of this.parts) {
       const [first, count] = part.sheet.trees
-      const byCrown = new Map<number, number[]>()
-      for (let tree = first; tree < first + count; tree++) {
-        const crown = table[tree * 11]
-        const row = byCrown.get(crown)
-        if (row) row.push(tree)
-        else byCrown.set(crown, [tree])
-      }
+      if (!count) continue
       const balls = new InstancedMesh(ball, green, count)
-      const near: InstancedMesh[] = []
-      const far: InstancedMesh[] = []
       for (let tree = first; tree < first + count; tree++) {
         const crown = table[tree * 11] * 2 + 1
         balls.setMatrixAt(tree - first, standing(table, tree, place).multiply(round[crown]))
         balls.setColorAt(tree - first, tints[crown])
       }
-      for (const [crown, trees] of byCrown) {
-        for (const [which, into] of [near, far].entries()) {
-          const skin = this.crowns[crown * 2 + which]
-          if (!skin) continue
-          const mesh = new InstancedMesh(skin.geometry, material, trees.length)
-          trees.forEach((tree, at) => mesh.setMatrixAt(at, standing(table, tree, place).multiply(own)))
-          mesh.castShadow = which === 1
-          into.push(mesh)
-        }
-      }
-      for (const mesh of [balls, ...near, ...far]) {
-        mesh.computeBoundingSphere()
-        mesh.visible = false
-        mesh.matrixAutoUpdate = false
-        this.group.add(mesh)
-      }
-      part.trees = { near, far, balls }
+      this.stand(balls)
+      part.balls = balls
     }
+  }
+
+  private stand(mesh: InstancedMesh) {
+    mesh.computeBoundingSphere()
+    mesh.visible = false
+    mesh.matrixAutoUpdate = false
+    this.group.add(mesh)
+  }
+
+  /** The crowns of a zone, each with its leaves. */
+  private grow(part: Part) {
+    const { table, leaves } = this
+    const [first, count] = part.sheet.trees
+    if (!leaves) return
+    const byCrown = new Map<number, number[]>()
+    for (let tree = first; tree < first + count; tree++) {
+      const row = byCrown.get(table[tree * 11])
+      if (row) row.push(tree)
+      else byCrown.set(table[tree * 11], [tree])
+    }
+    const place = new Matrix4()
+    const made: Crowns = { near: [], far: [] }
+    for (const [crown, trees] of byCrown) {
+      for (const [which, into] of [made.near, made.far].entries()) {
+        const skin = this.crowns[crown * 2 + which]
+        if (!skin) continue
+        const mesh = new InstancedMesh(skin.geometry, leaves, trees.length)
+        trees.forEach((tree, at) => mesh.setMatrixAt(at, standing(table, tree, place).multiply(this.own)))
+        mesh.castShadow = which === 1
+        this.stand(mesh)
+        into.push(mesh)
+      }
+    }
+    part.trees = made
+  }
+
+  private fell(part: Part) {
+    for (const mesh of [...(part.trees?.near ?? []), ...(part.trees?.far ?? [])]) {
+      this.group.remove(mesh)
+      // only its places: the crown itself is of everybody
+      mesh.dispose()
+    }
+    part.trees = null
   }
 
   /** What is near changes as one goes: asks for zones, lets others go. `x`, `z`: where the eyes are. */
   follow(x: number, z: number) {
+    // one for each time, not to stop the picture
     const next = this.arrived.shift()
     if (next && !next.part.near) this.place(next.part, next.file)
+    const bare: Part[] = []
     let busy = 0
     for (const part of this.parts) {
       part.away = City.away(part.sheet, x, z)
       if (part.asked) busy += 1
       if (part.near && part.away > this.reach.near + SLACK) this.remove(part)
+      if (part.solid && !part.near && part.away > FORGOTTEN) {
+        this.core.dropZone(part.number)
+        part.solid = false
+      }
       this.choose(part)
       const fine = part.away < this.reach.fine
       for (const mesh of part.fine) mesh.visible = fine
-      if (part.trees) {
-        const close = part.away < this.reach.crowns
-        for (const mesh of part.trees.near) mesh.visible = close
-        for (const mesh of part.trees.far) mesh.visible = !close && part.away < BALLS
-        part.trees.balls.visible = part.away >= BALLS && part.away < NO_CROWNS
-      }
+      if (part.balls && !part.trees && part.away < BALLS) bare.push(part)
+      if (part.trees && part.away > BALLS + SLACK) this.fell(part)
+      const close = part.away < this.reach.crowns
+      for (const mesh of part.trees?.near ?? []) mesh.visible = close
+      for (const mesh of part.trees?.far ?? []) mesh.visible = !close && part.away < BALLS
+      if (part.balls) part.balls.visible = part.away < NO_CROWNS && !(part.trees && part.away < BALLS)
     }
+    bare.sort((one, other) => one.away - other.away)
+    for (const part of bare.slice(0, TREES_AT_ONCE)) this.grow(part)
     if (busy >= AT_ONCE) return
+    const now = performance.now()
     const waits = (part: Part) => this.arrived.some((one) => one.part === part)
     const wanted = this.parts
-      .filter((part) => !part.near && !part.asked && part.away < this.reach.near && !waits(part))
+      .filter((part) => !part.near && !part.asked && part.again < now && part.away < this.reach.near && !waits(part))
       .sort((one, other) => one.away - other.away)
       .slice(0, AT_ONCE - busy)
     for (const part of wanted) {
-      const asked = new AbortController()
-      part.asked = asked
-      readFile(part.sheet.file, undefined, asked.signal)
-        .then((file) => this.arrived.push({ part, file }))
-        .catch((problem: unknown) => {
-          this.broken = problem instanceof Error ? problem.message : String(problem)
-        })
-        .finally(() => {
-          // after a failure a zone is asked for again, without haste
-          setTimeout(() => (part.asked = null), this.broken ? 3000 : 0)
-        })
+      this.fetch(part).catch((problem: unknown) => {
+        this.broken = problem instanceof Error ? problem.message : String(problem)
+        part.again = performance.now() + 3000
+      })
     }
   }
 }

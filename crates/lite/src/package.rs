@@ -44,6 +44,12 @@ pub enum PackageError {
     /// It is a zip of something else.
     #[error("nello zip non c'è pacchetto.json: non è il pacchetto della mappa")]
     NotAPackage,
+    /// It is not the game for Windows.
+    #[error("nello zip non c'è Ariminum.exe: non è il gioco per Windows")]
+    NotTheGame,
+    /// What the game says of itself cannot be read.
+    #[error("versione.json: {0}")]
+    GameSheet(serde_json::Error),
     /// Two files with one name: who reads one and who checks the other.
     #[error("nello zip «{0}» c'è due volte")]
     Twice(String),
@@ -114,8 +120,12 @@ fn trouble(file: &Path) -> impl Fn(io::Error) -> PackageError + '_ {
     }
 }
 
-/// The names in a zip that are at its top, or in the one folder it has.
-fn names(zip: &ZipArchive<File>) -> Result<BTreeMap<String, usize>, PackageError> {
+/// The names in a zip that are at its top, or in the one folder it has: the
+/// one with the file called `mark`.
+pub(crate) fn names(
+    zip: &ZipArchive<File>,
+    mark: &str,
+) -> Result<BTreeMap<String, usize>, PackageError> {
     if zip.len() > MOST_NAMES {
         return Err(PackageError::TooMany);
     }
@@ -137,8 +147,8 @@ fn names(zip: &ZipArchive<File>) -> Result<BTreeMap<String, usize>, PackageError
         }
         *folders.entry(folder.to_owned()).or_insert(0) += 1;
     }
-    // The folder of the sheet, if there is one; the fullest, otherwise.
-    let with_sheet = found.keys().find(|(_, name)| name == SHEET);
+    // The folder of that file, if there is one; the fullest, otherwise.
+    let with_sheet = found.keys().find(|(_, name)| name == mark);
     let folder = with_sheet.map(|(folder, _)| folder.clone()).or_else(|| {
         let fullest = folders.iter().max_by_key(|(_, files)| **files);
         fullest.map(|(folder, _)| folder.clone())
@@ -151,7 +161,7 @@ fn names(zip: &ZipArchive<File>) -> Result<BTreeMap<String, usize>, PackageError
 }
 
 /// Reads a file of a zip, which says how long it is; no more than `longest`.
-fn inflate(
+pub(crate) fn inflate(
     zip: &mut ZipArchive<File>,
     at: usize,
     name: &str,
@@ -253,11 +263,11 @@ impl Package {
             return Self::of(Source::Folder(from.to_owned()), &sheet);
         }
         let mut zip = ZipArchive::new(File::open(from).map_err(trouble(from))?)?;
-        let mut found = names(&zip)?;
+        let mut found = names(&zip, SHEET)?;
         if !found.contains_key(SHEET) {
             let inner = unwrapped(&mut zip, &found, aside)?;
             zip = ZipArchive::new(inner.ok_or(PackageError::NotAPackage)?)?;
-            found = names(&zip)?;
+            found = names(&zip, SHEET)?;
         }
         let at = *found.get(SHEET).ok_or(PackageError::NotAPackage)?;
         let sheet = inflate(&mut zip, at, SHEET, LONGEST_SHEET)?;
@@ -271,6 +281,11 @@ impl Package {
         } else {
             Err(PackageError::Format(sheet.formato))
         }
+    }
+
+    /// The version of the package.
+    pub fn format(&self) -> u32 {
+        self.sheet.formato
     }
 
     /// The commit of the map.

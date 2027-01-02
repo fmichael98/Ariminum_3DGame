@@ -81,6 +81,8 @@ export interface MapLine {
   date: string
   zones: number
   bytes: number
+  /** bytes of the package it was prepared from, if it is here to be downloaded */
+  original: number | null
   /** when it was sent; null is the one that came with the game */
   sent: number | null
 }
@@ -98,6 +100,25 @@ export interface Maps {
   longest: number
 }
 
+/** The game for Windows. */
+export interface WindowsGame {
+  address: string
+  version: string
+  commit: string
+  date: string
+  bytes: number
+  sent: boolean
+}
+
+/** What can be taken home. */
+export interface Downloads {
+  game: WindowsGame | null
+  /** the map in use; without bytes, its original is not here */
+  map: { address: string; commit: string; date: string; bytes: number | null } | null
+  /** whether that game reads that map */
+  opens: boolean
+}
+
 export interface System {
   version: string
   up: number
@@ -113,8 +134,8 @@ export const megabytes = (bytes: number) => `${Math.round(bytes / 1e6).toLocaleS
 export const when = (seconds: number) =>
   new Date(seconds * 1000).toLocaleString("it-IT", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
 
-/** The day of a package, "2027-01-02", as one says it. */
+/** The day of a package, "2027-01-02" or with the hour after it, as one says it. */
 export const day = (date: string) => {
-  const at = new Date(`${date}T12:00:00`)
+  const at = new Date(`${date.slice(0, 10)}T12:00:00`)
   return Number.isNaN(at.getTime()) ? date : at.toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" })
 }

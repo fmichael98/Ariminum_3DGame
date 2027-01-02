@@ -102,6 +102,11 @@ export class Stage {
     return Math.round(this.part * 100)
   }
 
+  /** How many pixels the picture has from top to bottom. */
+  get high() {
+    return this.canvas.height
+  }
+
   /** New things have arrived: their shadows are missing. */
   shadeAgain() {
     this.shadedAt.x = Infinity

@@ -4,8 +4,6 @@
 //! What is chosen lives in [`Choices`]; who depends on it follows by itself.
 //! When a page is left, the choices go in the drawer.
 
-use std::sync::Arc;
-
 use bevy::audio::{GlobalVolume, Volume};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
@@ -15,15 +13,16 @@ use bevy::window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode};
 use game_app::domain::body::{RADIUS, TALL};
 use game_app::domain::math::to_world;
 use game_app::ports::Drawer;
-use game_app::session;
-use game_app::settings::{Hour, LEVELS, Motor, Pixels, Play, Quality, next_of};
+use game_app::settings::{HOLDS, Hour, LEVELS, Motor, Pixels, Play, Quality, next_of};
 
 use crate::config::{Choices, ClientConfig};
-use crate::flow::{self, Arenas, CityPaths, MapOrigin, Paused, Screen, Session, Step, Town};
+use crate::flow::{Arenas, MapOrigin, Paused, Screen, Session, Step, Town};
+use crate::loading::Doing;
 use crate::look::{Fonts, key_cap, palette, written};
 use crate::minimap::{Paper, Sheet};
 use crate::pad;
 use crate::scene;
+use crate::start::Start;
 use crate::text;
 
 /// The page that is open.
@@ -59,6 +58,7 @@ enum Item {
     View,
     Volume,
     Motor,
+    Tyres,
     Quality,
     Pixels,
     Fullscreen,
@@ -97,6 +97,7 @@ impl Item {
             Self::View => text::menu::VIEW,
             Self::Volume => text::menu::VOLUME,
             Self::Motor => text::menu::MOTOR,
+            Self::Tyres => text::menu::TYRES,
             Self::Quality => text::menu::QUALITY,
             Self::Pixels => text::menu::PIXELS,
             Self::Fullscreen => text::menu::FULLSCREEN,
@@ -116,6 +117,7 @@ impl Item {
             Self::View => format!("{:.0}°", chosen.view.get()),
             Self::Volume => format!("{:.0}%", chosen.volume.get() * 100.0),
             Self::Motor => text::motor(chosen.motor).to_owned(),
+            Self::Tyres => text::tyres(chosen.tyres).to_owned(),
             Self::Quality => text::quality(chosen.quality).to_owned(),
             Self::Pixels => text::pixels(chosen.pixels),
             Self::Fullscreen => text::yes(chosen.fullscreen).to_owned(),
@@ -132,6 +134,7 @@ impl Item {
             Self::Level => chosen.level = next_of(&LEVELS, chosen.level, steps),
             Self::Hour => chosen.hour = next_of(&Hour::ALL, chosen.hour, steps),
             Self::Motor => chosen.motor = next_of(&Motor::ALL, chosen.motor, steps),
+            Self::Tyres => chosen.tyres = next_of(&HOLDS, chosen.tyres, steps),
             Self::Quality => chosen.quality = next_of(&Quality::ALL, chosen.quality, steps),
             Self::Pixels => chosen.pixels = next_of(&Pixels::ALL, chosen.pixels, steps),
             Self::Mouse => chosen.mouse.turn(steps),
@@ -180,6 +183,7 @@ impl Page {
                 Item::View,
                 Item::Volume,
                 Item::Motor,
+                Item::Tyres,
                 Item::Quality,
                 Item::Pixels,
                 Item::Fullscreen,
@@ -210,11 +214,10 @@ impl core::fmt::Debug for Kept {
     }
 }
 
-/// Which line is chosen, and what there is to say about the last choice.
+/// Which line is chosen.
 #[derive(Resource, Debug, Default)]
 struct Chosen {
     line: usize,
-    notice: String,
 }
 
 /// How tall the chart of the first page is.
@@ -240,9 +243,13 @@ struct Arrow(Item, i32);
 #[derive(Component, Debug)]
 struct Leaf;
 
-/// The line that says what went wrong.
+/// The line that says what went wrong, or what one waits for.
 #[derive(Component, Debug)]
 struct Notice;
+
+/// The line that says how much of the city is there.
+#[derive(Component, Debug)]
+struct Progress;
 
 /// Something asked for in this frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -263,13 +270,14 @@ impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Page>()
             .init_resource::<Chosen>()
-            .add_systems(OnEnter(Screen::Menu), (first_place, open).chain())
+            .add_systems(OnEnter(Screen::Menu), open)
             .add_systems(
                 Update,
                 (
+                    first_place.run_if(resource_exists_and_changed::<Arenas>),
                     pause.run_if(in_state(Screen::Playing)),
                     choose,
-                    lay.run_if(resource_changed::<Page>),
+                    lay.run_if(resource_changed::<Page>.or_else(resource_added::<Sheet>)),
                     fill,
                 )
                     .chain()
@@ -281,13 +289,13 @@ impl Plugin for MenuPlugin {
                 Update,
                 (drift, point_the_chart)
                     .in_set(Step::View)
-                    .run_if(in_state(Screen::Menu)),
+                    .run_if(in_state(Screen::Menu).and_then(resource_exists::<Town>)),
             )
             .add_systems(Update, (dress_the_window, tune));
     }
 }
 
-/// The place of the last time, if the map still has it.
+/// The place of the last time, if the map still has it and there is room.
 fn first_place(arenas: Res<Arenas>, mut choices: ResMut<Choices>) {
     if !arenas.0.contains(&choices.0.place)
         && let Some(first) = arenas.0.first()
@@ -360,20 +368,15 @@ fn choose(
     lines: Query<(Ref<Hovered>, &Item)>,
     pressed: Query<(Option<&Item>, Option<&Arrow>), Added<Pressed>>,
     arenas: Option<Res<Arenas>>,
-    town: Option<Res<Town>>,
-    city: Option<Res<CityPaths>>,
     kept: Option<Res<Kept>>,
-    config: Res<ClientConfig>,
+    mut start: ResMut<Start>,
     mut page: ResMut<Page>,
     mut chosen: ResMut<Chosen>,
     mut choices: ResMut<Choices>,
     mut next: ResMut<NextState<Screen>>,
-    mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
-    mut kept_in_mind: Local<(u64, IVec2)>,
+    mut stick: Local<IVec2>,
 ) {
-    // How many games were begun, and where the stick was.
-    let (games, stick) = &mut *kept_in_mind;
     let items = page.items();
     if items.is_empty() || page.is_changed() {
         return;
@@ -397,7 +400,7 @@ fn choose(
             asked = Some(Ask::Do(*item));
         }
     }
-    let hand = Hand::now(&keys, &pads, stick);
+    let hand = Hand::now(&keys, &pads, &mut stick);
     let count = items.len();
     chosen.line = (chosen.line as i32 + hand.down).rem_euclid(count as i32) as usize;
     let item = items[chosen.line.min(count - 1)];
@@ -416,6 +419,8 @@ fn choose(
     }
 
     let Some(asked) = asked else { return };
+    // Who changes something is not waiting any more for what was asked.
+    *start = Start::No;
     let home = if *screen.get() == Screen::Playing {
         Page::Pause
     } else {
@@ -424,7 +429,6 @@ fn choose(
     let mut turn_to = |to: Page| {
         *page = to;
         chosen.line = 0;
-        chosen.notice.clear();
     };
     let places = places(arenas.as_deref());
     match asked {
@@ -436,23 +440,7 @@ fn choose(
                 warn!("the choices are not kept: {problem}");
             }
             match item {
-                Item::Go => {
-                    let Some(town) = town else { return };
-                    *games += 1;
-                    let seed = config.seed.wrapping_mul(1_000_003).wrapping_add(*games);
-                    let world = Arc::clone(&town.0);
-                    let chosen_mode = choices.0.mode();
-                    let city = city.as_ref().map(|city| Arc::clone(&city.0));
-                    let place = &choices.0.place;
-                    match session::Session::begin_on(world, city, place, chosen_mode, seed) {
-                        Ok(game) => {
-                            turn_to(Page::None);
-                            flow::begin(&mut commands, game);
-                            next.set(Screen::Playing);
-                        }
-                        Err(problem) => chosen.notice = problem.to_string(),
-                    }
-                }
+                Item::Go => *start = Start::Asked,
                 Item::Resume => turn_to(Page::None),
                 Item::Settings => turn_to(Page::Settings),
                 Item::Credits => turn_to(Page::Credits),
@@ -557,22 +545,37 @@ fn lay(
         let paper = papers.add(chart.around(Vec2::ZERO, (130.0, 0.0), (1.35, PLAN), 0.06));
         sheet.with_children(|sheet| lay_the_chart(sheet, &fonts, paper));
     }
-    sheet.with_children(|sheet| {
-        sheet
-            .spawn(Node {
+    if *page == Page::Main {
+        sheet.with_child((
+            written(&fonts.bold, 22.0, palette::AMBER, ""),
+            Progress,
+            Node {
                 position_type: PositionType::Absolute,
-                left: px(120),
-                bottom: px(62),
-                column_gap: px(22),
+                right: px(84),
+                top: px(64),
                 ..default()
-            })
-            .with_children(|row| {
-                for (key, does) in text::menu::KEYS {
-                    row.spawn(key_cap(&fonts, key, does));
-                }
-            });
-    });
-    sheet.with_child((
+            },
+        ));
+    }
+    sheet.with_children(|sheet| foot(sheet, &fonts));
+}
+
+/// What is at the foot of every page: the keys, and whose the map is.
+fn foot(sheet: &mut ChildSpawnerCommands<'_>, fonts: &Fonts) {
+    sheet
+        .spawn(Node {
+            position_type: PositionType::Absolute,
+            left: px(120),
+            bottom: px(62),
+            column_gap: px(22),
+            ..default()
+        })
+        .with_children(|row| {
+            for (key, does) in text::menu::KEYS {
+                row.spawn(key_cap(fonts, key, does));
+            }
+        });
+    sheet.spawn((
         written(&fonts.body, 14.0, palette::DUST, text::CREDIT),
         Node {
             position_type: PositionType::Absolute,
@@ -737,10 +740,12 @@ fn fill(
     page: Res<Page>,
     chosen: Res<Chosen>,
     choices: Res<Choices>,
-    mut values: Query<(&Value, &mut Text), Without<Notice>>,
+    (start, doing): (Res<Start>, Res<Doing>),
+    mut values: Query<(&Value, &mut Text), (Without<Notice>, Without<Progress>)>,
     mut lines: Query<(&Item, &mut BorderColor, &mut BackgroundColor)>,
     mut labels: Query<(&Label, &mut TextColor, &mut TextShadow)>,
-    mut notice: Query<&mut Text, With<Notice>>,
+    mut notice: Query<(&mut Text, &mut TextColor), (With<Notice>, Without<Label>)>,
+    mut progress: Query<&mut Text, (With<Progress>, Without<Notice>)>,
 ) {
     let now = page.items().get(chosen.line);
     for (Value(item), mut words) in &mut values {
@@ -775,9 +780,20 @@ fn fill(
             palette::CHALK
         }));
     }
-    for mut words in &mut notice {
-        if words.0 != chosen.notice {
-            words.0.clone_from(&chosen.notice);
+    let (said, colour) = match &*start {
+        Start::No => ("", palette::CHALK),
+        Start::Asked | Start::Laid(_) => (text::WAITING, palette::AMBER),
+        Start::Refused(why) => (why.as_str(), palette::RED),
+    };
+    for (mut words, mut ink) in &mut notice {
+        if words.0 != said {
+            said.clone_into(&mut words.0);
+        }
+        ink.set_if_neq(TextColor(colour));
+    }
+    for mut words in &mut progress {
+        if words.0 != doing.0 {
+            words.0.clone_from(&doing.0);
         }
     }
 }

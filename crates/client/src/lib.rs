@@ -6,7 +6,8 @@
 //! and its events, only [`flow`] advances it. The city comes through the
 //! port of `game-app`; this crate does not know where from.
 //!
-//! * [`loading`] — the title page, and the thread that prepares the city;
+//! * [`loading`] — the title page, and the threads that prepare the city
+//!   behind the menu; [`start`] — when one can begin to play;
 //! * [`city`] — meshes, materials and trees handed to the renderer;
 //! * [`menu`] — the pages one chooses from;
 //! * [`canvas`] — how many pixels are drawn; [`costs`] — what they cost;
@@ -59,6 +60,7 @@ pub mod people;
 pub mod scene;
 pub mod sound;
 pub mod spyglass;
+pub mod start;
 pub mod targets;
 pub mod text;
 
@@ -67,14 +69,20 @@ use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::diagnostic::RenderDiagnosticsPlugin;
 use bevy::window::{MonitorSelection, WindowMode, WindowResolution};
-use game_app::ports::{CitySource, Drawer};
+use game_app::ports::{CitySource, Drawer, Larder};
 
 use config::Choices;
 pub use config::{Capture, ClientConfig, Viewpoint, WindowChoice};
 
 /// Opens the window, reads the city from `source` and starts the game; what
-/// the player chooses goes in `drawer`. Returns when the window is closed.
-pub fn run(source: Box<dyn CitySource>, drawer: Box<dyn Drawer>, config: ClientConfig) -> AppExit {
+/// the player chooses goes in `drawer`, what need not be worked out again in
+/// `larder`. Returns when the window is closed.
+pub fn run(
+    source: Box<dyn CitySource>,
+    drawer: Box<dyn Drawer>,
+    larder: Box<dyn Larder>,
+    config: ClientConfig,
+) -> AppExit {
     let window = Window {
         title: text::TITLE.to_owned(),
         mode: match config.window {
@@ -111,7 +119,7 @@ pub fn run(source: Box<dyn CitySource>, drawer: Box<dyn Drawer>, config: ClientC
         .insert_resource(Choices(config.settings.clone()))
         .insert_resource(config)
         .insert_resource(menu::Kept(drawer))
-        .insert_resource(loading::Loader::new(source))
+        .insert_resource(loading::Loader::new(source, larder))
         .init_resource::<costs::Work>()
         .add_systems(PreStartup, look::load_fonts)
         .add_systems(First, costs::begin)
@@ -120,7 +128,7 @@ pub fn run(source: Box<dyn CitySource>, drawer: Box<dyn Drawer>, config: ClientC
             flow::FlowPlugin,
             (scene::ScenePlugin, canvas::CanvasPlugin),
             night::NightPlugin,
-            loading::LoadingPlugin,
+            (loading::LoadingPlugin, start::StartPlugin),
             (
                 menu::MenuPlugin,
                 spyglass::SpyglassPlugin,

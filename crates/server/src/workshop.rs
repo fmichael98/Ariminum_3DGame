@@ -21,6 +21,9 @@ use crate::book;
 
 /// The sheet of a prepared map.
 const SHEET: &str = "citta.json";
+/// The package a map was prepared from, as it came: in the folder of the map,
+/// and it goes with it. Maps sent before 0.3.0 have none.
+pub const ORIGINAL: &str = "originale.zip";
 /// Longest zip that is taken.
 pub const LONGEST: u64 = 2 << 30;
 /// Room a prepared map may need beside its zip, and what is left to others.
@@ -49,15 +52,15 @@ impl Work {
     }
 }
 
-/// Why a map that is being sent is not taken.
+/// Why something that is being sent does not come.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SendError {
     /// Another is being prepared.
-    #[error("c'è già una mappa in preparazione: aspetta che finisca, o annullala")]
+    #[error("c'è già un caricamento in corso: aspetta che finisca, o annullalo")]
     Busy,
-    /// It does not say how long it is, or is longer than any map.
-    #[error("la mappa può pesare al massimo {} MB", LONGEST >> 20)]
-    TooLong,
+    /// It does not say how long it is, or is longer than this, in megabytes.
+    #[error("il file può pesare al massimo {0} MB")]
+    TooLong(u64),
     /// The disk is nearly full.
     #[error("sul disco servono {needed} MB liberi, e ce ne sono {free}")]
     NoRoom {
@@ -76,8 +79,15 @@ struct CardLine {
     commit: String,
     data: String,
     versione: u32,
+    /// Lines written before this was known are of packages of the first.
+    #[serde(default = "first")]
+    pacchetto: u32,
     zone: usize,
     byte: u64,
+}
+
+fn first() -> u32 {
+    1
 }
 
 impl From<&Card> for CardLine {
@@ -86,6 +96,7 @@ impl From<&Card> for CardLine {
             commit: card.commit.clone(),
             data: card.date.clone(),
             versione: card.version,
+            pacchetto: card.package,
             zone: card.zones,
             byte: card.bytes,
         }
@@ -98,6 +109,7 @@ impl From<CardLine> for Card {
             commit: line.commit,
             date: line.data,
             version: line.versione,
+            package: line.pacchetto,
             zones: line.zone,
             bytes: line.byte,
         }
@@ -163,6 +175,8 @@ impl Ledger {
 #[derive(Debug, Deserialize)]
 struct Told {
     version: u32,
+    #[serde(default = "first")]
+    package: u32,
     commit: String,
     date: String,
     credits: String,
@@ -195,6 +209,7 @@ fn card_of(folder: &Path) -> Result<Card, Outside> {
         commit: index.commit,
         date: index.date,
         version: index.version,
+        package: index.package,
         zones: index.zones.len(),
         bytes: weight(folder),
     })
@@ -348,6 +363,16 @@ impl Workshop {
         folders
     }
 
+    /// The package a map was prepared from, if it was kept: for who wants to
+    /// take it home. The one of the game came already prepared.
+    pub fn original(&self, map: &MapId) -> Option<PathBuf> {
+        let MapId::Sent(folder) = map else {
+            return None;
+        };
+        let package = self.folder().join(folder).join(ORIGINAL);
+        package.is_file().then_some(package)
+    }
+
     /// What is going on.
     pub fn work(&self) -> Work {
         self.at_work().clone()
@@ -366,7 +391,7 @@ impl Workshop {
         now: u64,
     ) -> Result<(), SendError> {
         let length = length.filter(|length| (1..=LONGEST).contains(length));
-        let length = length.ok_or(SendError::TooLong)?;
+        let length = length.ok_or(SendError::TooLong(LONGEST >> 20))?;
         let needed = length.saturating_mul(2).saturating_add(ROOM);
         if let Some(free) = free_room(&self.0.places.data).filter(|free| *free < needed) {
             return Err(SendError::NoRoom {
@@ -420,13 +445,15 @@ impl Workshop {
 
     fn prepare(&self, name: &str, zip: &Path, now: u64) {
         let half = self.folder().join(format!("{name}.meta"));
-        let done = self
-            .cook(zip, &half)
-            .and_then(|words| self.accept(name, &half, now).map(|()| words));
-        discard(zip);
-        discard(&half);
-        // What it puts aside, if it was stopped.
-        discard(&half.with_extension("dentro"));
+        let inner = half.with_extension("dentro");
+        let done = self.cook(zip, &half, &inner).and_then(|words| {
+            // The package itself, and not the zip it came in.
+            let package = if inner.is_file() { &inner } else { zip };
+            self.accept(name, &half, package, now).map(|()| words)
+        });
+        for left in [zip, &half, &inner] {
+            discard(left);
+        }
         let mut work = self.at_work();
         *work = match done {
             Ok(words) => Work::Done(words),
@@ -438,12 +465,12 @@ impl Workshop {
     }
 
     /// Has the zip prepared in a folder, by somebody else with no hurry.
-    fn cook(&self, zip: &Path, folder: &Path) -> Result<String, String> {
+    fn cook(&self, zip: &Path, folder: &Path, inner: &Path) -> Result<String, String> {
         let lost = |problem: io::Error| format!("il programma che prepara le mappe: {problem}");
         let mut cook = Command::new("nice")
             .args(["-n", "19"])
             .arg(&self.0.places.cook)
-            .args([zip, folder])
+            .args([zip, folder, inner])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -524,11 +551,12 @@ impl Workshop {
     }
 
     /// All is ready: it goes in its place, and is the one in use.
-    fn accept(&self, name: &str, half: &Path, now: u64) -> Result<(), String> {
+    fn accept(&self, name: &str, half: &Path, package: &Path, now: u64) -> Result<(), String> {
         let card = card_of(half).map_err(|problem| problem.to_string())?;
         if card.version != self.maps().of_the_game().version {
             return Err("è preparata per un'altra versione del gioco".to_owned());
         }
+        std::fs::rename(package, half.join(ORIGINAL)).map_err(|problem| problem.to_string())?;
         let whole = self.folder().join(name);
         std::fs::rename(half, &whole).map_err(|problem| problem.to_string())?;
         let new = Kept {
@@ -563,7 +591,7 @@ fn progress(line: &str) -> (&str, Option<f32>) {
 }
 
 /// Throws away a file or a folder of ours, if it is there.
-fn discard(path: &Path) {
+pub fn discard(path: &Path) {
     let gone = if path.is_dir() {
         std::fs::remove_dir_all(path)
     } else {
@@ -610,7 +638,9 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&root);
         prepared(&root.join("web/dati"), "gioco", "2027-01-01");
         let cook = root.join("cuoci");
-        let script = "#!/bin/sh\necho 'passo 1 di 2: preparo le zone'\nread -r da < \"$1\"\n\
+        let script = "#!/bin/sh\nif [ \"$1\" = --gioco ]; then read -r da < \"$2\"\n\
+                      case \"$da\" in {*) echo \"$da\"; exit;; *) echo \"$da\" >&2; exit 1;; esac; fi\n\
+                      grep -q '^dentro' \"$1\" && echo il pacchetto > \"$3\"\necho 'passo 1 di 2: preparo le zone'\nread -r da < \"$1\"\n\
                       case \"$da\" in\n/*) cp -r \"$da\" \"$2\" && echo 'fatto: 7 triangoli';;\n\
                       lento) exec sleep 30;;\n*) echo \"$da\" >&2; exit 1;;\nesac\n";
         std::fs::write(&cook, script).expect("a program");
@@ -661,26 +691,46 @@ pub(crate) mod tests {
         assert_eq!(wait(&workshop), Work::Done("fatto: 7 triangoli".to_owned()));
         assert_eq!(workshop.maps().card().expect("a map").commit, "abc");
         assert_eq!(files(&workshop), ["m10"], "nothing is left about");
+        // What was sent can be taken home as it came.
+        let sent = MapId::Sent("m10".to_owned());
+        let original = workshop.original(&sent).expect("it was kept");
+        assert_eq!(std::fs::read_to_string(&original).expect("a zip"), text);
+        assert_eq!(workshop.original(&MapId::OfTheGame), None);
+        // Of one that came in another zip, the package is what is inside.
+        send(&workshop, &format!("{text}dentro\n"), 11).expect("taken");
+        wait(&workshop);
+        let inner = workshop.original(&MapId::Sent("m11".to_owned()));
+        let inner = std::fs::read_to_string(inner.expect("it was kept"));
+        assert_eq!(inner.expect("a zip"), "il pacchetto\n");
+        // The third takes the place of the first, that goes with its package.
+        send(&workshop, &text, 12).expect("taken");
+        wait(&workshop);
+        assert!(!original.exists() && workshop.original(&sent).is_none());
+        assert_eq!(files(&workshop), ["m11", "m12"]);
         // Who was playing in the other still finds its zones; the sheet is new.
-        assert_eq!(workshop.folders("gioco.bin").len(), 2);
+        assert_eq!(workshop.folders("gioco.bin").len(), 3);
         assert_eq!(workshop.folders("citta.json").len(), 1);
 
         // Started again, it is still the one.
         let again = Workshop::open(places.clone()).expect("a workshop");
-        assert_eq!(again.maps().using(), &MapId::Sent("m10".to_owned()));
+        assert_eq!(again.maps().using(), &MapId::Sent("m12".to_owned()));
         assert!(again.choose(MapId::OfTheGame).expect("written"));
-        assert_eq!(again.maps().before(), Some(&MapId::Sent("m10".to_owned())));
+        assert_eq!(again.maps().before(), Some(&MapId::Sent("m12".to_owned())));
 
         // An update of the game with a newer map.
         assert!(
             again
-                .choose(MapId::Sent("m10".to_owned()))
+                .choose(MapId::Sent("m12".to_owned()))
                 .expect("written")
         );
         prepared(&places.of_the_game, "gioco2", "2027-03-01");
         let updated = Workshop::open(places).expect("a workshop");
         assert_eq!(updated.maps().using(), &MapId::OfTheGame);
-        assert_eq!(files(&updated), ["m10"], "the one that was sent stays");
+        assert_eq!(
+            files(&updated),
+            ["m11", "m12"],
+            "the one that was sent stays"
+        );
         std::fs::remove_dir_all(&root).expect("cleaned");
     }
 
@@ -710,7 +760,8 @@ pub(crate) mod tests {
         let workshop = Workshop::open(places).expect("a workshop");
         let mut none = io::empty();
         for length in [None, Some(0), Some(LONGEST + 1)] {
-            assert_eq!(workshop.take(&mut none, length, 1), Err(SendError::TooLong));
+            let taken = workshop.take(&mut none, length, 1);
+            assert!(matches!(taken, Err(SendError::TooLong(_))), "{taken:?}");
         }
         let cut = workshop.take(&mut "poco".as_bytes(), Some(100), 2);
         assert!(matches!(cut, Err(SendError::Broken(_))), "{cut:?}");
