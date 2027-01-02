@@ -31,6 +31,10 @@ use crate::config::Hour;
 use crate::night::{self, HourlyLooks, Lamps, PaintedSky};
 use crate::street::{Leaves, PieceOf};
 
+/// The leaves of a tree.
+#[derive(Component, Debug)]
+pub struct Crown;
+
 /// From how far a tree is a dot and is not drawn, in metres.
 const NO_CROWNS: f32 = 1500.0;
 /// Pictures repeated more times than this keep whole coordinates.
@@ -828,6 +832,7 @@ impl Fitting {
         let ranges = [(0.0, self.far_from), (self.far_from, NO_CROWNS)];
         for (mesh, (from, to)) in crown.iter().zip(ranges) {
             commands.spawn((
+                Crown,
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(leaves.clone()),
                 Transform {

@@ -76,7 +76,8 @@ prove che girano a ogni controllo (`trial/tests.rs`).
   camera trema per mezzo secondo.
 - **Camera.** Ci mette 0,34 s a girare dietro all'auto invece di 0,18; in
   accelerazione resta indietro fino a 80 cm, in frenata si avvicina di 30; rimasta
-  molto di lato si affretta. Fra i muri aspetta 1,2 s prima di riallontanarsi.
+  molto di lato si affretta. Fra i muri aspetta 1,2 s prima di riallontanarsi. La
+  chioma che finisce fra gli occhi e l'auto non si disegna finché è lì.
 
 ### Le prove cambiate
 
