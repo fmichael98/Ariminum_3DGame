@@ -62,7 +62,7 @@ Sono in `C:\Users\IL TUO NOME\Ariminum\luoghi\miei-luoghi.txt`, con la destinazi
 | Tab | classifica |
 | E | dopo una partita: rivincita; contro i bersagli: prova a tempo |
 | T | contro i bersagli: tornare al posto di tiro; in Esplora: tornare alla partenza |
-| F3 | fotogrammi, costi e posizione in pianta |
+| F3 | fotogrammi, costi, posizione in pianta, versione della mappa e del gioco |
 | Esc | pausa, impostazioni, salva dove sono |
 
 ### In auto

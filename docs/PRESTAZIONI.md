@@ -46,6 +46,25 @@ Memoria e avvio sono una corsa sola per versione: differenze così piccole stann
 misurato**: col rendering software lo stesso programma va da 250 a 660 ms. Da guardare sul PC vero, con F3, dentro un
 dehors.
 
+## Le superfici che non si ripetono
+
+Misurato il 2/1/2027 con il rendering software, che in questi passaggi va avanti e indietro del 10% da sé: **contano solo
+i rapporti**, e su una scheda vera vanno rimisurati con F3. Prima → dopo, 1600 × 900, stessa mappa (`df6c0154`).
+
+| Dove | Passaggio | Grafica | Prima | Dopo |
+|---|---|---|---|---|
+| il Corso da terra (due corse ciascuna) | colore | Alta | 715, 671 ms | 729, 734 ms |
+| | profondità e normali | Alta | 409, 373 ms | 437, 433 ms |
+| | colore | Bassa | 564, 582 ms | 660, 537 ms |
+| piazza Cavour da 50 m (una) | colore | Alta | 456 ms | 572 ms |
+| il Corso da 50 m (una) | colore | Alta | 414 ms | 564 ms |
+| | profondità e normali | Alta | 142 ms | 236 ms |
+| i tetti da 60 m (una; dopo, con la mappa `a7409ae`) | colore | Alta | 502 ms | 697 ms |
+
+Da terra il costo è intorno al 5–10%; dall'alto, dove quasi tutto è tetti, del 25–40%, e di più nel passaggio prima. Letture per punto: 3, 6
+dove due copie sfumano (prima 4); il porfido una in più. L'avvio non cambia: la città è intera dopo 4,3–4,5 secondi
+invece di 4,3.
+
 ## L'avvio
 
 Il menu in un secondo. A giocare, col centro da 52 secondi a 5–8, poi 4–6; con

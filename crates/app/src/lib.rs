@@ -14,6 +14,9 @@
 //! again, by [`reel`]; who drives it with nobody there is in [`trial`].
 //! What who plays has marked on the city is in [`atlas`]; what of it is seen
 //! on the large map in [`view`], and the names written there in [`signs`].
+//!
+//! That the pictures of the surfaces come back is not to be seen: [`weave`]
+//! says how each may be taken apart, [`whole`] counts its repetitions.
 
 pub mod atlas;
 pub mod chart;
@@ -33,5 +36,7 @@ pub mod signs;
 pub mod tangents;
 pub mod trial;
 pub mod view;
+pub mod weave;
+pub mod whole;
 
 pub use game_domain as domain;

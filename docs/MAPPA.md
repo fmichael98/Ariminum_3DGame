@@ -36,6 +36,14 @@ gh release create mappa-<commit> rimini-mappa.zip rimini-mappa.zip.sha256 \
 
 e si scrive il commit in `mappa-commit.txt`.
 
+## Quale mappa si sta guardando
+
+Nel menu, in pausa e con F3 c'è scritto `Mappa: ramo · commit · data` e
+`Gioco: ramo · commit · data`. La mappa li prende da `pacchetto.json` (`ramo` è più
+giovane del formato: se manca si scrive il resto). Il gioco li prende da
+`ARIMINUM_RAMO`, `ARIMINUM_COMMIT` e `ARIMINUM_DATA` quando si compila: li mettono i
+flussi di GitHub. A casa si possono non mettere.
+
 ## Gli oggetti, uno per uno
 
 Dalla mappa del 2/1/2027 il pacchetto può avere `oggetti.glb` e `oggetti.json`
@@ -51,7 +59,7 @@ un modello in un file che non si conosce si lascia fuori.
 - La mappa cambia più volte al giorno. Nel codice **nessuna coordinata scritta
   a mano**: i posti si prendono per nome da `luoghi.json`.
 - I campi sconosciuti si ignorano; una materia nuova è `Matter::Other`, una
-  superficie nuova si disegna com'è. Un **formato** diverso da 1 si rifiuta.
+  superficie nuova si disegna com'è, con un tono che cambia piano. Un **formato** diverso da 1 si rifiuta.
 - Un difetto della mappa non si aggira e non si corregge: si scrive in
   `SEGNALAZIONI-MAPPA.md` con est, nord e commit.
 

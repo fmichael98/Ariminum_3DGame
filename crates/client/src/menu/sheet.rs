@@ -9,7 +9,7 @@ use bevy::ui_widgets::Button;
 
 use super::rows::{self, Row, SEEN, Shape};
 use super::{Chosen, Given, Page};
-use crate::config::Choices;
+use crate::config::{Choices, ClientConfig};
 use crate::flow::{MapOrigin, Town};
 use crate::loading::Doing;
 use crate::look::{Fonts, key_cap, palette, written};
@@ -81,6 +81,8 @@ pub(super) struct Laid {
     page: Page,
     rows: Vec<Row>,
     charted: bool,
+    /// Whether it was known where the map comes from.
+    told: bool,
 }
 
 fn dark(alpha: f32) -> Color {
@@ -93,7 +95,7 @@ pub(super) fn lay(
     (choices, marks): (Res<Choices>, Res<Marks>),
     given: Given,
     fonts: Res<Fonts>,
-    origin: Option<Res<MapOrigin>>,
+    (origin, config): (Option<Res<MapOrigin>>, Res<ClientConfig>),
     chart: Option<Res<Sheet>>,
     mut papers: ResMut<Assets<Paper>>,
     leaves: Query<Entity, With<Leaf>>,
@@ -106,6 +108,7 @@ pub(super) fn lay(
         page: *page,
         rows: rows::seen(&all, chosen.line),
         charted: chart.is_some(),
+        told: origin.is_some(),
     };
     if last.as_ref() == Some(&wanted) {
         return;
@@ -147,6 +150,17 @@ pub(super) fn lay(
                 ColorStop::new(dark(0.0), percent(80)),
             ])));
         }
+        let map = origin.as_ref().map(|origin| &origin.0.version);
+        let versions = text::versions(map, &config.version);
+        leaf.with_child((
+            written(&fonts.body, 18.0, palette::DUST, &versions),
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(ASIDE),
+                top: px(18),
+                ..default()
+            },
+        ));
         leaf.with_children(|sheet| {
             head(sheet, &fonts, *page, seat.playing.map(text::play));
             if *page == Page::Credits
@@ -561,11 +575,6 @@ fn first_part(credits: &str) -> &str {
 }
 
 fn credits(sheet: &mut ChildSpawnerCommands<'_>, fonts: &Fonts, origin: &MapOrigin) {
-    let map = format!(
-        "Mappa: fmichael98/Rimini3D {} · {}",
-        origin.0.commit, origin.0.date
-    );
-    sheet.spawn(written(&fonts.body, 17.0, palette::AMBER, &map));
     // Side by side, and all of it: as small as it takes.
     let theirs = plain(first_part(&origin.0.credits));
     let size = credits_size(&theirs);

@@ -12,7 +12,7 @@ use game_app::errands::{Batch, batches};
 use game_app::kept::Keep;
 use game_app::layers::{Layers, Lifts};
 use game_app::ports::{CitySource, Stage};
-use game_app::scenery::{Cover, Piece};
+use game_app::scenery::{Cover, Piece, Surface};
 use game_app::session::Session;
 use game_app::{parallel, tangents};
 use game_domain::around::Around;
@@ -237,7 +237,7 @@ fn invented(name: &str, format: u32) -> PathBuf {
     };
     table(
         "pacchetto.json",
-        json!({"formato": format, "commit": "abc1234", "data": "2026-12-31"}),
+        json!({"formato": format, "commit": "abc1234", "data": "2026-12-31", "ramo": "foto/prova"}),
     );
     table(
         "alberi.json",
@@ -300,6 +300,17 @@ fn a_package_becomes_a_city_to_play_in() {
         covers,
         [Cover::Whole, Cover::CutOut, Cover::Film, Cover::Film]
     );
+    // What is laid is kept from repeating, what is one and whole is not.
+    let woven = |surface: &Surface| (surface.name.clone(), surface.weave.is_some());
+    let woven: Vec<(String, bool)> = scenery.surfaces.iter().map(woven).collect();
+    assert!(woven.iter().any(|(_, is)| *is), "{woven:?}");
+    for (name, is) in &woven {
+        assert_eq!(
+            *is,
+            !["fronds", "stains", "pane"].contains(&name.as_str()),
+            "{name}"
+        );
+    }
     // A matter the game does not know yet is still something.
     assert_eq!(scenery.pieces[1].matter, Matter::Other);
 
@@ -617,7 +628,9 @@ fn a_parapet_breaks_a_stretch_at_a_time_and_then_stops_nobody() {
 fn the_places_and_the_mark_of_a_map_are_known_at_once() {
     let package = Package(invented("glimpsed", 1));
     let first = package.glimpse().expect("a glimpse");
-    assert_eq!(first.origin.commit, "abc1234");
+    let version = &first.origin.version;
+    assert_eq!(version.commit, "abc1234");
+    assert_eq!(version.branch, "foto/prova");
     assert_eq!(first.places[0].name, "Piazza");
     assert_eq!(
         first,
