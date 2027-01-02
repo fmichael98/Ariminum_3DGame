@@ -173,7 +173,7 @@ scarica() {
   ps -C ariminum -o rss=,nlwp=,args= | awk '{print "memoria del server con otto download:", int($1 / 1024), "MB,", $2, "fili"}'
   # shellcheck disable=SC2046
   kill $(jobs -p); wait || true
-  sudo du -sm /var/lib/ariminum/mappe/* /usr/local/share/ariminum/* 
+  sudo sh -c 'du -sm /var/lib/ariminum/mappe/* /var/lib/ariminum/mappe/*/originale.zip /var/lib/ariminum/windows /usr/local/share/ariminum/*'
 }
 # Un aggiornamento del gioco lascia la mappa caricata, e chi c'è.
 resta() {
