@@ -6,7 +6,7 @@ use game_app::domain::mind::Level;
 use game_app::domain::range::{Phase, Score};
 use game_app::domain::skirmish::{Format, Rules};
 use game_app::domain::weapon::Gun;
-use game_app::ports::Stage;
+use game_app::ports::{Stage, Version};
 use game_app::settings::{EVERYWHERE, Hour, Motor, Pixels, Play, Quality};
 
 /// The name of the game: the city as the Romans called it.
@@ -296,6 +296,27 @@ pub fn clock(seconds: f32) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
+/// Which version of something one is looking at, in a line; what is not known
+/// is left out.
+pub fn version(of: &str, version: &Version) -> String {
+    let told = [&version.branch, &version.commit, &version.date];
+    let told: Vec<&str> = told
+        .into_iter()
+        .map(|part| part.trim())
+        .filter(|part| !part.is_empty())
+        .collect();
+    if told.is_empty() {
+        return format!("{of}: versione non scritta");
+    }
+    format!("{of}: {}", told.join(" · "))
+}
+
+/// The versions of the map and of the game, one under the other.
+pub fn versions(map: Option<&Version>, game: &Version) -> String {
+    let map = map.map(|map| version("Mappa", map) + "\n");
+    map.unwrap_or_default() + &version("Gioco", game)
+}
+
 /// What is being done while waiting.
 pub fn stage(stage: Stage) -> &'static str {
     match stage {
@@ -374,6 +395,24 @@ mod tests {
             (deaths(0), deaths(1)),
             ("0 deaths".into(), "1 death".into())
         );
+    }
+
+    #[test]
+    fn a_version_says_what_it_knows() {
+        let mut map = Version {
+            branch: "foto/centro-cavour".to_owned(),
+            commit: "7077657".to_owned(),
+            date: "2027-01-02".to_owned(),
+        };
+        let whole = "Mappa: foto/centro-cavour · 7077657 · 2027-01-02";
+        assert_eq!(version("Mappa", &map), whole);
+        map.branch.clear();
+        let game = Version::default();
+        assert_eq!(
+            versions(Some(&map), &game),
+            "Mappa: 7077657 · 2027-01-02\nGioco: versione non scritta"
+        );
+        assert!(!versions(None, &game).contains("Mappa"));
     }
 
     #[test]

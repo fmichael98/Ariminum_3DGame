@@ -15,12 +15,23 @@ use std::process::ExitCode;
 use clap::{Parser, ValueEnum};
 use drawer::FileDrawer;
 use game_app::domain::mind::Level;
-use game_app::ports::Drawer;
+use game_app::ports::{Drawer, Version};
 use game_app::settings::EVERYWHERE;
 use game_client::config::{Hour, Play, Quality, Script, Settings};
 use game_client::{Capture, ClientConfig, Viewpoint, WindowChoice};
 use game_map::Package;
 use larder::FolderLarder;
+
+/// From what this program was made. Who builds it says so in the environment
+/// (see `.github/workflows`): at home there need not be any git.
+fn version() -> Version {
+    let told = |what: Option<&str>| what.unwrap_or_default().to_owned();
+    Version {
+        branch: told(option_env!("ARIMINUM_RAMO")),
+        commit: told(option_env!("ARIMINUM_COMMIT")),
+        date: told(option_env!("ARIMINUM_DATA")),
+    }
+}
 
 /// The folder of the package of the map, beside the program.
 const MAP_FOLDER: &str = "rimini-mappa";
@@ -77,8 +88,9 @@ struct Cli {
     #[arg(long)]
     assets: Option<PathBuf>,
     /// Dove stare all'inizio: metri a est, a nord, direzione (0 = nord,
-    /// 90 = est), sguardo in su, in gradi.
-    #[arg(long, value_name = "EST,NORD,DIREZIONE,SU", value_parser = parse_view, allow_hyphen_values = true)]
+    /// 90 = est), sguardo in su, in gradi; per le schermate anche i metri da
+    /// terra a cui tenere gli occhi, fermi e senza scritte.
+    #[arg(long, value_name = "EST,NORD,DIREZIONE,SU,ALTO", value_parser = parse_view, allow_hyphen_values = true)]
     start: Option<Viewpoint>,
     /// Salva delle schermate in questa cartella ed esce.
     #[arg(long, value_name = "CARTELLA")]
@@ -167,13 +179,14 @@ fn parse_view(text: &str) -> Result<Viewpoint, String> {
         .collect::<Result<Vec<f32>, String>>()?;
     match numbers.as_slice() {
         [east, north, rest @ ..]
-            if rest.len() <= 2 && numbers.iter().all(|number| number.is_finite()) =>
+            if rest.len() <= 3 && numbers.iter().all(|number| number.is_finite()) =>
         {
             Ok(Viewpoint {
                 east: *east,
                 north: *north,
                 bearing: rest.first().copied().unwrap_or(0.0),
                 pitch: rest.get(1).copied().unwrap_or(0.0),
+                above: rest.get(2).copied(),
             })
         }
         _ => Err("EST,NORD e poi, se serve, DIREZIONE,SU: per esempio -110,-5,250".to_owned()),
@@ -260,6 +273,7 @@ fn main() -> ExitCode {
     let config = ClientConfig {
         assets_dir: folder(cli.assets, "assets"),
         window,
+        version: version(),
         settings,
         straight_in: cli.now,
         skip_hidden: cli.skip_hidden,

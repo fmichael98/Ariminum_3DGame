@@ -24,6 +24,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: windows-dist
+      # Il gioco scrive nel menu da che cosa è fatto (src/main.rs, `version`).
+      - name: Segna ramo, commit e data
+        shell: bash
+        run: |
+          echo "ARIMINUM_RAMO=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          echo "ARIMINUM_COMMIT=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          echo "ARIMINUM_DATA=$(date -u +%F)" >> "$GITHUB_ENV"
       - name: Compila
         run: cargo build --profile dist --locked
       - name: Prepara la cartella

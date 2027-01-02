@@ -29,6 +29,7 @@ use crate::minimap::Sheet;
 use crate::night::{self, PaintedSky};
 use crate::start::{AROUND, Coming, Start};
 use crate::text;
+use crate::weave::Woven;
 
 /// How many bytes a second are handed to the card: while one plays, as many
 /// as go unnoticed; while one chooses, or looks at the title, all it bears.
@@ -391,7 +392,8 @@ fn follow(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    (mut materials, mut woven): (ResMut<Assets<StandardMaterial>>, ResMut<Assets<Woven>>),
+    choices: Res<Choices>,
 ) {
     let notes = locked(&loader.notes);
     let Some(notes) = notes.as_ref() else { return };
@@ -410,7 +412,8 @@ fn follow(
                 }
             }
             Note::Glimpse(origin, places, arenas) => {
-                info!("map {} of {}", origin.commit, origin.date);
+                let made = &origin.version;
+                info!("map {} of {} {}", made.commit, made.date, made.branch);
                 commands.insert_resource(MapOrigin(origin));
                 commands.insert_resource(Places(places));
                 commands.insert_resource(Arenas(arenas));
@@ -440,7 +443,8 @@ fn follow(
                     sky,
                     &mut meshes,
                     &mut images,
-                    &mut materials,
+                    (&mut materials, &mut woven),
+                    choices.0.quality,
                 );
                 commands.insert_resource(fitting);
                 commands.insert_resource(Sheet::promised(&world, &images));

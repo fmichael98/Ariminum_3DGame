@@ -20,13 +20,22 @@ pub enum Stage {
 #[error("{0}")]
 pub struct SourceError(pub String);
 
-/// Where a map comes from: to be written on the page of the credits.
+/// Which version of something one is looking at. What is not known is empty.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Version {
+    /// The branch it was made from.
+    pub branch: String,
+    /// The commit.
+    pub commit: String,
+    /// When it was made.
+    pub date: String,
+}
+
+/// Where a map comes from.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Origin {
-    /// The commit of the repository of the map.
-    pub commit: String,
-    /// When the package was made.
-    pub date: String,
+    /// What it was made from, and when.
+    pub version: Version,
     /// Sources and licences, as the package tells them.
     pub credits: String,
 }

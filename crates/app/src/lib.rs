@@ -10,6 +10,9 @@
 //! core ([`parallel`]), and what it took time to work out is [`kept`] for
 //! the next time. What the player chose is in [`settings`]; [`pace`] is how
 //! much of the screen is worth drawing, [`chase`] from where a car is seen.
+//!
+//! That the pictures of the surfaces come back is not to be seen: [`weave`]
+//! says how each may be taken apart, [`whole`] counts its repetitions.
 
 pub mod chart;
 pub mod chase;
@@ -23,5 +26,7 @@ pub mod scenery;
 pub mod session;
 pub mod settings;
 pub mod tangents;
+pub mod weave;
+pub mod whole;
 
 pub use game_domain as domain;

@@ -35,7 +35,7 @@ Ogni partita dura al massimo cinque minuti. Il luogo si sceglie dal menu: piazza
 | Tab | classifica |
 | E | dopo una partita: rivincita; al poligono: prova a tempo |
 | T | al poligono: tornare al posto di tiro |
-| F3 | fotogrammi, costi e posizione in pianta |
+| F3 | fotogrammi, costi, posizione in pianta, versione della mappa e del gioco |
 | Esc | pausa, impostazioni, crediti |
 
 ### In auto
