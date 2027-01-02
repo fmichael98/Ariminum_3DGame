@@ -1,0 +1,5 @@
+menu-sparatutto esce 0 in 35 s
+menu-crediti esce 0 in 39 s
+pausa-nome-del-luogo esce 0 in 26 s
+gioco-esplora-volo esce 0 in 31 s
+mappa-rimini-larga esce 0 in 79 s
