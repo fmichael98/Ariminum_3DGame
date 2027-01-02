@@ -11,3 +11,27 @@ debug = false
 [profile.dev.package."*"]
 opt-level = 0
 debug = false
+
+# What works out the contacts is the exception: the tests let hundreds of things
+# fall and roll for minutes of the game, and unoptimised they take a quarter of
+# an hour. Built once, then it is in the cache.
+[profile.dev.package.rapier3d]
+opt-level = 3
+[profile.dev.package.parry3d]
+opt-level = 3
+[profile.dev.package.glam]
+opt-level = 3
+[profile.dev.package.glamx]
+opt-level = 3
+[profile.dev.package.nalgebra]
+opt-level = 3
+[profile.dev.package.simba]
+opt-level = 3
+[profile.dev.package.num-traits]
+opt-level = 3
+[profile.dev.package.arrayvec]
+opt-level = 3
+[profile.dev.package.hashbrown]
+opt-level = 3
+[profile.dev.package.indexmap]
+opt-level = 3
