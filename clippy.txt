@@ -1,0 +1,10 @@
+    Updating crates.io index
+    Checking game-domain v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/domain)
+    Checking ariminum-core v0.2.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/server-core)
+    Checking xtask v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/xtask)
+    Checking ariminum v0.3.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/server)
+    Checking game-app v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/app)
+    Checking game-map v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/map)
+    Checking game-lite v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/lite)
+    Checking game-browser v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/browser)
+    Finished `dev` profile [unoptimized] target(s) in 2.49s
