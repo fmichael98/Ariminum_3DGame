@@ -1,0 +1,960 @@
+glam-0.30.10
+glam-0.31.1
+glam-0.32.1
+glam-0.33.12
+glamx-0.3.1
+parry3d-0.31.1
+rapier3d-0.36.1
+=== contact
+parry3d-0.31.1/src/query/contact/contact_shape_shape.rs:123:pub fn contact(
+67:pub struct Contact {
+68-    /// Position of the contact point on the first shape's surface.
+69-    ///
+70-    /// This is the point on shape 1 that is closest to (or penetrating into) shape 2.
+71-    /// Expressed in the same coordinate system as the contact (world or local space).
+72-    pub point1: Vector,
+73-
+74-    /// Position of the contact point on the second shape's surface.
+75-    ///
+76-    /// This is the point on shape 2 that is closest to (or penetrating into) shape 1.
+77-    /// When shapes are penetrating, this point may be inside shape 1.
+78-    pub point2: Vector,
+79-
+80-    /// Contact normal pointing outward from the first shape.
+81-    ///
+82-    /// This unit vector points from shape 1 toward shape 2, perpendicular to the
+83-    /// contact surface. Used to compute separation direction and collision response
+84-    /// forces for shape 1.
+85-    pub normal1: Vector,
+86-
+87-    /// Contact normal pointing outward from the second shape.
+88-    ///
+89-    /// In world space, this is always equal to `-normal1`. In local space coordinates,
+=== dispatcher
+//! Implementation details of the `contact` and `contacts` functions.
+
+pub use self::contact::Contact;
+pub use self::contact_ball_ball::contact_ball_ball;
+pub use self::contact_ball_convex_polyhedron::{
+    contact_ball_convex_polyhedron, contact_convex_polyhedron_ball,
+};
+#[cfg(feature = "alloc")]
+pub use self::contact_composite_shape_shape::{
+    contact_composite_shape_shape, contact_shape_composite_shape,
+};
+pub use self::contact_cuboid_cuboid::contact_cuboid_cuboid;
+pub use self::contact_halfspace_support_map::{
+    contact_halfspace_support_map, contact_support_map_halfspace,
+};
+#[cfg(feature = "alloc")]
+pub use self::contact_heightfield_shape::{contact_heightfield_shape, contact_shape_heightfield};
+pub use self::contact_shape_shape::contact;
+#[cfg(feature = "alloc")]
+pub use self::contact_support_map_support_map::{
+    contact_support_map_support_map, contact_support_map_support_map_with_params,
+};
+
+mod contact;
+mod contact_ball_ball;
+mod contact_ball_convex_polyhedron;
+#[cfg(feature = "alloc")]
+mod contact_composite_shape_shape;
+mod contact_cuboid_cuboid;
+mod contact_halfspace_support_map;
+#[cfg(feature = "alloc")]
+mod contact_heightfield_shape;
+mod contact_shape_shape;
+#[cfg(feature = "alloc")]
+mod contact_support_map_support_map;
+=== physics world
+rapier3d-0.36.1/src/pipeline/physics_world.rs
+64:pub struct PhysicsWorld {
+65-    /// Gravity applied to all dynamic bodies each step.
+66:    pub gravity: Vector,
+67-    /// Parameters controlling the simulation (timestep, solver iterations, etc.).
+68:    pub integration_parameters: IntegrationParameters,
+69-    /// The main simulation pipeline that orchestrates each physics step.
+70-    #[cfg_attr(feature = "serde-serialize", serde(skip))]
+71:    pub physics_pipeline: PhysicsPipeline,
+72-    /// Workspace for collision-only updates that do not integrate positions or solve constraints.
+73-    #[cfg_attr(feature = "serde-serialize", serde(skip))]
+74:    pub collision_pipeline: CollisionPipeline,
+75-    /// Manages active/sleeping body groups (islands) for efficient simulation.
+76:    pub islands: IslandManager,
+77-    /// The broad-phase acceleration structure for fast spatial queries.
+78:    pub broad_phase: BroadPhaseBvh,
+79-    /// Precise contact and intersection detection between collider pairs.
+80:    pub narrow_phase: NarrowPhase,
+81-    /// All rigid bodies in this world.
+82:    pub bodies: RigidBodySet,
+83-    /// All colliders (collision shapes) in this world.
+84:    pub colliders: ColliderSet,
+85-    /// All impulse-based joints (hinges, springs, ropes, etc.).
+86:    pub impulse_joints: ImpulseJointSet,
+87-    /// All multibody joints (kinematic chains, articulations).
+88:    pub multibody_joints: MultibodyJointSet,
+89-    /// All soft bodies (deformable particle bodies).
+90:    pub soft_bodies: SoftBodySet,
+91-    /// The continuous collision detection solver.
+92-    ///
+93-    /// Workspace only: not part of a snapshot (see the type docs).
+--
+95:    pub ccd_solver: CCDSolver,
+96-}
+97-
+98-impl Default for PhysicsWorld {
+--
+120:    pub fn new() -> Self {
+121-        Self::default()
+122-    }
+123-
+--
+130:    pub fn step(&mut self) {
+131-        self.step_with_events(&(), &());
+132-    }
+133-
+--
+153:    pub fn step_with_events(&mut self, hooks: &dyn PhysicsHooks, events: &dyn EventHandler) {
+154-        self.physics_pipeline.step(
+155-            self.gravity,
+156-            &self.integration_parameters,
+--
+175:    pub fn detect_collisions(&mut self, hooks: &dyn PhysicsHooks, events: &dyn EventHandler) {
+176-        self.collision_pipeline.step(
+177-            self.integration_parameters.prediction_distance(),
+178-            &mut self.islands,
+--
+190:    pub fn quarantine(&self) -> &Quarantine {
+191-        self.physics_pipeline.quarantine()
+192-    }
+193-
+--
+214:    pub fn insert(
+215-        &mut self,
+216-        body: impl Into<RigidBody>,
+217-        collider: impl Into<Collider>,
+--
+239:    pub fn insert_body(&mut self, body: impl Into<RigidBody>) -> RigidBodyHandle {
+240-        self.bodies.insert(body)
+241-    }
+242-
+--
+246:    pub fn remove_body(&mut self, handle: RigidBodyHandle) -> Option<RigidBody> {
+247-        self.remove_body_with_colliders(handle, true)
+248-    }
+249-
+--
+253:    pub fn remove_body_with_colliders(
+254-        &mut self,
+255-        handle: RigidBodyHandle,
+256-        remove_attached_colliders: bool,
+--
+278:    pub fn wake_up(&mut self, handle: RigidBodyHandle, strong: bool) {
+279-        self.islands.wake_up(&mut self.bodies, handle, strong);
+280-    }
+281-
+--
+283:    pub fn wake_up_all(&mut self, strong: bool) {
+284-        let handles: Vec<_> = self.bodies.iter().map(|(h, _)| h).collect();
+285-        for handle in handles {
+286-            self.islands.wake_up(&mut self.bodies, handle, strong);
+--
+310:    pub fn insert_collider(
+311-        &mut self,
+312-        collider: impl Into<Collider>,
+313-        parent: Option<RigidBodyHandle>,
+--
+326:    pub fn remove_collider(&mut self, handle: ColliderHandle) -> Option<Collider> {
+327-        self.colliders.remove(
+328-            handle,
+329-            &mut self.islands,
+--
+348:    pub fn insert_impulse_joint(
+349-        &mut self,
+350-        body1: RigidBodyHandle,
+351-        body2: RigidBodyHandle,
+--
+360:    pub fn remove_impulse_joint(&mut self, handle: ImpulseJointHandle) -> Option<GenericJoint> {
+361-        self.impulse_joints.remove(handle, true).map(|j| j.data)
+362-    }
+363-
+--
+365:    pub fn impulse_joints(&self) -> impl Iterator<Item = (ImpulseJointHandle, &ImpulseJoint)> {
+366-        self.impulse_joints.iter()
+367-    }
+368-
+--
+373:    pub fn impulse_joints_with(
+374-        &self,
+375-        body: RigidBodyHandle,
+376-    ) -> impl Iterator<
+--
+392:    pub fn insert_multibody_joint(
+393-        &mut self,
+394-        body1: RigidBodyHandle,
+395-        body2: RigidBodyHandle,
+--
+402:    pub fn remove_multibody_joint(&mut self, handle: MultibodyJointHandle) {
+403-        self.multibody_joints.remove(handle, true);
+404-    }
+405-
+--
+409:    pub fn multibody_joints(
+410-        &self,
+411-    ) -> impl Iterator<
+412-        Item = (
+--
+426:    pub fn multibody_joints_with(
+427-        &self,
+428-        body: RigidBodyHandle,
+429-    ) -> impl Iterator<Item = (RigidBodyHandle, RigidBodyHandle, MultibodyJointHandle)> + '_ {
+--
+438:    pub fn insert_soft_body(&mut self, soft_body: SoftBodyBuilder) -> SoftBodyHandle {
+439-        self.soft_bodies
+440-            .insert(soft_body, &mut self.bodies, &mut self.colliders)
+441-    }
+--
+446:    pub fn insert_deformable(
+447-        &mut self,
+448-        collider: impl Into<Collider>,
+449-        binding: SoftMeshBinding,
+--
+462:    pub fn remove_soft_body(&mut self, handle: SoftBodyHandle) -> Option<SoftBody> {
+463-        self.soft_bodies.remove(
+464-            handle,
+465-            &mut self.islands,
+--
+476:    pub fn cut_soft_body(
+477-        &mut self,
+478-        handle: SoftBodyHandle,
+479-        blade: &[Vector; DIM],
+--
+495:    pub fn tear_soft_body(
+496-        &mut self,
+497-        handle: SoftBodyHandle,
+498-        edges: &[u32],
+--
+517:    pub fn add_soft_body_cluster(
+518-        &mut self,
+519-        handle: SoftBodyHandle,
+520-        particles: &[u32],
+--
+529:    pub fn remove_soft_body_cluster(
+530-        &mut self,
+531-        handle: SoftBodyHandle,
+532-        cluster: u32,
+--
+546:    pub fn soft_bodies(&self) -> impl Iterator<Item = (SoftBodyHandle, &SoftBody)> {
+547-        self.soft_bodies.iter()
+548-    }
+549-
+--
+569:    pub fn query_pipeline(&self) -> QueryPipeline<'_> {
+570-        self.query_pipeline_with_filter(QueryFilter::default())
+571-    }
+572-
+--
+574:    pub fn query_pipeline_with_filter<'a>(&'a self, filter: QueryFilter<'a>) -> QueryPipeline<'a> {
+575-        self.broad_phase.as_query_pipeline(
+576-            self.narrow_phase.query_dispatcher(),
+577-            &self.bodies,
+--
+589:    pub fn cast_ray<'a>(
+590-        &'a self,
+591-        ray: &Ray,
+592-        max_toi: Real,
+--
+603:    pub fn cast_ray_and_get_normal<'a>(
+604-        &'a self,
+605-        ray: &Ray,
+606-        max_toi: Real,
+--
+617:    pub fn cast_shape<'a>(
+618-        &'a self,
+619-        shape_pos: &Pose,
+620-        shape_vel: Vector,
+--
+632:    pub fn cast_shape_nonlinear<'a>(
+633-        &'a self,
+634-        shape_motion: &NonlinearRigidMotion,
+635-        shape: &dyn Shape,
+--
+654:    pub fn project_point<'a>(
+655-        &'a self,
+656-        point: Vector,
+657-        max_dist: Real,
+--
+670:    pub fn project_point_and_get_feature<'a>(
+671-        &'a self,
+672-        point: Vector,
+673-        filter: QueryFilter<'a>,
+--
+685:    pub fn intersect_ray<'a>(
+686-        &'a self,
+687-        ray: Ray,
+688-        max_toi: Real,
+--
+712:    pub fn intersect_point<'a>(
+713-        &'a self,
+714-        point: Vector,
+715-        filter: QueryFilter<'a>,
+--
+737:    pub fn intersect_shape<'a>(
+738-        &'a self,
+739-        shape_pos: Pose,
+740-        shape: &'a dyn Shape,
+--
+771:    pub fn intersect_aabb_conservative<'a>(
+772-        &'a self,
+773-        aabb: Aabb,
+774-        filter: QueryFilter<'a>,
+--
+796:    pub fn contact_pair(
+797-        &self,
+798-        collider1: ColliderHandle,
+799-        collider2: ColliderHandle,
+--
+805:    pub fn contact_pairs_with(
+806-        &self,
+807-        collider: ColliderHandle,
+808-    ) -> impl Iterator<Item = &ContactPair> {
+--
+813:    pub fn contact_pairs(&self) -> impl Iterator<Item = &ContactPair> {
+814-        self.narrow_phase.contact_pairs()
+815-    }
+816-
+--
+820:    pub fn intersection_pair(
+821-        &self,
+822-        collider1: ColliderHandle,
+823-        collider2: ColliderHandle,
+--
+856:    pub fn intersection_pairs_with(
+857-        &self,
+858-        collider: ColliderHandle,
+859-    ) -> impl Iterator<Item = (ColliderHandle, &Collider, ColliderHandle, &Collider, bool)> + '_
+--
+897:    pub fn intersection_pairs(
+898-        &self,
+899-    ) -> impl Iterator<Item = (ColliderHandle, &Collider, ColliderHandle, &Collider, bool)> + '_
+900-    {
+--
+913:    pub fn rigid_bodies(&self) -> impl Iterator<Item = (RigidBodyHandle, &RigidBody)> {
+914-        self.bodies.iter()
+915-    }
+916-
+--
+918:    pub fn rigid_bodies_mut(&mut self) -> impl Iterator<Item = (RigidBodyHandle, &mut RigidBody)> {
+919-        self.bodies.iter_mut()
+920-    }
+921-
+--
+928:    pub fn active_bodies(&self) -> impl Iterator<Item = (RigidBodyHandle, &RigidBody)> + '_ {
+929-        self.islands
+930-            .active_bodies()
+931-            .filter_map(move |h| Some((h, self.bodies.get(h)?)))
+--
+935:    pub fn all_colliders(&self) -> impl Iterator<Item = (ColliderHandle, &Collider)> {
+936-        self.colliders.iter()
+937-    }
+938-
+--
+940:    pub fn all_colliders_mut(&mut self) -> impl Iterator<Item = (ColliderHandle, &mut Collider)> {
+941-        self.colliders.iter_mut()
+942-    }
+943-
+--
+951:    pub fn debug_render(
+952-        &self,
+953-        pipeline: &mut DebugRenderPipeline,
+954-        backend: &mut impl DebugRenderBackend,
+--
+977:    pub fn configure_thread_pool(
+978-        &mut self,
+979-        num_threads: usize,
+980-    ) -> Result<(), rayon::ThreadPoolBuildError> {
+--
+985:    pub fn thread_pool(&self) -> Option<std::sync::Arc<rayon::ThreadPool>> {
+986-        self.physics_pipeline.thread_pool()
+987-    }
+988-
+--
+992:    pub fn set_thread_pool(&mut self, pool: Option<std::sync::Arc<rayon::ThreadPool>>) {
+993-        self.physics_pipeline.set_thread_pool(pool)
+994-    }
+995-
+--
+998:    pub fn clear_thread_pool(&mut self) {
+999-        self.physics_pipeline.clear_thread_pool()
+1000-    }
+1001-
+--
+1004:    pub fn num_threads(&self) -> Option<usize> {
+1005-        self.physics_pipeline.num_threads()
+1006-    }
+1007-}
+=== rigid body builder
+147:    pub fn copy_from(&mut self, other: &RigidBody) {
+195:    pub fn additional_solver_iterations(&self) -> usize {
+202:    pub fn soft_body(&self) -> Option<crate::dynamics::SoftBodyHandle> {
+208:    pub fn soft_cluster(&self) -> Option<u32> {
+214:    pub fn is_soft_frame(&self) -> bool {
+224:    pub fn set_additional_solver_iterations(&mut self, additional_iterations: usize) {
+232:    pub fn additional_pgs_iterations(&self) -> usize {
+239:    pub fn set_additional_pgs_iterations(&mut self, additional_iterations: usize) {
+244:    pub fn activation(&self) -> &RigidBodyActivation {
+249:    pub fn activation_mut(&mut self) -> &mut RigidBodyActivation {
+255:    pub fn is_enabled(&self) -> bool {
+260:    pub fn set_enabled(&mut self, enabled: bool) {
+281:    pub fn linear_damping(&self) -> Real {
+291:    pub fn set_linear_damping(&mut self, damping: Real) {
+299:    pub fn angular_damping(&self) -> Real {
+307:    pub fn set_angular_damping(&mut self, damping: Real) {
+312:    pub fn body_type(&self) -> RigidBodyType {
+317:    pub fn set_body_type(&mut self, status: RigidBodyType, wake_up: bool) {
+346:    pub fn center_of_mass(&self) -> Vector {
+354:    pub fn local_center_of_mass(&self) -> Vector {
+360:    pub fn mass_properties(&self) -> &RigidBodyMassProps {
+369:    pub fn effective_dominance_group(&self) -> i16 {
+375:    pub fn set_locked_axes(&mut self, locked_axes: LockedAxes, wake_up: bool) {
+393:    pub fn locked_axes(&self) -> LockedAxes {
+402:    pub fn lock_rotations(&mut self, locked: bool, wake_up: bool) {
+422:    pub fn set_enabled_rotations(
+457:    pub fn restrict_rotations(
+477:    pub fn lock_translations(&mut self, locked: bool, wake_up: bool) {
+497:    pub fn set_enabled_translations(
+545:    pub fn restrict_translations(
+563:    pub fn is_translation_locked(&self) -> bool {
+571:    pub fn is_translation_locked(&self) -> bool {
+577:    pub fn is_rotation_locked(&self) -> bool {
+583:    pub fn is_rotation_locked(&self) -> [bool; 3] {
+596:    pub fn enable_ccd(&mut self, enabled: bool) {
+603:    pub fn is_ccd_enabled(&self) -> bool {
+617:    pub fn set_soft_ccd_prediction(&mut self, prediction_distance: Real) {
+625:    pub fn soft_ccd_prediction(&self) -> Real {
+633:    pub fn set_allow_fast_rotation(&mut self, allow: bool) {
+640:    pub fn is_fast_rotation_allowed(&self) -> bool {
+652:    pub fn is_ccd_active(&self) -> bool {
+660:    pub fn recompute_mass_properties_from_colliders(&mut self, colliders: &ColliderSet) {
+686:    pub fn set_additional_mass(&mut self, additional_mass: Real, wake_up: bool) {
+715:    pub fn set_additional_mass_properties(&mut self, props: MassProperties, wake_up: bool) {
+761:    pub fn colliders(&self) -> &[ColliderHandle] {
+769:    pub fn is_dynamic(&self) -> bool {
+776:    pub fn is_kinematic(&self) -> bool {
+784:    pub fn is_dynamic_or_kinematic(&self) -> bool {
+792:    pub fn effective_active_set_offset(&self) -> u32 {
+804:    pub fn is_fixed(&self) -> bool {
+812:    pub fn mass(&self) -> Real {
+821:    pub fn next_position(&self) -> &Pose {
+831:    pub fn gravity_scale(&self) -> Real {
+846:    pub fn set_gravity_scale(&mut self, scale: Real, wake_up: bool) {
+863:    pub fn dominance_group(&self) -> i8 {
+868:    pub fn set_dominance_group(&mut self, dominance: i8) {
+915:    pub fn sleep(&mut self) {
+927:    pub fn wake_up(&mut self, strong: bool) {
+936:    pub fn is_sleeping(&self) -> bool {
+947:    pub fn is_moving(&self) -> bool {
+958:    pub fn vels(&self) -> &RigidBodyVelocity<Real> {
+966:    pub fn linvel(&self) -> Vector {
+974:    pub fn angvel(&self) -> Real {
+982:    pub fn angvel(&self) -> AngVector {
+990:    pub fn set_vels(&mut self, vels: RigidBodyVelocity<Real>, wake_up: bool) {
+1016:    pub fn set_linvel(&mut self, linvel: Vector, wake_up: bool) {
+1042:    pub fn set_angvel(&mut self, angvel: Real, wake_up: bool) {
+1068:    pub fn set_angvel(&mut self, angvel: AngVector, wake_up: bool) {
+1094:    pub fn position(&self) -> &Pose {
+1103:    pub fn translation(&self) -> Vector {
+1120:    pub fn set_translation(&mut self, translation: Vector, wake_up: bool) {
+1145:    pub fn rotation(&self) -> &Rotation {
+1153:    pub fn set_rotation(&mut self, rotation: Rotation, wake_up: bool) {
+1180:    pub fn set_position(&mut self, pos: Pose, wake_up: bool) {
+1205:    pub fn set_next_kinematic_rotation(&mut self, rotation: Rotation) {
+1219:    pub fn set_next_kinematic_translation(&mut self, translation: Vector) {
+1232:    pub fn set_next_kinematic_position(&mut self, pos: Pose) {
+1265:    pub fn predict_position_using_velocity_and_forces(&self, dt: Real) -> Pose {
+1274:    pub fn predict_position_using_velocity(&self, dt: Real) -> Pose {
+1292:    pub fn reset_forces(&mut self, wake_up: bool) {
+1307:    pub fn reset_torques(&mut self, wake_up: bool) {
+1322:    pub fn reset_torques(&mut self, wake_up: bool) {
+1356:    pub fn add_force(&mut self, force: Vector, wake_up: bool) {
+1374:    pub fn add_torque(&mut self, torque: Real, wake_up: bool) {
+1391:    pub fn add_torque(&mut self, torque: Vector, wake_up: bool) {
+1413:    pub fn add_force_at_point(&mut self, force: Vector, point: Vector, wake_up: bool) {
+1451:    pub fn apply_impulse(&mut self, impulse: Vector, wake_up: bool) {
+1466:    pub fn apply_torque_impulse(&mut self, torque_impulse: Real, wake_up: bool) {
+1482:    pub fn apply_torque_impulse(&mut self, torque_impulse: Vector, wake_up: bool) {
+1512:    pub fn apply_impulse_at_point(&mut self, impulse: Vector, point: Vector, wake_up: bool) {
+1522:    pub fn user_force(&self) -> Vector {
+1534:    pub fn user_torque(&self) -> AngVector {
+1554:    pub fn gyroscopic_forces_enabled(&self) -> bool {
+1565:    pub fn enable_gyroscopic_forces(&mut self, enabled: bool) {
+1577:    pub fn velocity_at_point(&self, point: Vector) -> Vector {
+1585:    pub fn kinetic_energy(&self) -> Real {
+1592:    pub fn gravitational_potential_energy(&self, dt: Real, gravity: Vector) -> Real {
+1604:    pub fn angvel_with_gyroscopic_forces(&self, dt: Real) -> AngVector {
+1706:    pub fn new(body_type: RigidBodyType) -> Self {
+1738:    pub fn new_static() -> Self {
+1743:    pub fn new_kinematic_velocity_based() -> Self {
+1748:    pub fn new_kinematic_position_based() -> Self {
+1760:    pub fn fixed() -> Self {
+1773:    pub fn kinematic_velocity_based() -> Self {
+1782:    pub fn kinematic_position_based() -> Self {
+1796:    pub fn dynamic() -> Self {
+1804:    pub fn additional_solver_iterations(mut self, additional_iterations: usize) -> Self {
+1813:    pub fn additional_pgs_iterations(mut self, additional_iterations: usize) -> Self {
+1819:    pub fn gravity_scale(mut self, scale_factor: Real) -> Self {
+1830:    pub fn dominance_group(mut self, group: i8) -> Self {
+1844:    pub fn translation(mut self, translation: Vector) -> Self {
+1859:    pub fn rotation(mut self, angle: AngVector) -> Self {
+1866:    pub fn position(mut self, pos: Pose) -> Self {
+1872:    pub fn pose(mut self, pos: Pose) -> Self {
+1878:    pub fn user_data(mut self, data: u128) -> Self {
+1896:    pub fn additional_mass_properties(mut self, mprops: MassProperties) -> Self {
+1916:    pub fn additional_mass(mut self, mass: Real) -> Self {
+1924:    pub fn locked_axes(mut self, locked_axes: LockedAxes) -> Self {
+1932:    pub fn lock_translations(mut self) -> Self {
+1947:    pub fn enabled_translations(
+1965:    pub fn restrict_translations(
+1982:    pub fn lock_rotations(mut self) -> Self {
+1991:    pub fn enabled_rotations(
+2009:    pub fn restrict_rotations(
+2024:    pub fn linear_damping(mut self, factor: Real) -> Self {
+2032:    pub fn angular_damping(mut self, factor: Real) -> Self {
+2040:    pub fn linvel(mut self, linvel: Vector) -> Self {
+2048:    pub fn angvel(mut self, angvel: AngVector) -> Self {
+2057:    pub fn can_sleep(mut self, can_sleep: bool) -> Self {
+2076:    pub fn ccd_enabled(mut self, enabled: bool) -> Self {
+2091:    pub fn soft_ccd_prediction(mut self, prediction_distance: Real) -> Self {
+2100:    pub fn allow_fast_rotation(mut self, allow: bool) -> Self {
+2106:    pub fn sleeping(mut self, sleeping: bool) -> Self {
+2118:    pub fn gyroscopic_forces_enabled(mut self, enabled: bool) -> Self {
+2124:    pub fn enabled(mut self, enabled: bool) -> Self {
+2130:    pub fn build(&self) -> RigidBody {
+=== collider
+76:    pub fn deformable_mesh_ref(&self) -> Option<crate::dynamics::SoftMeshRef> {
+136:    pub fn parent(&self) -> Option<RigidBodyHandle> {
+148:    pub fn is_sensor(&self) -> bool {
+168:    pub fn copy_from(&mut self, other: &Collider) {
+204:    pub fn active_hooks(&self) -> ActiveHooks {
+211:    pub fn set_active_hooks(&mut self, active_hooks: ActiveHooks) {
+218:    pub fn active_events(&self) -> ActiveEvents {
+226:    pub fn set_active_events(&mut self, active_events: ActiveEvents) {
+231:    pub fn active_collision_types(&self) -> ActiveCollisionTypes {
+236:    pub fn set_active_collision_types(&mut self, active_collision_types: ActiveCollisionTypes) {
+243:    pub fn contact_skin(&self) -> Real {
+250:    pub fn set_contact_skin(&mut self, skin_thickness: Real) {
+259:    pub fn friction(&self) -> Real {
+267:    pub fn set_friction(&mut self, coefficient: Real) {
+274:    pub fn friction_combine_rule(&self) -> CoefficientCombineRule {
+281:    pub fn set_friction_combine_rule(&mut self, rule: CoefficientCombineRule) {
+291:    pub fn restitution(&self) -> Real {
+299:    pub fn set_restitution(&mut self, coefficient: Real) {
+306:    pub fn restitution_combine_rule(&self) -> CoefficientCombineRule {
+313:    pub fn set_restitution_combine_rule(&mut self, rule: CoefficientCombineRule) {
+318:    pub fn set_contact_force_event_threshold(&mut self, threshold: Real) {
+326:    pub fn set_sensor(&mut self, is_sensor: bool) {
+340:    pub fn is_enabled(&self) -> bool {
+348:    pub fn set_enabled(&mut self, enabled: bool) {
+369:    pub fn set_translation(&mut self, translation: Vector) {
+377:    pub fn set_rotation(&mut self, rotation: Rotation) {
+385:    pub fn set_position(&mut self, position: Pose) {
+394:    pub fn position(&self) -> &Pose {
+399:    pub fn translation(&self) -> Vector {
+404:    pub fn rotation(&self) -> Rotation {
+411:    pub fn position_wrt_parent(&self) -> Option<&Pose> {
+419:    pub fn set_translation_wrt_parent(&mut self, translation: Vector) {
+429:    pub fn set_rotation_wrt_parent(&mut self, rotation: AngVector) {
+439:    pub fn set_position_wrt_parent(&mut self, pos_wrt_parent: Pose) {
+449:    pub fn collision_groups(&self) -> InteractionGroups {
+456:    pub fn set_collision_groups(&mut self, groups: InteractionGroups) {
+466:    pub fn solver_groups(&self) -> InteractionGroups {
+471:    pub fn set_solver_groups(&mut self, groups: InteractionGroups) {
+479:    pub fn material(&self) -> &ColliderMaterial {
+486:    pub fn volume(&self) -> Real {
+494:    pub fn density(&self) -> Real {
+511:    pub fn mass(&self) -> Real {
+528:    pub fn set_density(&mut self, density: Real) {
+541:    pub fn set_mass(&mut self, mass: Real) {
+551:    pub fn set_mass_properties(&mut self, mass_properties: MassProperties) {
+566:    pub fn shape(&self) -> &dyn Shape {
+575:    pub fn shape_mut(&mut self) -> &mut dyn Shape {
+581:    pub fn set_shape(&mut self, shape: SharedShape) {
+589:    pub fn shared_shape(&self) -> &SharedShape {
+597:    pub fn compute_aabb(&self) -> Aabb {
+604:    pub fn compute_collision_aabb(&self, prediction: Real) -> Aabb {
+614:    pub fn compute_swept_aabb(&self, next_position: &Pose) -> Aabb {
+623:    pub fn compute_broad_phase_aabb(
+656:    pub fn mass_properties(&self) -> MassProperties {
+664:    pub fn contact_force_event_threshold(&self) -> Real {
+740:    pub fn new(shape: SharedShape) -> Self {
+763:    pub fn compound(shapes: Vec<(Pose, SharedShape)>) -> Self {
+777:    pub fn ball(radius: Real) -> Self {
+783:    pub fn halfspace(outward_normal: Unit<Vector>) -> Self {
+794:    pub fn voxels(voxel_size: Vector, voxels: &[IVector]) -> Self {
+802:    pub fn voxels_from_points(voxel_size: Vector, points: &[Vector]) -> Self {
+808:    pub fn voxelized_mesh(
+822:    pub fn cylinder(half_height: Real, radius: Real) -> Self {
+830:    pub fn round_cylinder(half_height: Real, radius: Real, border_radius: Real) -> Self {
+841:    pub fn cone(half_height: Real, radius: Real) -> Self {
+849:    pub fn round_cone(half_height: Real, radius: Real, border_radius: Real) -> Self {
+855:    pub fn cuboid(hx: Real, hy: Real) -> Self {
+862:    pub fn round_cuboid(hx: Real, hy: Real, border_radius: Real) -> Self {
+872:    pub fn capsule_from_endpoints(a: Vector, b: Vector, radius: Real) -> Self {
+877:    pub fn capsule_x(half_height: Real, radius: Real) -> Self {
+893:    pub fn capsule_y(half_height: Real, radius: Real) -> Self {
+899:    pub fn capsule_z(half_height: Real, radius: Real) -> Self {
+915:    pub fn cuboid(hx: Real, hy: Real, hz: Real) -> Self {
+922:    pub fn round_cuboid(hx: Real, hy: Real, hz: Real, border_radius: Real) -> Self {
+930:    pub fn segment(a: Vector, b: Vector) -> Self {
+937:    pub fn triangle(a: Vector, b: Vector, c: Vector) -> Self {
+942:    pub fn round_triangle(a: Vector, b: Vector, c: Vector, border_radius: Real) -> Self {
+947:    pub fn polyline(vertices: Vec<Vector>, indices: Option<Vec<[u32; 2]>>) -> Self {
+953:    pub fn polyline_with_flags(
+971:    pub fn oriented_polyline(vertices: Vec<Vector>, indices: Option<Vec<[u32; 2]>>) -> Self {
+1008:    pub fn trimesh(
+1017:    pub fn trimesh_with_flags(
+1033:    pub fn converted_trimesh(
+1048:    pub fn convex_decomposition(vertices: &[Vector], indices: &[[u32; DIM]]) -> Self {
+1054:    pub fn round_convex_decomposition(
+1068:    pub fn convex_decomposition_with_params(
+1080:    pub fn round_convex_decomposition_with_params(
+1103:    pub fn convex_hull(points: &[Vector]) -> Option<Self> {
+1110:    pub fn round_convex_hull(points: &[Vector], border_radius: Real) -> Option<Self> {
+1118:    pub fn convex_polyline(points: Vec<Vector>) -> Option<Self> {
+1126:    pub fn round_convex_polyline(points: Vec<Vector>, border_radius: Real) -> Option<Self> {
+1134:    pub fn convex_mesh(points: Vec<Vector>, indices: &[[u32; 3]]) -> Option<Self> {
+1142:    pub fn round_convex_mesh(
+1153:    pub fn heightfield(heights: Vec<Real>, scale: Vector) -> Self {
+1173:    pub fn heightfield(heights: Array2<Real>, scale: Vector) -> Self {
+1180:    pub fn heightfield_with_flags(
+1189:    pub fn default_friction() -> Real {
+1194:    pub fn default_density() -> Real {
+1208:    pub fn user_data(mut self, data: u128) -> Self {
+1226:    pub fn collision_groups(mut self, groups: InteractionGroups) -> Self {
+1236:    pub fn solver_groups(mut self, groups: InteractionGroups) -> Self {
+1257:    pub fn sensor(mut self, is_sensor: bool) -> Self {
+1265:    pub fn active_hooks(mut self, active_hooks: ActiveHooks) -> Self {
+1282:    pub fn active_events(mut self, active_events: ActiveEvents) -> Self {
+1290:    pub fn active_collision_types(mut self, active_collision_types: ActiveCollisionTypes) -> Self {
+1302:    pub fn friction(mut self, friction: Real) -> Self {
+1311:    pub fn friction_combine_rule(mut self, rule: CoefficientCombineRule) -> Self {
+1324:    pub fn restitution(mut self, restitution: Real) -> Self {
+1330:    pub fn restitution_combine_rule(mut self, rule: CoefficientCombineRule) -> Self {
+1348:    pub fn density(mut self, density: Real) -> Self {
+1364:    pub fn mass(mut self, mass: Real) -> Self {
+1373:    pub fn mass_properties(mut self, mass_properties: MassProperties) -> Self {
+1392:    pub fn contact_force_event_threshold(mut self, threshold: Real) -> Self {
+1409:    pub fn translation(mut self, translation: Vector) -> Self {
+1418:    pub fn rotation(mut self, angle: AngVector) -> Self {
+1427:    pub fn position(mut self, pos: Pose) -> Self {
+1435:    pub fn position_wrt_parent(mut self, pos: Pose) -> Self {
+1442:    pub fn delta(mut self, delta: Pose) -> Self {
+1456:    pub fn contact_skin(mut self, skin_thickness: Real) -> Self {
+1464:    pub fn enabled(mut self, enabled: bool) -> Self {
+1478:    pub fn build(&self) -> Collider {
+=== activation
+1321:pub struct RigidBodyActivation {
+1322-    /// Velocity threshold for sleeping (scaled by `length_unit`).
+1323-    ///
+1324-    /// Compared against the body's farthest-point speed (`|linvel| + |angvel| * max_extent`)
+1325-    /// and against its farthest-point displacement rate (so solver position
+1326-    /// corrections count as motion too). If negative, body never sleeps. Default: 0.05 units/second.
+1327-    pub normalized_linear_threshold: Real,
+1328-
+1329-    /// Angular velocity threshold for sleeping (radians/second).
+1330-    ///
+1331-    /// For bodies with colliders, angular motion is folded into the point-velocity check of
+1332-    /// `normalized_linear_threshold`; this raw threshold only applies to collider-less bodies.
+1333-    /// If negative, body never sleeps. Default: 0.5 rad/s.
+1334-    pub angular_threshold: Real,
+1335-
+1336-    /// How long the body must stay below the velocity threshold before sleeping (seconds).
+1337-    ///
+1338-    /// Default: 0.5 seconds.
+1339-    pub time_until_sleep: Real,
+1340-
+1341-    /// Internal timer tracking how long body has been still.
+1342-    pub time_since_can_sleep: Real,
+1343-
+1344-    /// Is this body currently sleeping?
+1345-    pub sleeping: bool,
+1346-
+1347-    /// Pose at the previous step: the sleep check measures actual per-step displacement,
+1348-    /// solver position corrections included (those never show up in the velocities).
+1349-    pub(crate) sleep_prev_pose: Pose,
+1350-}
+1351-
+1352-impl Default for RigidBodyActivation {
+1353-    fn default() -> Self {
+1354-        Self::active()
+1355-    }
+1356-}
+1357-
+1358-impl RigidBodyActivation {
+1359-    /// The default linear velocity below which a body can be put to sleep.
+1360-    ///
+1361-    /// Default: `0.05` length units per second.
+1362-    pub fn default_normalized_linear_threshold() -> Real {
+1363-        0.05
+1364-    }
+1365-
+1366-    /// The default angular velocity below which a body can be put to sleep.
+=== params
+41:    pub natural_frequency: N,
+45:    pub damping_ratio: N,
+208:    pub dt: Real,
+219:    pub min_ccd_dt: Real,
+222:    pub contact_softness: SpringCoefficients<Real>,
+228:    pub static_contact_softness: SpringCoefficients<Real>,
+236:    pub warmstart_coefficient: Real,
+251:    pub length_unit: Real,
+259:    pub soft_bodies: crate::dynamics::SoftBodiesSettings,
+266:    pub normalized_allowed_linear_error: Real,
+272:    pub normalized_max_corrective_velocity: Real,
+276:    pub normalized_prediction_distance: Real,
+282:    pub normalized_max_linear_velocity: Real,
+289:    pub num_solver_iterations: usize,
+291:    pub num_internal_pgs_iterations: usize,
+293:    pub num_internal_stabilization_iterations: usize,
+298:    pub max_ccd_substeps: usize,
+305:    pub contact_clustering: bool,
+312:    pub contact_recycling: bool,
+316:    pub normalized_contact_recycle_distance: Real,
+322:    pub friction_in_bias_pass: bool,
+327:    pub warmstart_joints: bool,
+330:    pub friction_model: FrictionModel,
+407:    fn default() -> Self {
+408-        Self {
+409-            dt: 1.0 / 60.0,
+410-            min_ccd_dt: 1.0 / 60.0 / 100.0,
+411-            contact_softness: SpringCoefficients::contact_defaults(),
+412-            static_contact_softness: SpringCoefficients::contact_static_defaults(),
+413-            warmstart_coefficient: 1.0,
+414-            num_internal_pgs_iterations: 1,
+415-            num_internal_stabilization_iterations: 1,
+416-            num_solver_iterations: 4,
+417-            normalized_allowed_linear_error: 0.005,
+418-            normalized_max_corrective_velocity: 3.0,
+419-            // Four times the linear slop. A larger speculative
+420-            // margin generates contacts earlier, which (together with oriented/one-sided static
+421-            // geometry) keeps fast/piled bodies from tunneling through thin walls.
+422-            normalized_prediction_distance: 0.02,
+423-            normalized_max_linear_velocity: 400.0,
+424-            max_ccd_substeps: 1,
+425-            contact_clustering: true,
+426-            contact_recycling: true,
+427-            normalized_contact_recycle_distance: 0.05,
+428-            friction_in_bias_pass: false,
+429-            warmstart_joints: false,
+430-            length_unit: 1.0,
+431-            #[cfg(feature = "alloc")]
+432-            soft_bodies: Default::default(),
+433-            #[cfg(feature = "dim3")]
+434-            friction_model: FrictionModel::default(),
+435-        }
+436-    }
+437-}
+=== groups
+53-#[cfg_attr(feature = "bytemuck", derive(bytemuck::NoUninit))]
+54-#[derive(Copy, Clone, Debug, Hash, PartialEq, Eq)]
+55-#[repr(C)]
+56:pub struct InteractionGroups {
+57-    /// Groups memberships.
+58-    pub memberships: Group,
+59-    /// Groups filter.
+60-    pub filter: Group,
+61-    /// Interaction test mode
+62-    ///
+63-    /// In case of different test modes between two [`InteractionGroups`], [`InteractionTestMode::And`] is given priority.
+64-    pub test_mode: InteractionTestMode,
+65-}
+66-
+67-#[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
+68-#[cfg_attr(feature = "bytemuck", derive(bytemuck::NoUninit))]
+86:    pub const fn new(memberships: Group, filter: Group, test_mode: InteractionTestMode) -> Self {
+97:    pub const fn all() -> Self {
+104:    pub const fn none() -> Self {
+109:    pub const fn with_memberships(mut self, memberships: Group) -> Self {
+115:    pub const fn with_filter(mut self, filter: Group) -> Self {
+125:    pub const fn test_and(self, rhs: Self) -> bool {
+137:    pub const fn test_or(self, rhs: Self) -> bool {
+148:    pub const fn test(self, rhs: Self) -> bool {
+171:    pub struct Group: u32 {
+173:        const GROUP_1 = 1 << 0;
+175:        const GROUP_2 = 1 << 1;
+177:        const GROUP_3 = 1 << 2;
+179:        const GROUP_4 = 1 << 3;
+181:        const GROUP_5 = 1 << 4;
+=== contact pair
+21:    pub struct SolverFlags: u32 {
+56:pub struct ContactData {
+60:    pub impulse: Real,
+63:    pub tangent_impulse: TangentImpulse<Real>,
+65:    pub warmstart_impulse: Real,
+67:    pub warmstart_tangent_impulse: TangentImpulse<Real>,
+70:    pub warmstart_twist_impulse: Real,
+78:    pub warmstart_tangent_world: Vector,
+85:    pub solver_dp1: Vector,
+88:    pub solver_dp2: Vector,
+111:pub struct IntersectionPair {
+113:    pub intersecting: bool,
+210:pub struct ContactPair {
+212:    pub collider1: ColliderHandle,
+214:    pub collider2: ColliderHandle,
+220:    pub contacts: PairContacts,
+248:pub struct RigidPairContacts {
+257:    pub manifolds: Vec<ContactManifold>,
+264:    pub solver_clusters: Vec<ContactManifold>,
+312:    pub fn solver_manifolds(&self) -> &[ContactManifold] {
+340:    pub fn has_any_active_contact(&self) -> bool {
+353:    pub pos12: Pose,
+357:    pub rot1: crate::math::Rotation,
+359:    pub rot2: crate::math::Rotation,
+362:    pub max_extent: Real,
+366:    pub max_drift: Real,
+461:    pub fn rigid(&self) -> Option<&RigidPairContacts> {
+476:    pub fn soft(&self) -> Option<&SoftPairContacts> {
+492:    pub fn manifolds(&self) -> &[ContactManifold] {
+499:    pub fn solver_manifolds(&self) -> &[ContactManifold] {
+519:    pub fn has_any_active_contact(&self) -> bool {
+527:    pub fn clear(&mut self) {
+548:    pub fn total_impulse(&self) -> Vector {
+565:    pub fn total_impulse_magnitude(&self) -> Real {
+580:    pub fn max_impulse(&self) -> (Real, Vector) {
+627:    pub fn find_deepest_contact(&self) -> Option<(&ContactManifold, &Contact)> {
+690:pub struct ContactManifoldData {
+693:    pub rigid_body1: Option<RigidBodyHandle>,
+695:    pub rigid_body2: Option<RigidBodyHandle>,
+699:    pub solver_flags: SolverFlags,
+717:    pub normal: Vector,
+735:    pub solver_contacts: SolverContacts,
+737:    pub relative_dominance: i16,
+739:    pub user_data: u32,
+743:    pub friction: Real,
+746:    pub restitution: Real,
+782:pub struct SolverContactGeneric<N: ScalarType, const LANES: usize> {
+794:    pub anchor1: N::Vector, // 2/3
+798:    pub anchor2: N::Vector, // 2/3
+805:    pub dist: N, // 1/1
+810:    pub tangent_velocity: N::Vector, // 2/3
+815:    pub contact_id: [ContactId; LANES], // 1/1
+839:pub struct SimdSolverContactRepr {
+869:    pub unsafe fn gather_unchecked(
+913:    pub fn contact_indices(&self) -> [ContactId; LANES] {
+921:pub fn is_bouncy_simd(restitution: SimdReal, is_new: SimdReal) -> SimdReal {
+938:pub fn is_bouncy(restitution: Real, is_new: bool) -> Real {
+979:    pub fn solver_contact_world_points(
+1009:    pub fn num_active_contacts(&self) -> usize {
+=== hull
+parry3d-0.31.1/src/transformation/convex_hull2.rs:49:pub fn convex_hull2(points: &[Vector2]) -> Vec<Vector2> {
+parry3d-0.31.1/src/transformation/convex_hull2.rs-50-    convex_hull2_idx(points)
+parry3d-0.31.1/src/transformation/convex_hull2.rs-51-        .into_iter()
+parry3d-0.31.1/src/transformation/convex_hull2.rs-52-        .map(|id| points[id])
+parry3d-0.31.1/src/transformation/convex_hull2.rs-53-        .collect()
+--
+parry3d-0.31.1/src/transformation/convex_hull2.rs:60:pub fn convex_hull2_idx(points: &[Vector2]) -> Vec<usize> {
+parry3d-0.31.1/src/transformation/convex_hull2.rs-61-    let mut undecidable_points = Vec::new();
+parry3d-0.31.1/src/transformation/convex_hull2.rs-62-    let mut segments = get_initial_polyline(points, &mut undecidable_points);
+parry3d-0.31.1/src/transformation/convex_hull2.rs-63-
+parry3d-0.31.1/src/transformation/convex_hull2.rs-64-    let mut i = 0;
+--
+parry3d-0.31.1/src/transformation/convex_hull3/convex_hull.rs:59:pub fn convex_hull(points: &[Vector3]) -> (Vec<Vector3>, Vec<[u32; 3]>) {
+parry3d-0.31.1/src/transformation/convex_hull3/convex_hull.rs-60-    try_convex_hull(points).unwrap()
+parry3d-0.31.1/src/transformation/convex_hull3/convex_hull.rs-61-}
+parry3d-0.31.1/src/transformation/convex_hull3/convex_hull.rs-62-
+parry3d-0.31.1/src/transformation/convex_hull3/convex_hull.rs-63-/// Computes the convex hull of a set of 3D points, with error handling.
+--
+parry3d-0.31.1/src/transformation/convex_hull3/convex_hull.rs:107:pub fn try_convex_hull(
+parry3d-0.31.1/src/transformation/convex_hull3/convex_hull.rs-108-    points: &[Vector3],
+parry3d-0.31.1/src/transformation/convex_hull3/convex_hull.rs-109-) -> Result<(Vec<Vector3>, Vec<[u32; 3]>), ConvexHullError> {
+parry3d-0.31.1/src/transformation/convex_hull3/convex_hull.rs-110-    if points.len() < 3 {
+parry3d-0.31.1/src/transformation/convex_hull3/convex_hull.rs-111-        return Err(ConvexHullError::IncompleteInput);
+--
+parry3d-0.31.1/src/shape/convex_polyhedron.rs:255:    pub fn from_convex_hull(points: &[Vector]) -> Option<ConvexPolyhedron> {
+parry3d-0.31.1/src/shape/convex_polyhedron.rs-256-        crate::transformation::try_convex_hull(points)
+parry3d-0.31.1/src/shape/convex_polyhedron.rs-257-            .ok()
+parry3d-0.31.1/src/shape/convex_polyhedron.rs-258-            .and_then(|(vertices, indices)| Self::from_convex_mesh(vertices, &indices))
+parry3d-0.31.1/src/shape/convex_polyhedron.rs-259-    }
+--
+parry3d-0.31.1/src/shape/shared_shape.rs:575:    pub fn convex_hull(points: &[Vector]) -> Option<Self> {
+parry3d-0.31.1/src/shape/shared_shape.rs-576-        #[cfg(feature = "dim2")]
+parry3d-0.31.1/src/shape/shared_shape.rs-577-        return ConvexPolygon::from_convex_hull(points).map(|ch| SharedShape(Arc::new(ch)));
+parry3d-0.31.1/src/shape/shared_shape.rs-578-        #[cfg(feature = "dim3")]
+parry3d-0.31.1/src/shape/shared_shape.rs-579-        return ConvexPolyhedron::from_convex_hull(points).map(|ch| SharedShape(Arc::new(ch)));
+--
+parry3d-0.31.1/src/shape/convex_polygon.rs:137:    pub fn from_convex_hull(points: &[Vector]) -> Option<Self> {
+parry3d-0.31.1/src/shape/convex_polygon.rs-138-        let vertices = crate::transformation::convex_hull(points);
+parry3d-0.31.1/src/shape/convex_polygon.rs-139-        Self::from_convex_polyline(vertices)
+parry3d-0.31.1/src/shape/convex_polygon.rs-140-    }
+parry3d-0.31.1/src/shape/convex_polygon.rs-141-
+=== shared shape
+113:    pub fn new(shape: impl Shape) -> Self {
+143:    pub fn make_mut(&mut self) -> &mut dyn Shape {
+186:    pub fn compound(shapes: Vec<(Pose, SharedShape)>) -> Self {
+209:    pub fn ball(radius: Real) -> Self {
+214:    pub fn halfspace(outward_normal: Vector) -> Self {
+221:    pub fn cylinder(half_height: Real, radius: Real) -> Self {
+229:    pub fn round_cylinder(half_height: Real, radius: Real, border_radius: Real) -> Self {
+240:    pub fn round_cone(half_height: Real, radius: Real, border_radius: Real) -> Self {
+250:    pub fn cone(half_height: Real, radius: Real) -> Self {
+256:    pub fn cuboid(hx: Real, hy: Real) -> Self {
+262:    pub fn round_cuboid(hx: Real, hy: Real, border_radius: Real) -> Self {
+290:    pub fn cuboid(hx: Real, hy: Real, hz: Real) -> Self {
+296:    pub fn round_cuboid(hx: Real, hy: Real, hz: Real, border_radius: Real) -> Self {
+304:    pub fn capsule(a: Vector, b: Vector, radius: Real) -> Self {
+309:    pub fn capsule_x(half_height: Real, radius: Real) -> Self {
+331:    pub fn capsule_y(half_height: Real, radius: Real) -> Self {
+338:    pub fn capsule_z(half_height: Real, radius: Real) -> Self {
+344:    pub fn segment(a: Vector, b: Vector) -> Self {
+349:    pub fn triangle(a: Vector, b: Vector, c: Vector) -> Self {
+353:    pub fn round_triangle(a: Vector, b: Vector, c: Vector, border_radius: Real) -> Self {
+363:    pub fn polyline(vertices: Vec<Vector>, indices: Option<Vec<[u32; 2]>>) -> Self {
+403:    pub fn trimesh(
+412:    pub fn trimesh_with_flags(
+431:    pub fn voxels(voxel_size: Vector, grid_coords: &[IVector]) -> Self {
+440:    pub fn voxels_from_points(voxel_size: Vector, points: &[Vector]) -> Self {
+447:    pub fn voxelized_mesh(
+470:    pub fn voxelized_convex_decomposition(
+483:    pub fn voxelized_convex_decomposition_with_params(
+500:    pub fn convex_decomposition(vertices: &[Vector], indices: &[[u32; DIM]]) -> Self {
+506:    pub fn round_convex_decomposition(
+521:    pub fn convex_decomposition_with_params(
+548:    pub fn round_convex_decomposition_with_params(
+575:    pub fn convex_hull(points: &[Vector]) -> Option<Self> {
+595:    pub fn convex_polyline(points: Vec<Vector>) -> Option<Self> {
+607:    pub fn convex_polyline_unmodified(points: Vec<Vector>) -> Option<Self> {
+615:    pub fn convex_mesh(points: Vec<Vector>, indices: &[[u32; 3]]) -> Option<Self> {
+621:    pub fn round_convex_hull(points: &[Vector], border_radius: Real) -> Option<Self> {
+642:    pub fn round_convex_polyline(points: Vec<Vector>, border_radius: Real) -> Option<Self> {
+655:    pub fn round_convex_mesh(
+671:    pub fn heightfield(heights: Vec<Real>, scale: Vector) -> Self {
+678:    pub fn heightfield(heights: Array2<Real>, scale: Vector) -> Self {
+685:    pub fn heightfield_with_flags(
+=== glam in rapier
+rapier3d-0.36.1/Cargo.toml:459:[dependencies.glamx]
+rapier3d-0.36.1/Cargo.toml:526:[target.'cfg(not(target_arch = "spirv"))'.dependencies.glamx]
+parry3d-0.31.1/Cargo.toml:63:    "glamx/approx",
+parry3d-0.31.1/Cargo.toml:67:    "glamx/bytemuck",
+parry3d-0.31.1/Cargo.toml:77:    "glamx/encase",
+parry3d-0.31.1/Cargo.toml:82:    "glamx/libm",
+parry3d-0.31.1/Cargo.toml:83:    "glamx/scalar-math",
+parry3d-0.31.1/Cargo.toml:94:    "glamx/rkyv",
+parry3d-0.31.1/Cargo.toml:99:    "glamx/serde",
+parry3d-0.31.1/Cargo.toml:110:    "glamx/std",
+parry3d-0.31.1/Cargo.toml:427:[dependencies.glamx]
+=== wake
+grep: rapier3d-0.36.1/src/geometry/narrow_phase.rs: No such file or directory
+=== convex polyhedron
+255:    pub fn from_convex_hull(points: &[Vector]) -> Option<ConvexPolyhedron> {
+381:    pub fn from_convex_mesh(
+632:    pub fn check_geometry(&self) {
+669:    pub fn points(&self) -> &[Vector] {
+683:    pub fn vertices(&self) -> &[Vertex] {
+722:    pub fn edges(&self) -> &[Edge] {
+766:    pub fn faces(&self) -> &[Face] {
+772:    pub fn vertices_adj_to_face(&self) -> &[u32] {
+778:    pub fn edges_adj_to_face(&self) -> &[u32] {
+784:    pub fn faces_adj_to_vertex(&self) -> &[u32] {
+858:    pub fn scaled(mut self, scale: Vector) -> Option<Self> {
+902:    pub fn support_feature_id_toward(&self, local_dir: Vector) -> FeatureId {
+909:    pub fn feature_normal(&self, feature: FeatureId) -> Option<Vector> {
