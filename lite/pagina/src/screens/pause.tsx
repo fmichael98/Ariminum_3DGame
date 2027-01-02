@@ -5,7 +5,7 @@ import { Preferences } from "@/screens/preferences"
 
 export function Pause({ engine, state }: { engine: Engine; state: State }) {
   return (
-    <div className="pointer-events-auto grid h-full place-items-center overflow-y-auto bg-black/55 p-6">
+    <div data-page className="pointer-events-auto grid h-full place-items-center overflow-y-auto bg-black/55 p-6">
       <div className="w-full max-w-2xl space-y-6 rounded-xl border bg-card p-6 shadow-lg">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="mr-auto text-2xl font-semibold">In pausa</h2>

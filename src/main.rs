@@ -7,6 +7,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod drawer;
+mod larder;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -19,6 +20,7 @@ use game_app::settings::EVERYWHERE;
 use game_client::config::{Hour, Play, Quality, Script, Settings};
 use game_client::{Capture, ClientConfig, Viewpoint, WindowChoice};
 use game_map::Package;
+use larder::FolderLarder;
 
 /// The folder of the package of the map, beside the program.
 const MAP_FOLDER: &str = "rimini-mappa";
@@ -132,6 +134,13 @@ enum ScriptArg {
     Bot,
     Watch,
     Drive,
+    Burn,
+    Crash,
+    Bend,
+    Behind,
+    Over,
+    Slide,
+    Back,
 }
 
 fn parse_size(text: &str) -> Result<(u32, u32), String> {
@@ -269,10 +278,24 @@ fn main() -> ExitCode {
                 ScriptArg::Bot => Script::Bot,
                 ScriptArg::Watch => Script::Watch,
                 ScriptArg::Drive => Script::Drive,
+                ScriptArg::Burn => Script::Burn,
+                ScriptArg::Crash => Script::Crash,
+                ScriptArg::Bend => Script::Bend,
+                ScriptArg::Behind => Script::Behind,
+                ScriptArg::Over => Script::Over,
+                ScriptArg::Slide => Script::Slide,
+                ScriptArg::Back => Script::Back,
             },
         }),
     };
-    if game_client::run(Box::new(package), Box::new(drawer), config).is_success() {
+    if game_client::run(
+        Box::new(package),
+        Box::new(drawer),
+        Box::new(FolderLarder::usual()),
+        config,
+    )
+    .is_success()
+    {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE

@@ -7,7 +7,9 @@ use crate::math::to_world;
 use crate::matter::Matter;
 use crate::solid::{Block, Solid};
 use crate::streets::{Street, Streets};
-use crate::walkable::{Against, Datum, Floor, FreePlaces, Obstacle, Sides, Terrain, Walkable};
+use crate::walkable::{
+    Against, Datum, Floor, FreePlaces, Obstacle, STEP_RISE, Sides, Terrain, Walkable,
+};
 use crate::world::{Place, PlaceKind, World};
 
 /// The first of two steps; the second is one metre to the east.
@@ -214,8 +216,16 @@ pub fn plain() -> World {
 ///
 /// # Panics
 /// Never: the numbers are written here.
-#[expect(clippy::expect_used, reason = "constants of a test yard")]
 pub fn slope(steep: f32) -> World {
+    sheet(steep, Matter::Asphalt)
+}
+
+/// The same, of anything.
+///
+/// # Panics
+/// Never: the numbers are written here.
+#[expect(clippy::expect_used, reason = "constants of a test plain")]
+pub fn sheet(steep: f32, matter: Matter) -> World {
     let half = 5000.0;
     let corner = Vec2::splat(-half);
     let heights = [-1.0, 0.0, 1.0]
@@ -226,8 +236,108 @@ pub fn slope(steep: f32) -> World {
     let mut drawn = (Vec::new(), Vec::new());
     let corners = [(-half, -half), (half, -half), (half, half), (-half, half)]
         .map(|(east, north)| to_world(Vec2::new(east, north), north * steep));
-    pane(corners, Matter::Asphalt, &mut drawn);
+    pane(corners, matter, &mut drawn);
     let block = Block::new(drawn.0, drawn.1).expect("sound triangles");
     let walkable = Walkable::new(ground, Vec::new(), Vec::new(), free, 0.3);
     World::new(walkable, Solid::new(vec![block]), Vec::new(), Vec2::ZERO)
+}
+
+/// A road that runs north with this height at every metre, two hundred
+/// metres each way, drawn as it is: ramps, humps, banks.
+///
+/// # Panics
+/// Never, as long as the heights are numbers.
+#[expect(clippy::expect_used, reason = "a road made for a test")]
+pub fn road(height: impl Fn(Vec2) -> f32) -> World {
+    let (half, long) = (40_usize, 200_usize);
+    let corner = -Vec2::new(half as f32, long as f32);
+    let (columns, rows) = (2 * half + 1, 2 * long + 1);
+    let points: Vec<Vec2> = (0..rows)
+        .flat_map(|row| (0..columns).map(move |column| Vec2::new(column as f32, row as f32)))
+        .map(|off| corner + off)
+        .collect();
+    let heights: Vec<f32> = points.iter().map(|at| height(*at)).collect();
+    let corners = points.iter().zip(&heights);
+    let corners = corners.map(|(at, height)| to_world(*at, *height)).collect();
+    // Cut as the ground is: from the south-east to the north-west corner.
+    let triangles = (0..(rows - 1) * columns)
+        .filter(|at| at % columns != columns - 1)
+        .flat_map(|at| {
+            let [a, b] = [at as u32, at as u32 + 1];
+            let [c, d] = [a + columns as u32, b + columns as u32];
+            [[a, b, c], [b, d, c]].map(|names| (names, Matter::Asphalt))
+        })
+        .collect();
+    let block = Block::new(corners, triangles).expect("sound triangles");
+    let ground = Terrain::new(corner, 1.0, columns, rows, heights).expect("a road");
+    let free = FreePlaces::new(corner, 40.0, &vec![vec![true; 2]; 10]).expect("squares");
+    let walkable = Walkable::new(ground, Vec::new(), Vec::new(), free, 0.3);
+    World::new(walkable, Solid::new(vec![block]), Vec::new(), Vec2::ZERO)
+}
+
+/// Flat ground with a pavement across it from here to the north, this high,
+/// as the map makes them: a floor, and a side that stops the feet when it is
+/// too high for a step.
+///
+/// # Panics
+/// Never: the numbers are written here.
+#[expect(clippy::expect_used, reason = "a kerb made for a test")]
+pub fn kerb(from: f32, high: f32) -> World {
+    let half = 100.0;
+    let corner = Vec2::splat(-half);
+    let ground = Terrain::new(corner, half, 3, 3, vec![0.0; 9]).expect("a flat ground");
+    let free = FreePlaces::new(corner, half, &[vec![true; 2], vec![true; 2]]).expect("squares");
+    let mut drawn = (Vec::new(), Vec::new());
+    let strip = |south: f32, north: f32| {
+        [
+            Vec2::new(-half, south),
+            Vec2::new(half, south),
+            Vec2::new(half, north),
+            Vec2::new(-half, north),
+        ]
+    };
+    let (road, pavement) = (strip(-half, from), strip(from, half));
+    pane(road.map(|at| to_world(at, 0.0)), Matter::Paving, &mut drawn);
+    pane(
+        pavement.map(|at| to_world(at, high)),
+        Matter::Stone,
+        &mut drawn,
+    );
+    let side = Obstacle {
+        against: Against::Feet,
+        sides: Sides::One,
+        ..stretch(pavement[0], pavement[1], Vec2::NEG_Y, high)
+    };
+    let sides = (high > STEP_RISE).then_some(side).into_iter().collect();
+    let floor = Floor::new(pavement.to_vec(), high, Matter::Stone);
+    let walkable = Walkable::new(ground, floor.into_iter().collect(), sides, free, 0.3);
+    let block = Block::new(drawn.0, drawn.1).expect("sound triangles");
+    World::new(walkable, Solid::new(vec![block]), Vec::new(), Vec2::ZERO)
+}
+
+/// A bridge three metres high from west to east, with a way under it and a
+/// stair at its west end.
+///
+/// # Panics
+/// Never: the numbers are written here.
+#[expect(clippy::expect_used, reason = "a bridge made for a test")]
+pub fn bridge() -> World {
+    let half = 40.0;
+    let corner = Vec2::splat(-half);
+    let ground = Terrain::new(corner, half, 3, 3, vec![0.0; 9]).expect("a flat ground");
+    let free = FreePlaces::new(corner, half, &[vec![true; 2], vec![true; 2]]).expect("squares");
+    let deck = (Vec2::ZERO, Vec2::new(10.5, 3.0), 3.0);
+    let stair = (1..12).map(|step| {
+        let east = -22.0 + step as f32;
+        (
+            Vec2::new(east, 0.0),
+            Vec2::new(0.55, 3.0),
+            step as f32 * 0.25,
+        )
+    });
+    let floors = core::iter::once(deck)
+        .chain(stair)
+        .filter_map(|(at, half, level)| Floor::new(square(at, half), level, Matter::Stone));
+    let walkable = Walkable::new(ground, floors.collect(), Vec::new(), free, 0.3);
+    World::new(walkable, Solid::default(), Vec::new(), Vec2::ZERO)
 }

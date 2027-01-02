@@ -11,9 +11,9 @@ export function App({ engine }: { engine: Engine }) {
   const { phase } = state
   switch (phase.at) {
     case "loading":
-      return <Waiting words="Apro la città…" part={phase.part} />
+      return <Waiting words="Un momento…" part={0} />
     case "arriving":
-      return <Waiting words="Arrivo…" part={phase.part} />
+      return <Waiting words={phase.part < 0.3 ? "Apro la città…" : "Preparo la zona di partenza…"} part={phase.part} />
     case "menu":
       return <Menu engine={engine} state={state} />
     case "playing":

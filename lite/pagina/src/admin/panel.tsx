@@ -1,8 +1,9 @@
-import { MapIcon, PlayIcon, ServerCogIcon, UsersIcon } from "lucide-react"
+import { DownloadIcon, MapIcon, PlayIcon, ServerCogIcon, UsersIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 import { MapsSection } from "@/admin/maps-section"
 import { SystemSection } from "@/admin/system-section"
 import { UsersSection } from "@/admin/users-section"
+import { WindowsSection } from "@/admin/windows-section"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -12,6 +13,7 @@ import { api, errorText, type Me } from "@/lib/api"
 const SECTIONS = [
   { key: "utenti", name: "Utenti", icon: UsersIcon, section: UsersSection },
   { key: "mappa", name: "Mappa", icon: MapIcon, section: MapsSection },
+  { key: "windows", name: "Windows", icon: DownloadIcon, section: WindowsSection },
   { key: "sistema", name: "Sistema", icon: ServerCogIcon, section: SystemSection },
 ] as const
 

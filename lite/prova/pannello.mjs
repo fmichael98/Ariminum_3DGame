@@ -1,7 +1,8 @@
 // Il pannello, con un browser vero: admin crea un utente, che sceglie la sua password e gioca; intanto admin carica
 // una mappa rovinata (rifiutata), una vera, e torna a quella di prima. Chi gioca non se ne accorge.
 import { execFileSync } from "node:child_process"
-import { writeFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
+import { readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { chromium } from "playwright-core"
 
@@ -150,6 +151,42 @@ try {
   await admin.waitForTimeout(5000)
   await shot(admin, "37-si-gioca-nella-nuova")
   numbers.mappa_nuova = await admin.evaluate(() => ({ ...window.ariminum.report.measures, ...window.ariminum.report.city }))
+
+  // ---- a casa: il gioco e la mappa appena caricata, come la si era mandata
+  await admin.goto(site)
+  await admin.getByRole("button", { name: "Scarica per Windows" }).click()
+  const saved = async (name) => {
+    const coming = admin.waitForEvent("download", { timeout: 120_000 })
+    await admin.getByRole("link", { name: /Scarica, \d+ MB/ }).nth(name === "mappa" ? 1 : 0).click()
+    const file = await coming
+    return { name: file.suggestedFilename(), print: createHash("sha256").update(await readFile(await file.path())).digest("hex") }
+  }
+  const print = async (file) => createHash("sha256").update(await readFile(file)).digest("hex")
+  await admin.getByRole("link", { name: /Scarica, \d+ MB/ }).nth(1).waitFor()
+  await admin.waitForTimeout(700)
+  await shot(admin, "41-scarica-per-windows")
+  const game = await saved("gioco")
+  check(game.print === (await print("Ariminum-windows.zip")), `il gioco si scarica intero: ${game.name}`)
+  const map = await saved("mappa")
+  execFileSync("unzip", ["-q", "-o", "da-github.zip", "rimini-mappa.zip", "-d", "dentro"])
+  check(map.print === (await print("dentro/rimini-mappa.zip")), `la mappa è il pacchetto originale, tolto dallo zip di GitHub: ${map.name}`)
+
+  // ---- un gioco più nuovo dal pannello; uno più vecchio, o altro, no
+  await admin.goto(`${site}/admin#windows`)
+  await admin.getByText("Il gioco per Windows").first().waitFor()
+  await shot(admin, "42-pannello-windows")
+  await send("altro.zip")
+  await admin.getByText("non è il gioco per Windows").waitFor({ timeout: 60_000 })
+  await send("gioco-nuovo.zip")
+  await admin.getByText("Versione 9.9.9").waitFor({ timeout: 120_000 })
+  check(true, "un gioco più nuovo si carica dal pannello, e vale lui")
+  await shot(admin, "43-gioco-piu-nuovo")
+  await admin.goto(site)
+  await admin.getByRole("button", { name: "Scarica per Windows" }).click()
+  await admin.getByText("Questo gioco non apre questa mappa").waitFor()
+  check(true, "se gioco e mappa non vanno d'accordo, si dice")
+  await admin.waitForTimeout(700)
+  await shot(admin, "44-non-vanno-d-accordo")
 
   // ---- e si torna indietro, poi di nuovo avanti
   await admin.goto(`${site}/admin#mappa`)

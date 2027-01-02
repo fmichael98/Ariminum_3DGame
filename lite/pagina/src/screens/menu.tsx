@@ -6,11 +6,12 @@ import type { Engine, Play, State } from "@/game/engine"
 import { api, type Me } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { Credits } from "@/screens/credits"
+import { Downloads } from "@/screens/downloads"
 import { Preferences } from "@/screens/preferences"
 
 const PLAYS: { play: Play; name: string; words: string; icon: LucideIcon }[] = [
   { play: "esplora", name: "Esplora", words: "A piedi per le strade, o in volo sopra i tetti.", icon: FootprintsIcon },
-  { play: "guida", name: "Guida libera", words: "Un'auto e tutto il centro storico.", icon: CarIcon },
+  { play: "guida", name: "Guida libera", words: "Un'auto e tutto il centro storico. Anche col controller.", icon: CarIcon },
   { play: "bersagli", name: "Bersagli", words: "Un minuto contro le sagome: conta la mira.", icon: CrosshairIcon },
 ]
 
@@ -26,8 +27,14 @@ export function Menu({ engine, state }: { engine: Engine; state: State }) {
     api<Me>("/api/me").then(setMe, () => undefined)
   }, [])
   const spot = spots.find((one) => one.name === name) ?? spots.find((one) => one.name === FIRST) ?? spots[0]
+  // what is chosen is made ready while one is still choosing
+  const chosen = spot?.name
+  useEffect(() => {
+    if (spot) void engine.propose(play, spot)
+    // a spot is the same as long as its name is
+  }, [engine, play, chosen])
   return (
-    <main className="pointer-events-auto h-full overflow-y-auto bg-background">
+    <main data-page className="pointer-events-auto h-full overflow-y-auto bg-background">
       <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col justify-center gap-8 px-6 py-10">
         <header>
           <h1 className="text-5xl font-semibold tracking-tight">Ariminum</h1>
@@ -72,9 +79,12 @@ export function Menu({ engine, state }: { engine: Engine; state: State }) {
               </SelectContent>
             </Select>
           </div>
-          <Button size="lg" className="px-10" disabled={!spot} onClick={() => spot && void engine.play(play, spot)}>
+          <Button autoFocus size="lg" className="px-10" disabled={!spot} onClick={() => spot && void engine.play(play, spot)}>
             Gioca
           </Button>
+          <div className="sm:ml-auto">
+            <Downloads admin={me?.admin ?? false} />
+          </div>
         </section>
 
         <section className="rounded-xl border p-5">

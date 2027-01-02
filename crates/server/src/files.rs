@@ -102,6 +102,18 @@ pub fn open(root: &Path, name: &str) -> std::io::Result<Option<Found>> {
     }
 }
 
+/// Opens a file as it is, compressed or not.
+pub fn open_whole(path: &Path) -> std::io::Result<Option<Found>> {
+    let (root, name) = (
+        path.parent(),
+        path.file_name().and_then(|name| name.to_str()),
+    );
+    match (root, name) {
+        (Some(root), Some(name)) => open_as(root, name, false),
+        _ => Ok(None),
+    }
+}
+
 fn open_as(root: &Path, name: &str, packed: bool) -> std::io::Result<Option<Found>> {
     let file = match File::open(root.join(name)) {
         Ok(file) => file,

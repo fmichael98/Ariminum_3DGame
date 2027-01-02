@@ -1,4 +1,4 @@
-# 0008 — Ariminum nel browser: nucleo in WebAssembly, disegno con three.js
+# 0010 — Ariminum nel browser: nucleo in WebAssembly, disegno con three.js
 
 **1/1/2027.** Proposta, con la prova più piccola che funziona (il numero 0007 è
 del corpo dell'auto, nel ramo della issue 34).
@@ -115,7 +115,67 @@ giorno del pacchetto: nel dubbio vince ciò che ha caricato l'autore. Se una
 versione nuova cambia il formato delle zone, quelle caricate vanno ricaricate: il
 pannello lo dice.
 
+## Guida nuova, avvio veloce, cose da scaricare (versione 0.3.0, 2/1/2027)
+
+- **La camera dell'auto è quella del nucleo** (`game_app::chase`): prima la pagina
+  ne aveva una sua, con i numeri copiati. I comandi sono dodici numeri invece di
+  otto: gas e freno sono due, o la sgommata non si può chiedere.
+- **Menu subito** ([ADR 0008](0008-si-gioca-mentre-la-citta-arriva.md)): la pagina
+  legge l'indice e mostra il menu; il resto arriva dietro, prima le zone intorno al
+  luogo scelto. Il formato delle zone è sempre il primo: le mappe caricate restano.
+- **Una mappa larga**: la preparazione non tiene più insieme il file della città e i
+  triangoli per i colpi; le regole lasciano le zone oltre 700 metri; gli alberi si
+  piantano uno per uno solo vicino.
+- **Il gioco per Windows sta nello zip dell'app** (52 MB su 150). La mappa da scaricare
+  è il pacchetto che ha mandato chi amministra, tenuto com'era: rifarlo da quella
+  preparata non si può, e offrire quella preparata ingannerebbe.
+- **Il server non apre zip**: anche del gioco per Windows dice `cuoci --gioco` che cos'è.
+  I download vanno in un filo loro, al massimo otto, e danno la precedenza alle zone.
+- **Un download solo, con la mappa già al suo posto**: scartato. Andrebbe composto uno
+  zip nuovo di 200–400 MB, sul disco o al volo riscrivendo ogni voce.
+
 ## Misure
+
+### 0.2.0 e 0.3.0 a confronto
+
+Stessa macchina (2 processori, 8 GB, senza scheda video), stessa mappa `857032a`,
+grafica Media, piazza Tre Martiri, 960×540. Dove ci sono due numeri, sono giri diversi.
+
+| | 0.2.0 | 0.3.0 |
+|---|---|---|
+| Il menu compare dopo | quando è arrivato tutto il necessario | 0,05–0,1 s |
+| Scaricato quando si comincia, a piedi / in auto | 14,2–14,7 / 15,5–15,9 MB | 14,4–14,6 / 16,2–16,3 MB |
+| Scaricato quando intorno c'è tutto | 45,7 MB | 46,4 MB |
+| Nucleo in WebAssembly, compresso | 145 KB | 895 KB (Rapier) |
+| Triangoli, a piedi / in auto | 0,86 / 1,03 milioni | 0,86 / 1,03 milioni |
+| Memoria di tutto il browser, a piedi / in auto | 825–875 / 893–925 MB | 834–869 / 913–936 MB |
+| Un passo delle regole, a piedi / in auto | 0,03 / 0,06 ms | 0,04 / 0,5 ms |
+| Preparare la mappa intera | 38 s, 0,99 GB | 31 s, 0,69 GB |
+| Zip | 97 MB | 150 MB, col gioco per Windows |
+
+Il passo in auto costa otto volte tanto perché l'auto adesso è un corpo vero: è il 3%
+di un fotogramma a 60 al secondo. I 750 KB in più sono quasi tutti Rapier.
+
+### Una finta Rimini larga
+
+Il centro ripetuto (`lite/prova/finta_larga.py`): 15 milioni di triangoli, `citta.glb` di
+1,1 GB, 60 mila alberi, 225 mila ostacoli, zip di 385 MB dentro un altro zip. Caricata
+dal pannello, stessa macchina:
+
+| | 0.2.0 | 0.3.0 |
+|---|---|---|
+| Preparazione | 2,1 GB di memoria (14 milioni di triangoli) | 66 s, 1,5 GB |
+| Memoria che chiede libera prima di cominciare | 3,3 GB | 1,6 GB |
+| Spazio sul server | 290 MB | 290, più i 385 dell'originale |
+| Si gioca dopo | 1,9–2,2 s | 1,1–2,0 s |
+| Memoria del browser, a piedi / in auto | 1.185 / 1.205 MB | 1.100 / 1.200 MB |
+| Triangoli, a piedi / in auto | 1,8 / 2,2 milioni | 1,8 / 2,1 milioni |
+
+I triangoli sono il doppio del normale perché la finta pianta tutti gli alberi in tre
+centri: in una vera sono sparsi. L'obiettivo di 1 GB, con una mappa così, non si
+raggiunge. La vera Rimini larga non è stata provata.
+
+### 0.1.0 e 0.2.0
 
 1/1/2027, mappa `857032a`, grafica Media, piazza Tre Martiri, 1280×720. Macchina
 di GitHub **senza scheda video** (disegna il processore), zip installato con

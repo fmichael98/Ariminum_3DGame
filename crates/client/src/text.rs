@@ -1,5 +1,6 @@
 //! Every word the player reads.
 
+use game_app::domain::car::Tyres;
 use game_app::domain::event::{PLAYER, Who};
 use game_app::domain::mind::Level;
 use game_app::domain::range::{Phase, Score};
@@ -14,10 +15,10 @@ pub const TITLE: &str = "ARIMINUM";
 pub const SUBTITLE: &str = "Rimini, centro storico";
 /// The first thing said while waiting.
 pub const STARTING: &str = "Un momento…";
-/// While arenas are looked for.
-pub const LAYING: &str = "Cerco dove si può giocare…";
-/// While meshes and pictures are handed to the renderer.
+/// While the pieces of the city are prepared.
 pub const DRESSING: &str = "Vesto la città…";
+/// While one waits for what is around the place where one begins.
+pub const WAITING: &str = "Un momento: si comincia appena la zona è pronta";
 /// The licence of the map asks for this line.
 pub const CREDIT: &str = "Mappa © OpenStreetMap contributors (ODbL) · rilievi: Regione Emilia-Romagna (CC BY 4.0) · catasto: Agenzia delle Entrate (CC BY 4.0) · texture: Poly Haven (CC0)";
 /// When the city cannot be shown.
@@ -29,7 +30,7 @@ pub const PAUSED: &str = "PAUSA";
 /// Title of the page with the sources.
 pub const CREDITS: &str = "CREDITI";
 /// What is not of the map and not ours.
-pub const OUR_CREDITS: &str = "Figure e animazioni: Quaternius, Universal Animation Library (CC0)\nAuto: «Toyota RAV4 5door 2000» di Nieve5677, sketchfab.com/iori308408 (CC BY 4.0), alleggerita e modificata\nPassi e colpi: Kenney, Impact Sounds (CC0)\nCaratteri: Barlow, The Barlow Project Authors (SIL Open Font License)\nMotore: Bevy (MIT / Apache 2.0)\nSuoni del motore: Stunt Rally, di CryHam (CC BY 4.0); Iwan «qubodup» Gabovitch (GPL); scarichi di engine-sim, di Ange Yaghi (MIT); rielaborati\nArmi, spari, luci e regole sono fatti per questo gioco. Fatti e persone sono inventati.";
+pub const OUR_CREDITS: &str = "Figure e animazioni: Quaternius, Universal Animation Library (CC0)\nAuto: «Toyota RAV4 5door 2000» di Nieve5677, sketchfab.com/iori308408 (CC BY 4.0), alleggerita e modificata\nPassi e colpi: Kenney, Impact Sounds (CC0)\nCaratteri: Barlow, The Barlow Project Authors (SIL Open Font License)\nMotore: Bevy (MIT / Apache 2.0) · contatti dell'auto: Rapier, di Dimforge (Apache 2.0)\nSuoni del motore: Stunt Rally, di CryHam (CC BY 4.0); Iwan «qubodup» Gabovitch (GPL); scarichi di engine-sim, di Ange Yaghi (MIT); rielaborati\nArmi, spari, luci e regole sono fatti per questo gioco. Fatti e persone sono inventati.";
 /// The keys everybody has, shown at the start: the key, and what it does.
 pub const KEYS: [(&str, &str); 14] = [
     ("W A S D", "muovi"),
@@ -48,24 +49,27 @@ pub const KEYS: [(&str, &str); 14] = [
     ("Esc", "pausa"),
 ];
 /// Those of the car, on the keyboard and on an Xbox pad.
-pub const DRIVE_KEYS: [(&str, &str); 12] = [
+pub const DRIVE_KEYS: [(&str, &str); 15] = [
     ("W  ·  RT", "gas"),
     ("S  ·  LT", "freno, retromarcia"),
+    ("W + S  ·  RT + LT", "sgommata"),
     ("A D  ·  LS", "sterzo"),
-    ("Spazio  ·  A", "freno a mano"),
+    ("Spazio  ·  A, RB", "freno a mano"),
+    ("Maiusc Ctrl  ·  LS", "in volo: muso giù, su"),
     ("Mouse  ·  RS", "guardati intorno"),
+    ("X  ·  R3", "guarda dietro (tieni premuto)"),
     ("C  ·  Y", "visuale"),
     ("F  ·  X", "fari"),
     ("N  ·  croce su", "suono del motore"),
-    ("R  ·  B", "torna in strada"),
+    ("R  ·  B", "rimetti in strada"),
     ("M  ·  View", "mappa (tieni premuto)"),
     ("F3", "numeri"),
     ("Esc  ·  Menu", "pausa"),
 ];
+/// The car lies on a side or on its roof.
+pub const OVER: &str = "R  ·  B  rimetti in strada, o dondola con lo sterzo";
 /// Those of the range.
 pub const RANGE_KEYS: [(&str, &str); 2] = [("E", "inizia la prova"), ("T", "torna al poligono")];
-/// When the chart of the city could not be drawn.
-pub const NO_CHART: &str = "Non riesco a disegnare la pianta della città";
 /// Going down.
 pub const DOWN: &str = "A TERRA";
 /// Out of the arena.
@@ -112,6 +116,8 @@ pub mod menu {
     pub const VOLUME: &str = "Volume";
     /// The voice of the engine.
     pub const MOTOR: &str = "Suono del motore";
+    /// How the tyres of the car hold in a bend.
+    pub const TYRES: &str = "Tenuta in curva";
     /// Rendering quality.
     pub const QUALITY: &str = "Grafica";
     /// How many pixels are drawn.
@@ -187,6 +193,14 @@ pub fn pixels(pixels: Pixels) -> String {
     match pixels {
         Pixels::Auto => "Automatica".to_owned(),
         Pixels::Part(part) => format!("{part}%"),
+    }
+}
+
+/// How the tyres hold.
+pub fn tyres(tyres: Tyres) -> &'static str {
+    match tyres {
+        Tyres::Generous => "Generosa",
+        Tyres::Real => "Vera",
     }
 }
 
@@ -286,9 +300,13 @@ pub fn clock(seconds: f32) -> String {
 pub fn stage(stage: Stage) -> &'static str {
     match stage {
         Stage::Reading => "Leggo la mappa…",
-        Stage::Pictures => "Preparo i materiali…",
         Stage::Sorting => "Preparo muri e strade per i colpi…",
     }
+}
+
+/// How much of the city has been dressed, from 0 to 1.
+pub fn dressed(part: f32) -> String {
+    format!("Vesto la città: {:.0}%", (part * 100.0).floor())
 }
 
 /// The name of a gun.

@@ -19,7 +19,7 @@ controlla a ogni CI con la tabella in `xtask/src/main.rs`.
 | Crate | Che cosa fa | Che cosa NON sa |
 |---|---|---|
 | `game-domain` | movimento, colpi, armi, poligono, scontro, avversari, auto, strade, materie | file, motore, rete, orologio |
-| `game-app` | `Session` (la partita), `settings` (le scelte di chi gioca), le porte `CitySource` (da dove viene la città) e `Drawer` (dove restano le scelte), `scenery` (ciò che si disegna, in numeri) | glTF, Bevy |
+| `game-app` | `Session` (la partita), `settings` (le scelte di chi gioca), le porte `CitySource` (da dove viene la città), `Gallery` (le sue immagini, una alla volta), `Drawer` (dove restano le scelte) e `Larder` (dove resta ciò che si è calcolato), `scenery` (ciò che si disegna, in numeri) | glTF, Bevy |
 | `game-map` | legge il pacchetto della mappa e dà `World` + `Scenery` | Bevy |
 | `game-client` | finestra, luce, arma in mano, effetti, suoni, scritte | il formato della mappa |
 | `game` (radice) | riga di comando, mette insieme `game-map` e `game-client` | tutto il resto |
@@ -34,7 +34,7 @@ le regole: vedi `docs/adr/0001-bevy.md`.
 
 La pagina della versione leggera (`lite/pagina`, TypeScript) sta fuori dalla
 tabella: parla solo con `game-browser`. Come si fa e come si prova:
-[`LITE.md`](LITE.md); perché così: `docs/adr/0008-ariminum-nel-browser.md`.
+[`LITE.md`](LITE.md); perché così: `docs/adr/0010-ariminum-nel-browser.md`.
 
 ## La città, due volte
 
@@ -85,28 +85,33 @@ sono la **stessa cosa**: un avversario (`mind::Mind`) non sposta il corpo e non
 decide se colpisce, **preme i tasti** (`Moves`, `Hands`) dello stesso corpo.
 Sbaglia perché la mano gli trema, si stanca di stare fermo, sente gli spari.
 I percorsi (`nav::Footpaths`) si camminano una volta per arena, con le stesse
-regole di un corpo; quelli di tutta la città (2,7 milioni di punti, una decina
-di secondi su un core) si camminano una volta sola, mentre la città si
-carica, e si passano a ogni partita senza confini.
+regole di un corpo. Senza confini se ne camminano 150 metri intorno a chi
+gioca, e altri man mano che va avanti, un riquadro alla volta: a pezzi o tutta
+insieme, la rete è la stessa.
 
 Ordine di un passo di `Skirmish`: le menti decidono, tutti si muovono, poi i
 colpi, tutti insieme; poi chi torna, poi l'orologio.
 
 ## L'auto
 
-`car::Car` è un corpo rigido su quattro molle, con le gomme divise fra i due
-assi: il peso passa avanti frenando e indietro accelerando, una gomma che
-spinge tiene meno di lato. Sa dove poggia da `walkable` e contro che cosa
-sbatte dagli stessi ostacoli di chi cammina. `drive::Drive` ci mette intorno
+`car::Car` è un corpo vero, libero di girarsi in ogni modo (`around::Mass`), su
+quattro molle che seguono il suolo (`car/springs`) e spinto da gomme, motore e
+freni (`car/tyres`). Che cosa tocca la carrozzeria lo risolve Rapier, che della
+città riceve solo i quadrati di 8 metri intorno all'auto (`around::Around`) e
+sta in un file solo, `around/solids.rs` ([ADR 0007](adr/0007-il-corpo-dell-auto.md)).
+Con quali numeri, e perché: [`GUIDA.md`](GUIDA.md). `drive::Drive` ci mette intorno
 la città: da quale strada si parte (`streets`), chi finisce nel fiume, chi
 chiede di tornare in strada. Tastiera e controller diventano gli stessi
 `Pedals`; la guida automatica pure, e serve per le prove.
 
 ## Le schermate del client
 
-`Screen`: `Loading` → `Menu` ⇄ `Playing`. Ciò che è di una partita ha
-`DespawnOnExit(Screen::Playing)`; ciò che è della città (mesh, lampioni, suoni)
-si prepara una volta, a `OnExit(Screen::Loading)`. Le scelte stanno in
+`Screen`: `Loading` → `Menu` ⇄ `Playing`. `Loading` dura finché non si sa che
+mappa è: la città si prepara dietro il menu, e anche mentre si gioca
+([ADR 0008](adr/0008-si-gioca-mentre-la-citta-arriva.md)). Chi ha bisogno di
+`Town` può non trovarla ancora. `loading.rs` ha i fili che lavorano, `city.rs`
+veste i pezzi e li consegna, `start.rs` fa entrare quando intorno c'è tutto.
+Ciò che è di una partita ha `DespawnOnExit(Screen::Playing)`. Le scelte stanno in
 `Choices`: chi ne dipende (ora, grafica, volume) se ne accorge da solo, anche a
 partita in corso.
 

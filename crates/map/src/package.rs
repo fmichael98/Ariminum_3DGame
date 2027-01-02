@@ -2,19 +2,25 @@
 
 use std::path::{Path, PathBuf};
 
-use game_app::ports::{City, CitySource, Origin, SourceError, Stage};
+use game_app::kept;
+use game_app::ports::{City, CitySource, Glimpse, Origin, SourceError, Stage};
 use game_app::scenery::Scenery;
-use game_domain::solid::Solid;
+use game_domain::solid::{Block, Solid};
 use game_domain::world::World;
 use serde::Deserialize;
 
-use crate::glb::{self, Glb, GlbError};
+use crate::glb::{self, Glb, GlbError, Pictures};
+use crate::lights;
+use crate::places::{self, Places};
 use crate::walk::{self, WalkError};
-use crate::{lights, places};
 
 /// The version of the format we read. A larger one may mean other things
 /// with the same names: it is refused, not guessed.
 pub const FORMAT: u32 = 1;
+/// The files that are named more than once.
+const SHEET: &str = "pacchetto.json";
+const PLACES: &str = "luoghi.json";
+const CITY: &str = "citta.glb";
 /// Where the far crowns take over, when the package does not say.
 const FAR_FROM: f32 = 80.0;
 
@@ -75,7 +81,7 @@ pub struct Package(pub PathBuf);
 impl Package {
     /// Whether a folder looks like a package: it has its sheet.
     pub fn is_in(folder: &Path) -> bool {
-        folder.join("pacchetto.json").is_file()
+        folder.join(SHEET).is_file()
     }
 
     fn file(&self, name: &str) -> Result<Vec<u8>, PackageError> {
@@ -83,30 +89,72 @@ impl Package {
         std::fs::read(&file).map_err(|problem| PackageError::File { file, problem })
     }
 
-    fn drawn(&self, file: &'static str) -> Result<Glb, PackageError> {
-        Glb::open(self.file(file)?).map_err(|problem| PackageError::Drawn { file, problem })
+    fn sheet(&self) -> Result<(Sheet, Vec<u8>), PackageError> {
+        let text = self.file(SHEET)?;
+        let sheet: Sheet = serde_json::from_slice(&text).map_err(table(SHEET))?;
+        if sheet.formato != FORMAT {
+            return Err(PackageError::Format(sheet.formato));
+        }
+        Ok((sheet, text))
+    }
+
+    /// The little one can say at once.
+    pub fn look(&self) -> Result<Glimpse, PackageError> {
+        let (sheet, text) = self.sheet()?;
+        let told = places::read(&self.file(PLACES)?).map_err(table(PLACES))?;
+        // The sheet has the prints of every file; and how long the city is,
+        // for who puts another in the folder and leaves the old sheet.
+        let size = std::fs::metadata(self.0.join(CITY)).map_or(0, |about| about.len());
+        let credits = String::from_utf8_lossy(&self.file("CREDITI.md")?).into_owned();
+        Ok(Glimpse {
+            mark: format!("{:016x}{size:x}", kept::sum(&text)),
+            places: told.places,
+            start: told.start,
+            origin: Origin {
+                commit: sheet.commit,
+                date: sheet.data,
+                credits,
+            },
+        })
     }
 
     /// Reads everything.
     pub fn read(&self, say: &mut dyn FnMut(Stage)) -> Result<City, PackageError> {
-        const CITY: &str = "citta.glb";
-        let table = |file| move |problem| PackageError::Table { file, problem };
-        let drawn = |problem| PackageError::Drawn {
-            file: CITY,
-            problem,
-        };
-
         say(Stage::Reading);
-        let sheet: Sheet = serde_json::from_slice(&self.file("pacchetto.json")?)
-            .map_err(table("pacchetto.json"))?;
-        if sheet.formato != FORMAT {
-            return Err(PackageError::Format(sheet.formato));
-        }
-        let told = places::read(&self.file("luoghi.json")?).map_err(table("luoghi.json"))?;
-        let walkable = walk::read(&self.file("camminabile.json")?)?;
-        let city = self.drawn(CITY)?;
+        self.sheet()?;
+        // What does not depend on the rest is read meanwhile.
+        std::thread::scope(|scope| {
+            let walkable = scope.spawn(|| -> Result<_, PackageError> {
+                Ok(walk::read(&self.file("camminabile.json")?)?)
+            });
+            let told = places::read(&self.file(PLACES)?).map_err(table(PLACES))?;
+            let (scenery, blocks, gallery) = self.drawn(&told, say)?;
+            let walkable = match walkable.join() {
+                Ok(walkable) => walkable?,
+                Err(panic) => std::panic::resume_unwind(panic),
+            };
+            let solid = Solid::new(blocks);
+            Ok(City {
+                world: World::new(walkable, solid, told.places, told.start)
+                    .with_streets(told.streets),
+                scenery,
+                gallery: Box::new(gallery),
+            })
+        })
+    }
+
+    /// The city to be seen, and what of it stops a shot.
+    fn drawn(
+        &self,
+        told: &Places,
+        say: &mut dyn FnMut(Stage),
+    ) -> Result<(Scenery, Vec<Block>, Pictures), PackageError> {
+        let fault = |file| move |problem| PackageError::Drawn { file, problem };
+        let bytes = self.file(CITY)?;
+        let city = Glb::open(&bytes).map_err(fault(CITY))?;
         // The far crowns are a help, not a need.
-        let far = self.drawn("alberi_lontani.glb").ok();
+        let far = self.file("alberi_lontani.glb").unwrap_or_default();
+        let far = Glb::open(&far).ok();
         let far_from = self
             .file("alberi.json")
             .ok()
@@ -118,39 +166,38 @@ impl Package {
             Ok(text) => lights::read(&text).map_err(table("luci.json"))?,
             Err(_) => Vec::new(),
         };
-        let pieces = city.pieces().map_err(drawn)?;
-        let (crowns, trees) = glb::crowns(&city, far.as_ref()).map_err(drawn)?;
-
-        say(Stage::Pictures);
+        let pieces = city.pieces().map_err(fault(CITY))?;
+        let (crowns, trees) = glb::crowns(&city, far.as_ref()).map_err(fault(CITY))?;
         let surfaces = city.surfaces();
-        let pictures = city.pictures(&surfaces).map_err(drawn)?;
+        let gallery = city.pictures(&surfaces).map_err(fault(CITY))?;
 
         say(Stage::Sorting);
-        let solid = Solid::new(glb::blocks(&pieces, &surfaces, told.bounds).map_err(drawn)?);
-        let credits = String::from_utf8_lossy(&self.file("CREDITI.md")?).into_owned();
-        Ok(City {
-            world: World::new(walkable, solid, told.places, told.start).with_streets(told.streets),
-            scenery: Scenery {
-                pieces: pieces.into_iter().map(|(_, piece)| piece).collect(),
-                leaves: city.leaves(),
-                surfaces,
-                pictures,
-                crowns,
-                trees,
-                far_from,
-                lamps,
-                towards_sun: told.towards_sun,
-            },
-            origin: Origin {
-                commit: sheet.commit,
-                date: sheet.data,
-                credits,
-            },
-        })
+        let blocks = glb::blocks(&pieces, &surfaces, told.bounds).map_err(fault(CITY))?;
+        let scenery = Scenery {
+            pieces: pieces.into_iter().map(|(_, piece)| piece).collect(),
+            leaves: city.leaves(),
+            surfaces,
+            crowns,
+            trees,
+            far_from,
+            lamps,
+            towards_sun: told.towards_sun,
+        };
+        Ok((scenery, blocks, gallery))
     }
 }
 
+/// How a table that cannot be read is told.
+fn table(file: &'static str) -> impl Fn(serde_json::Error) -> PackageError {
+    move |problem| PackageError::Table { file, problem }
+}
+
 impl CitySource for Package {
+    fn glimpse(&self) -> Result<Glimpse, SourceError> {
+        self.look()
+            .map_err(|problem| SourceError(problem.to_string()))
+    }
+
     fn load(&self, say: &mut dyn FnMut(Stage)) -> Result<City, SourceError> {
         self.read(say)
             .map_err(|problem| SourceError(problem.to_string()))

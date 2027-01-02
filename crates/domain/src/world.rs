@@ -102,6 +102,12 @@ impl World {
         self.solid.add(block);
     }
 
+    /// Lets go of a part of the drawn things, far from who plays: it can come
+    /// back with [`grow`](Self::grow).
+    pub fn forget(&mut self, part: u32) {
+        self.solid.forget(part);
+    }
+
     /// The streets.
     pub fn streets(&self) -> &Streets {
         &self.streets
@@ -175,6 +181,15 @@ impl World {
         };
         let least = floor.height.max(ground + ON_A_THING);
         self.thing_under(at, feet + climbs, least).unwrap_or(floor)
+    }
+
+    /// What a wheel rolls on that stands at this height and gets on things up
+    /// to `climb` higher: the ground and its floors, and what is drawn on
+    /// them, kerbs, steps, edges of flower beds, low walls.
+    pub fn rolled(&self, at: Vec2, from: f32, climb: f32) -> Footing {
+        let floor = self.footing(at, from + climb - STEP_RISE);
+        self.thing_under(at, from + climb, floor.height + 0.03)
+            .unwrap_or(floor)
     }
 
     /// Where a body that goes from one point to another at this height ends:
@@ -304,6 +319,18 @@ mod tests {
         assert_eq!(world.stance(block, 1.0).height, fixtures::BLOCK_TOP);
         // A car stays on the road.
         assert_eq!(world.footing(roof, 12.0).height, 0.0);
+    }
+
+    #[test]
+    fn a_wheel_gets_on_what_is_low_enough() {
+        let world = fixtures::world();
+        let block = fixtures::BLOCK_AT;
+        assert_eq!(world.rolled(block, 0.0, 0.4).height, 0.0, "too high");
+        let on = world.rolled(block, 0.5, 0.4);
+        assert_eq!((on.height, on.matter), (fixtures::BLOCK_TOP, Matter::Stone));
+        let second = fixtures::STEPS_AT + Vec2::X;
+        assert_eq!(world.rolled(second, 0.0, 0.4).height, 0.0);
+        assert_eq!(world.rolled(second, 0.25, 0.4).height, 0.5);
     }
 
     #[test]

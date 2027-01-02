@@ -14,6 +14,8 @@ pub struct Card {
     pub date: String,
     /// The version of the files it was prepared in.
     pub version: u32,
+    /// The version of the package it was prepared from.
+    pub package: u32,
     /// Its zones.
     pub zones: usize,
     /// Bytes on the disk.
@@ -171,6 +173,7 @@ mod tests {
             commit: format!("c{date}"),
             date: date.to_owned(),
             version: 1,
+            package: 1,
             zones: 168,
             bytes: 90_000_000,
         }

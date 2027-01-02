@@ -31,6 +31,9 @@ ariminum-core = { path = "crates/server-core" }
 glam = { version = "0.33", default-features = false, features = ["std", "libm"] }
 libm = "0.2"
 thiserror = "2"
+# Contacts of the body of a car, and nothing else (docs/adr/0007). Without
+# threads, and with the same numbers on every machine.
+rapier3d = { version = "0.36.1", default-features = false, features = ["dim3", "f32", "std", "enhanced-determinism"] }
 
 # --- adapter dependencies --------------------------------------------------
 serde = { version = "1", features = ["derive"] }
@@ -51,7 +54,7 @@ bevy = { version = "0.20.1", default-features = false, features = [
 ] }
 
 
-# --- the light edition for a browser (docs/adr/0008) -----------------------
+# --- the light edition for a browser (docs/adr/0010) -----------------------
 # The version of `wasm-bindgen` is also the one of its tool: lite/wasm.sh.
 wasm-bindgen = "0.2"
 # The little server: HTTP without a runtime, the password, the signed session.

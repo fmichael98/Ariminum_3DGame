@@ -20,14 +20,14 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
 };
-use bevy::tasks::ComputeTaskPool;
 use game_app::domain::math::to_world;
 use game_app::domain::world::PlaceKind;
+use game_app::parallel;
 use game_app::scenery::{Beam, Lamp};
 
 use crate::city::{CityPiece, TowardsSun};
 use crate::config::{Choices, Hour, Quality};
-use crate::flow::{Screen, Step, Town};
+use crate::flow::{Step, Town};
 use crate::scene::{self, Sun};
 
 /// The exposure of a street at night.
@@ -56,7 +56,7 @@ pub struct NightSky {
 }
 
 /// The pictures of the night sky, painted while the city is prepared.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct PaintedSky {
     seen: Image,
     felt: Image,
@@ -99,8 +99,8 @@ impl Plugin for NightPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Torch>()
             .add_systems(
-                OnExit(Screen::Loading),
-                (hang_lamps, floodlights, hold_torch).run_if(resource_exists::<Town>),
+                Update,
+                (hang_lamps, floodlights, hold_torch).run_if(resource_added::<Lamps>),
             )
             .add_systems(
                 Update,
@@ -228,26 +228,24 @@ fn direction(face: i32, u: f32, v: f32) -> Vec3 {
 }
 
 fn cube(size: u32, stars: bool) -> Image {
-    let rows: Vec<Vec<u8>> = ComputeTaskPool::get().scope(|scope| {
-        for face in 0..6 {
-            for band in 0..size / 16 {
-                scope.spawn(async move {
-                    let mut bytes = Vec::with_capacity((size * 16 * 4) as usize);
-                    for y in band * 16..(band + 1) * 16 {
-                        for x in 0..size {
-                            let part = |at: u32| (at as f32 + 0.5) / size as f32 * 2.0 - 1.0;
-                            let towards = direction(face, part(x), part(y));
-                            let mut light = sky(towards);
-                            if stars {
-                                light += star(face, x as i32, y as i32, towards);
-                            }
-                            bytes.extend(packed(light).to_le_bytes());
-                        }
-                    }
-                    bytes
-                });
+    let bands: Vec<(i32, u32)> = (0..6)
+        .flat_map(|face| (0..size / 16).map(move |band| (face, band)))
+        .collect();
+    // Not on the threads of the engine: somebody is already at the menu.
+    let rows = parallel::each(&bands, |(face, band)| {
+        let mut bytes = Vec::with_capacity((size * 16 * 4) as usize);
+        for y in band * 16..(band + 1) * 16 {
+            for x in 0..size {
+                let part = |at: u32| (at as f32 + 0.5) / size as f32 * 2.0 - 1.0;
+                let towards = direction(*face, part(x), part(y));
+                let mut light = sky(towards);
+                if stars {
+                    light += star(*face, x as i32, y as i32, towards);
+                }
+                bytes.extend(packed(light).to_le_bytes());
             }
         }
+        bytes
     });
     let mut image = Image::new(
         Extent3d {
@@ -485,16 +483,7 @@ fn dress_the_city(
         }
     }
     for (piece, mut range) in &mut pieces {
-        let farthest = match (piece, night) {
-            (CityPiece::Large, true) => 760.0,
-            (CityPiece::Large, false) => 30_000.0,
-            (CityPiece::Fine, true) => 230.0,
-            (CityPiece::Fine, false) => 420.0,
-        };
-        *range = VisibilityRange {
-            use_aabb: true,
-            ..VisibilityRange::abrupt(0.0, farthest)
-        };
+        *range = piece.seen(choices.0.hour);
     }
     for mut bulb in &mut bulbs {
         *bulb = lit_if(night);

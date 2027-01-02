@@ -1,6 +1,6 @@
 //! # game-browser
 //!
-//! Driving adapter: the game for a page of a browser (docs/adr/0008).
+//! Driving adapter: the game for a page of a browser (docs/adr/0010).
 //! Commands go in as numbers, what there is to see and hear comes out as
 //! JSON, and the steps are counted here. The rules are the same as ever;
 //! this crate has none of its own.
@@ -41,11 +41,22 @@ impl Ariminum {
         Ok(Self { play })
     }
 
-    /// Takes the file of a zone; gives how many triangles it has for the
-    /// shots.
+    /// Takes the file of a zone, that the page calls by a number; gives how
+    /// many triangles it has for the shots.
     #[wasm_bindgen(js_name = addZone)]
-    pub fn add_zone(&mut self, file: &[u8]) -> Result<usize, JsError> {
-        self.play.add_zone(file).map_err(words)
+    pub fn add_zone(&mut self, zone: u32, file: &[u8]) -> Result<usize, JsError> {
+        self.play.add_zone(zone, file).map_err(words)
+    }
+
+    /// Lets go of a zone that is far by now.
+    #[wasm_bindgen(js_name = dropZone)]
+    pub fn drop_zone(&mut self, zone: u32) {
+        self.play.drop_zone(zone);
+    }
+
+    /// How the tyres of the car hold: `generosa` or `vera`.
+    pub fn fit(&mut self, tyres: &str) -> Result<(), JsError> {
+        self.play.fit(tyres).map_err(words)
     }
 
     /// Begins a game: `poligono` or `guida`, at a named place.
@@ -67,16 +78,5 @@ impl Ariminum {
             || Ok(String::new()),
             |shown| serde_json::to_string(&shown).map_err(words),
         )
-    }
-
-    /// Which part of the way between two points of the world is free of
-    /// walls: for the eyes behind a car.
-    #[wasm_bindgen(js_name = freePart)]
-    pub fn free_part(&self, from: &[f32], to: &[f32]) -> f32 {
-        let point = |numbers: &[f32]| numbers.first_chunk::<3>().copied();
-        match (point(from), point(to)) {
-            (Some(from), Some(to)) => self.play.free_part(from.into(), to.into()),
-            _ => 1.0,
-        }
     }
 }

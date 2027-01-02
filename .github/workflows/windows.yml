@@ -33,6 +33,11 @@ jobs:
           cp target/dist/game.exe dist/Ariminum/Ariminum.exe
           cp -r assets dist/Ariminum/assets
           cp docs/PROVARE.md dist/Ariminum/LEGGIMI.txt
+          # che cos'è, per chi lo offre da scaricare (docs/LITE.md)
+          versione=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)
+          formato=$(sed -n 's/^pub const FORMAT: u32 = \([0-9]*\);/\1/p' crates/map/src/package.rs)
+          printf '{"versione":"%s","commit":"%s","data":"%s","formato_mappa":%s}\n' \
+            "$versione" "${GITHUB_SHA::7}" "$(date -u +%Y-%m-%dT%H:%M)" "$formato" | tee dist/Ariminum/versione.json
       - name: Mette la mappa accanto
         shell: bash
         env:

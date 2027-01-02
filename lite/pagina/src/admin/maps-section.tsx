@@ -1,12 +1,12 @@
-import { CircleAlertIcon, CircleCheckIcon, UploadIcon } from "lucide-react"
+import { CircleAlertIcon, CircleCheckIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Ask } from "@/admin/ask"
+import { Bar, Drop } from "@/admin/drop"
 import { useLast } from "@/admin/use-last"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Progress } from "@/components/ui/progress"
 import { Spinner } from "@/components/ui/spinner"
 import { api, day, errorText, type MapLine, type Maps, megabytes, send, type Work, when } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -102,7 +102,7 @@ export function MapsSection() {
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
-          <Drop disabled={busy || gone !== null} onFile={(file) => void take(file)} />
+          <Drop words="lo zip della mappa" disabled={busy || gone !== null} onFile={(file) => void take(file)} />
           <Going work={told.work} gone={gone} onStop={() => void stop()} />
           {told.free !== null && <p className="text-xs text-muted-foreground">Sul disco ci sono {megabytes(told.free)} liberi.</p>}
         </CardContent>
@@ -112,7 +112,7 @@ export function MapsSection() {
         <Card>
           <CardHeader>
             <CardTitle>Altre mappe</CardTitle>
-            <CardDescription>Di quelle caricate si tengono quella in uso e quella di prima.</CardDescription>
+            <CardDescription>Di quelle caricate si tengono quella in uso e quella di prima, ognuna col suo zip originale.</CardDescription>
           </CardHeader>
           <CardContent>
             <ul className="divide-y rounded-lg border">
@@ -155,50 +155,15 @@ function MapFacts({ map, large }: { map: MapLine; large?: boolean }) {
         pacchetto del {day(map.date)} · {map.zones} zone · {megabytes(map.bytes)}
         {map.sent !== null && ` · caricata il ${when(map.sent)}`}
       </p>
+      <p className="text-sm text-muted-foreground">
+        {map.original !== null
+          ? `Per Windows: l'originale si scarica, e occupa altri ${megabytes(map.original)}.`
+          : "Per Windows non si scarica: carica di nuovo la mappa per renderla scaricabile."}
+      </p>
       {!map.fits && (
         <p className="text-sm text-muted-foreground">È stata preparata per un'altra versione del gioco: carica di nuovo il suo zip.</p>
       )}
     </div>
-  )
-}
-
-function Drop({ disabled, onFile }: { disabled: boolean; onFile: (file: File) => void }) {
-  const [over, setOver] = useState(false)
-  return (
-    <label
-      className={cn(
-        "flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed p-8 text-center text-sm text-muted-foreground transition-colors hover:border-primary/60 hover:bg-accent/40 has-focus-visible:border-ring",
-        over && "border-primary bg-primary/10",
-        disabled && "pointer-events-none opacity-50",
-      )}
-      onDragOver={(event) => {
-        event.preventDefault()
-        setOver(true)
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(event) => {
-        event.preventDefault()
-        setOver(false)
-        const [file] = event.dataTransfer.files
-        if (file && !disabled) onFile(file)
-      }}
-    >
-      <UploadIcon className="size-6" />
-      <input
-        type="file"
-        accept=".zip"
-        disabled={disabled}
-        className="sr-only"
-        onChange={(event) => {
-          const file = event.target.files?.[0]
-          event.target.value = ""
-          if (file) onFile(file)
-        }}
-      />
-      <span>
-        Trascina qui lo zip della mappa, o <b className="text-foreground">sceglilo</b>
-      </span>
-    </label>
   )
 }
 
@@ -230,17 +195,3 @@ function Going({ work, gone, onStop }: { work: Work; gone: number | null; onStop
 }
 
 const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
-
-function Bar({ words, part, onStop }: { words: string; part: number | null; onStop: () => void }) {
-  return (
-    <div className="grid gap-2" role="status">
-      <div className="flex items-center justify-between gap-4 text-sm">
-        <span>{words}</span>
-        <Button size="sm" variant="ghost" onClick={onStop}>
-          Annulla
-        </Button>
-      </div>
-      <Progress value={part === null ? undefined : part * 100} className={cn(part === null && "animate-pulse")} />
-    </div>
-  )
-}

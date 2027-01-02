@@ -589,7 +589,7 @@ impl Voice<'_, '_, '_> {
                     self.near(takes, 0.9);
                 }
             }
-            DriveEvent::Back => self.near(&sounds.magazine_in, 0.3),
+            DriveEvent::Back | DriveEvent::Upright => self.near(&sounds.magazine_in, 0.3),
         }
     }
 

@@ -16,6 +16,8 @@ pub const STEP_RISE: f32 = 0.3;
 pub const TOE: f32 = 0.15;
 /// Side of the cells that file obstacles and floors, in metres.
 const CELL: f32 = 6.0;
+/// The same for the quays, that are long.
+const QUAY_CELL: f32 = 20.0;
 
 /// Why the data of the map are not a place to walk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -45,6 +47,8 @@ pub struct Terrain {
     rows: usize,
     heights: Vec<f32>,
     quays: Vec<Quay>,
+    /// Where the quays are: they are few, and asked for all the time.
+    quay_grid: Option<Grid>,
 }
 
 /// A stretch of ground lower than the lattice: triangles of (east, north, height).
@@ -82,6 +86,7 @@ impl Terrain {
             rows,
             heights,
             quays: Vec::new(),
+            quay_grid: None,
         })
     }
 
@@ -96,6 +101,8 @@ impl Terrain {
                 Area::around(points).map(|area| Quay { area, triangles })
             })
             .collect();
+        let areas: Vec<Area> = self.quays.iter().map(|quay| quay.area).collect();
+        self.quay_grid = (!areas.is_empty()).then(|| Grid::new(&areas, QUAY_CELL));
         self
     }
 
@@ -111,8 +118,10 @@ impl Terrain {
                 })
                 .flatten()
         };
-        self.quays
-            .iter()
+        // In the order of the map: where two overlap the first counts.
+        let here = Area { min: at, max: at };
+        let near = self.quay_grid.iter().flat_map(|grid| grid.near(here));
+        near.map(|index| &self.quays[index])
             .find_map(quay)
             .unwrap_or_else(|| self.lattice_at(at))
     }
@@ -261,6 +270,26 @@ impl Obstacle {
             && feet + STEP_RISE < self.top
             && self.foot < feet + stature.tall
     }
+}
+
+/// An upright stretch as it stands in the world: for who is not a body that
+/// walks, and goes against it in its own way.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Wall {
+    /// One end.
+    pub a: Vec2,
+    /// The other.
+    pub b: Vec2,
+    /// Unit normal towards the side one can stand on.
+    pub normal: Vec2,
+    /// Which sides one can stand on.
+    pub sides: Sides,
+    /// Where it begins above the sea; −∞ from the ground.
+    pub foot: f32,
+    /// Where it ends above the sea; +∞ never.
+    pub top: f32,
+    /// The lowest ground along it.
+    pub ground: f32,
 }
 
 /// How much room a body takes: its radius, where its feet are above the
@@ -452,6 +481,16 @@ impl Walkable {
             })
     }
 
+    /// Every surface there is at a point: the ground, then its floors.
+    pub fn supports(&self, at: Vec2) -> impl Iterator<Item = f32> + '_ {
+        let floors = self.floor_grid.near(Area { min: at, max: at });
+        let floors = floors
+            .map(|index| &self.floors[index])
+            .filter(move |floor| floor.holds(at))
+            .map(|floor| floor.level);
+        core::iter::once(self.terrain.height_at(at)).chain(floors)
+    }
+
     /// The highest surface at a point, whatever the height.
     pub fn top_support(&self, at: Vec2) -> Support {
         self.support(at, f32::MAX)
@@ -493,6 +532,39 @@ impl Walkable {
                 tell(freed - at);
             }
         }
+    }
+
+    /// What stands upright in an area, always in the same order; not what
+    /// gives way.
+    pub fn walls(&self, area: Area) -> impl Iterator<Item = Wall> + '_ {
+        let touches = move |one: &Obstacle| {
+            let (low, high) = (one.a.min(one.b), one.a.max(one.b));
+            low.cmple(area.max).all() && high.cmpge(area.min).all()
+        };
+        // A long one is in many cells: told once.
+        let mut near: Vec<usize> = self.obstacle_grid.near(area).collect();
+        near.sort_unstable();
+        near.dedup();
+        near.into_iter()
+            .map(|index| &self.obstacles[index])
+            .filter(move |one| one.against != Against::Nothing && touches(one))
+            .map(|one| {
+                let ground = self.terrain.height_at(one.a);
+                let ground = ground.min(self.terrain.height_at(one.b));
+                let from = match one.datum {
+                    Datum::Ground => ground,
+                    Datum::Sea => 0.0,
+                };
+                Wall {
+                    a: one.a,
+                    b: one.b,
+                    normal: one.normal,
+                    sides: one.sides,
+                    foot: one.foot + from,
+                    top: one.top + from,
+                    ground,
+                }
+            })
     }
 
     /// Whether a thing here brushes against a hedge.
@@ -625,6 +697,17 @@ mod tests {
         let parapet = fixtures::PARAPET_AT;
         assert!(!yard.has_room(parapet, BODY));
         assert!(yard.has_room(parapet, Stature { feet: 0.8, ..BODY }));
+    }
+
+    #[test]
+    fn walls_are_told_as_they_stand_in_the_world() {
+        let yard = fixtures::yard();
+        let around = |at: Vec2| yard.walls(Area::square(at, 1.0)).collect::<Vec<_>>();
+        let fence = around(fixtures::FENCE_AT);
+        assert_eq!((fence.len(), fence[0].top, fence[0].ground), (1, 2.5, 0.0));
+        assert_eq!(around(fixtures::ARCH_AT)[0].foot, 2.4);
+        assert_eq!(around(fixtures::HEDGE_AT), [], "a hedge gives way");
+        assert_eq!(around(Vec2::new(4.0, 0.0)), []);
     }
 
     #[test]

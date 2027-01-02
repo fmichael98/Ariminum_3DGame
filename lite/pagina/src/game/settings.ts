@@ -1,6 +1,7 @@
 // What the player chose, kept in the browser.
 
 import type { Reach } from "@/game/city"
+import type { Tyres } from "@/game/core"
 
 export type Quality = "bassa" | "media" | "alta"
 
@@ -10,11 +11,13 @@ export interface Settings {
   mouse: number
   /** how wide one sees from side to side, in degrees on a 16:9 screen */
   view: number
+  /** how the tyres of the car hold in a bend */
+  tyres: Tyres
   /** frames, memory: for who measures */
   numbers: boolean
 }
 
-export const USUAL: Settings = { quality: "media", mouse: 1, view: 90, numbers: false }
+export const USUAL: Settings = { quality: "media", mouse: 1, view: 90, tyres: "generosa", numbers: false }
 
 export interface Detail {
   reach: Reach
@@ -50,6 +53,7 @@ export function readSettings(): Settings {
     quality: kept.quality && kept.quality in DETAIL ? kept.quality : USUAL.quality,
     mouse: between(kept.mouse, 0.2, 4, USUAL.mouse),
     view: between(kept.view, 70, 110, USUAL.view),
+    tyres: kept.tyres === "vera" ? "vera" : USUAL.tyres,
     numbers: kept.numbers === true,
   }
 }

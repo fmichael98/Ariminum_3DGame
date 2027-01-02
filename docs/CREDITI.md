@@ -17,6 +17,7 @@ crediti della mappa li porta il pacchetto (`CREDITI.md`) e si mostrano interi.
 | Versione leggera: interfaccia | React, shadcn/ui, Radix UI, Sonner, Tailwind CSS | MIT | — |
 | Versione leggera: segni | Lucide | ISC | — |
 | Versione leggera: caratteri | Vercel, *Geist* | SIL OFL 1.1 | — |
+| Contatti dell'auto | [Rapier](https://rapier.rs), Dimforge | Apache 2.0 | — |
 | Città | [Rimini3D](https://github.com/fmichael98/Rimini3D): OpenStreetMap (ODbL), Regione Emilia-Romagna, Agenzia delle Entrate (CC BY 4.0), Poly Haven (CC0) | vedi il suo `CREDITI.md` | niente |
 
 Armi, mani, spari, luci, interfaccia e regole sono fatti per
