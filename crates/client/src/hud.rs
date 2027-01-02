@@ -1,5 +1,6 @@
 //! What is written over the city whatever is played: the cross, the rounds,
-//! the keys at the start; and the clock of the range. A match has its [`board`](crate::board).
+//! the guns, how fast one flies, the keys at the start; and the clock of the
+//! range. A match has its [`board`](crate::board).
 
 use bevy::diagnostic::{Diagnostic, DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::prelude::*;
@@ -8,12 +9,12 @@ use game_app::domain::fighter::Zone;
 use game_app::domain::range::{Phase, Range, RangeEvent};
 use game_app::domain::target::Part;
 use game_app::domain::weapon::{Doing, Gun};
-use game_app::session::Event;
+use game_app::session::{Event, Session as Game};
 
 use crate::canvas::Canvas;
 use crate::config::{Choices, ClientConfig};
 use crate::costs::{self, Work};
-use crate::flow::{Happened, Paused, Screen, Session, Step};
+use crate::flow::{Asked, Happened, Paused, Screen, Session, Step};
 use crate::input::Numbers;
 use crate::look::{Fonts, key_cap, palette, written};
 use crate::scene::field_of_view;
@@ -31,6 +32,8 @@ const SPRING: Vec2 = Vec2::new(250.0, 3.0);
 const SPRING_AT: Vec2 = Vec2::new(140.0, 58.0);
 /// How long it stays once it is whole again, in seconds.
 const SPRING_STAYS: f32 = 0.7;
+/// How wide a gun of the list is.
+const SLOT: f32 = 190.0;
 /// How long the sign of a hit lasts.
 const HIT_SECONDS: f32 = 0.22;
 
@@ -45,9 +48,19 @@ enum Line {
     Subline,
     Rounds,
     Magazine,
-    Gun(Gun),
+    /// The rounds of a gun of the list.
+    Left(Gun),
+    Flight,
     Numbers,
 }
+
+/// A gun of the list on the right, and its name there.
+#[derive(Component, Debug)]
+struct Slot(Gun);
+
+/// See [`Slot`].
+#[derive(Component, Debug)]
+struct Name(Gun);
 
 /// One of the four bars of the cross, or of the sign of a hit: which way it
 /// is from the middle.
@@ -96,6 +109,7 @@ impl Plugin for HudPlugin {
                 (
                     give_way,
                     write,
+                    hold.run_if(has_guns),
                     count_rounds,
                     hide_the_keys,
                     cross,
@@ -125,6 +139,10 @@ fn give_way(paused: Res<Paused>, mut overlays: Query<&mut Visibility, With<Overl
             Visibility::Inherited
         });
     }
+}
+
+fn has_guns(session: Option<Res<Session>>) -> bool {
+    session.is_some_and(|session| session.0.is_armed())
 }
 
 fn whole() -> Node {
@@ -164,7 +182,6 @@ fn spawn(
     config: Res<ClientConfig>,
 ) {
     let body = &fonts.body;
-    let range = session.0.range().is_some();
     let driving = session.0.drive().is_some();
     commands
         .spawn((DespawnOnExit(Screen::Playing), Overlay, whole()))
@@ -240,25 +257,144 @@ fn spawn(
                 },
                 children![(written(body, 18.0, palette::DUST, ""), Line::Numbers)],
             ));
-            if !driving {
+            if session.0.is_armed() {
                 magazine(screen, &fonts);
+                list_the_guns(screen, &fonts);
+            }
+            if !driving {
+                flight(screen, &fonts);
             }
             if config.capture.is_none() {
-                let keys: Vec<_> = match (range, driving) {
-                    (_, true) => text::DRIVE_KEYS.to_vec(),
-                    (true, _) => text::KEYS
-                        .iter()
-                        .chain(&text::RANGE_KEYS)
-                        .copied()
-                        .collect(),
-                    _ => text::KEYS.to_vec(),
-                };
-                lay_the_keys(screen, &fonts, &keys);
+                lay_the_keys(screen, &fonts, &keys_of(&session.0));
             }
         });
 }
 
-/// The rounds, one by one and as a number, and the two guns.
+/// How fast one flies, while one does.
+fn flight(screen: &mut ChildSpawnerCommands<'_>, fonts: &Fonts) {
+    screen.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            top: percent(78),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        children![(
+            written(&fonts.bold, 24.0, palette::AMBER, ""),
+            Line::Flight,
+            Node {
+                padding: UiRect::axes(px(14), px(3)),
+                border_radius: BorderRadius::all(px(7)),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+        )],
+    ));
+}
+
+/// The keys of what is played.
+fn keys_of(game: &Game) -> Vec<(&'static str, &'static str)> {
+    if game.drive().is_some() {
+        return text::DRIVE_KEYS.to_vec();
+    }
+    let guns = game.is_armed().then_some(&text::GUN_KEYS[..]);
+    let own = if game.range().is_some() {
+        &text::RANGE_KEYS[..]
+    } else if game.skirmish().is_some() {
+        &text::MATCH_KEYS[..]
+    } else {
+        &text::WALK_KEYS[..]
+    };
+    let guns = guns.unwrap_or_default();
+    [guns, own, &text::KEYS[..]].concat()
+}
+
+/// Every gun one has, one under the other: its key, its name, its rounds. The
+/// one in the hands stands out.
+fn list_the_guns(screen: &mut ChildSpawnerCommands<'_>, fonts: &Fonts) {
+    screen
+        .spawn(Node {
+            position_type: PositionType::Absolute,
+            right: px(0),
+            top: percent(50),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::End,
+            row_gap: px(6),
+            margin: UiRect::top(px(-46)),
+            ..default()
+        })
+        .with_children(|list| {
+            for gun in Gun::ALL {
+                let key = (gun as usize + 1).to_string();
+                list.spawn((
+                    Slot(gun),
+                    Node {
+                        width: px(SLOT),
+                        height: px(43),
+                        align_items: AlignItems::Center,
+                        column_gap: px(12),
+                        padding: UiRect::axes(px(14), px(0)),
+                        border: UiRect::right(px(5)),
+                        border_radius: BorderRadius::left(px(9)),
+                        ..default()
+                    },
+                    BackgroundColor(palette::SHADE),
+                    BorderColor::all(Color::NONE),
+                ))
+                .with_children(|slot| {
+                    slot.spawn(written(&fonts.bold, 19.0, palette::CHALK, &key));
+                    slot.spawn((
+                        written(&fonts.bold, 25.0, palette::DUST, text::gun(gun)),
+                        Name(gun),
+                        Node {
+                            flex_grow: 1.0,
+                            ..default()
+                        },
+                    ));
+                    slot.spawn((
+                        written(&fonts.bold, 21.0, palette::DUST, ""),
+                        Line::Left(gun),
+                    ));
+                });
+            }
+        });
+}
+
+/// The gun in the hands comes out of the list.
+fn hold(
+    session: Res<Session>,
+    mut slots: Query<(&Slot, &mut Node, &mut BackgroundColor, &mut BorderColor)>,
+    mut names: Query<(&Name, &mut TextColor)>,
+) {
+    let held = session.0.arms().held();
+    for (Slot(gun), mut node, mut ground, mut edge) in &mut slots {
+        let on = *gun == held;
+        let wide = px(if on { SLOT + 30.0 } else { SLOT });
+        if node.width != wide {
+            node.width = wide;
+        }
+        ground.set_if_neq(BackgroundColor(if on {
+            palette::HELD
+        } else {
+            palette::DARK.with_alpha(0.8)
+        }));
+        edge.set_if_neq(BorderColor::all(if on {
+            palette::AMBER
+        } else {
+            Color::NONE
+        }));
+    }
+    for (Name(gun), mut ink) in &mut names {
+        ink.set_if_neq(TextColor(if *gun == held {
+            palette::CHALK
+        } else {
+            palette::DUST
+        }));
+    }
+}
+
+/// The rounds, one by one and as a number.
 fn magazine(screen: &mut ChildSpawnerCommands<'_>, fonts: &Fonts) {
     let (bold, body) = (&fonts.bold, &fonts.body);
     screen
@@ -308,17 +444,6 @@ fn magazine(screen: &mut ChildSpawnerCommands<'_>, fonts: &Fonts) {
                             },
                             BackgroundColor(palette::LINE),
                         ));
-                    }
-                });
-            panel
-                .spawn(Node {
-                    column_gap: px(18),
-                    margin: UiRect::top(px(4)),
-                    ..default()
-                })
-                .with_children(|row| {
-                    for gun in Gun::ALL {
-                        row.spawn((written(bold, 20.0, palette::DUST, ""), Line::Gun(gun)));
                     }
                 });
         });
@@ -415,12 +540,23 @@ fn count_rounds(
 
 fn write(
     session: Res<Session>,
-    numbers: Res<Numbers>,
+    (numbers, asked): (Res<Numbers>, Res<Asked>),
     diagnostics: Res<DiagnosticsStore>,
     work: Res<Work>,
     canvas: Res<Canvas>,
     mut lines: Query<(&Line, &mut Text, &mut TextColor)>,
+    mut bed: Query<(&Line, &mut BackgroundColor)>,
 ) {
+    for (line, mut ground) in &mut bed {
+        if *line == Line::Flight {
+            let flies = session.0.body().is_ghost();
+            ground.set_if_neq(BackgroundColor(if flies {
+                palette::DARK
+            } else {
+                Color::NONE
+            }));
+        }
+    }
     let game = &session.0;
     let arms = game.arms();
     let phase = game.range().map(Range::phase);
@@ -450,10 +586,23 @@ fn write(
                 (rounds, tint)
             }
             Line::Magazine => (format!("/ {full}"), palette::DUST),
-            Line::Gun(gun) => {
-                let held = *gun == arms.held();
-                let tint = if held { palette::AMBER } else { palette::DUST };
-                (format!("{}  {}", *gun as usize + 1, text::gun(*gun)), tint)
+            Line::Left(gun) => {
+                let left = arms.rounds_of(*gun);
+                let tint = match left {
+                    _ if left * 4 <= gun.spec().magazine => palette::RED,
+                    _ if *gun == arms.held() => palette::AMBER,
+                    _ => palette::DUST,
+                };
+                (left.to_string(), tint)
+            }
+            Line::Flight => {
+                let body = game.body();
+                let words = if body.is_ghost() {
+                    text::flight(body.flight(), asked.held.moves.sprint)
+                } else {
+                    String::new()
+                };
+                (words, palette::AMBER)
             }
             Line::Numbers => {
                 let shown = if numbers.0 {
@@ -537,7 +686,7 @@ fn cross(
     // How many design pixels an angle is, in the middle of the screen.
     let gap =
         session.0.spread().tan() / (field_of_view(&choices) / 2.0).tan() * DESIGN_HEIGHT / 2.0;
-    let away = paused.0 || !session.0.player().is_up() || session.0.drive().is_some();
+    let away = paused.0 || !session.0.player().is_up() || !session.0.is_armed();
     let seen = if away {
         0.0
     } else {

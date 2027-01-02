@@ -133,7 +133,18 @@ impl Fighter {
 
     /// Puts it somewhere else, as it is.
     pub fn stand_at(&mut self, world: &World, at: Vec2, yaw: f32) {
-        self.body = Body::standing(world, at, yaw);
+        self.become_at(Body::standing(world, at, yaw));
+    }
+
+    /// The same, on what is there at this height.
+    pub fn stand_on(&mut self, world: &World, at: Vec2, height: f32, yaw: f32) {
+        self.become_at(Body::standing_at(world, at, height, yaw));
+    }
+
+    /// Another body, that flies as fast as this one was told to.
+    fn become_at(&mut self, mut body: Body) {
+        body.fly_at(self.body.flight());
+        self.body = body;
     }
 
     /// Puts it somewhere else, whole and loaded.

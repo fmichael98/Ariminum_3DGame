@@ -205,7 +205,12 @@ impl Arms {
 
     /// Rounds left in it.
     pub fn rounds(&self) -> u16 {
-        self.rounds[self.held as usize]
+        self.rounds_of(self.held)
+    }
+
+    /// Rounds left in a gun, held or not.
+    pub fn rounds_of(&self, gun: Gun) -> u16 {
+        self.rounds[gun as usize]
     }
 
     /// What it is busy with.

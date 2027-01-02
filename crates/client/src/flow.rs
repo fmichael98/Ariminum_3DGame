@@ -51,7 +51,7 @@ pub enum Step {
 #[derive(Resource, Debug, Clone)]
 pub struct Town(pub Arc<World>);
 
-/// The places with room for a match, and the one that is all of them.
+/// The names of the places with room for a match.
 #[derive(Resource, Debug, Clone)]
 pub struct Arenas(pub Vec<String>);
 
@@ -86,6 +86,7 @@ impl Asked {
         input.moves.tilt = pressed.moves.tilt;
         input.moves.jump |= pressed.moves.jump;
         input.moves.ghost = pressed.moves.ghost;
+        input.moves.faster = pressed.moves.faster;
         input.hands.trigger |= pressed.hands.trigger;
         input.hands.reload |= pressed.hands.reload;
         input.hands.take = pressed.hands.take;

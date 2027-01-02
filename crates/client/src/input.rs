@@ -1,6 +1,6 @@
 //! Keys and mouse: from the player's hands to what the game is asked for.
 
-use bevy::input::mouse::AccumulatedMouseMotion;
+use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use game_app::domain::car::{By, Pedals};
@@ -61,7 +61,7 @@ fn count(keys: Res<ButtonInput<KeyCode>>, mut numbers: ResMut<Numbers>) {
 fn play(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
-    motion: Res<AccumulatedMouseMotion>,
+    (motion, wheel): (Res<AccumulatedMouseMotion>, Res<AccumulatedMouseScroll>),
     (paused, panel): (Res<Paused>, Res<Panel>),
     session: Res<Session>,
     choices: Res<Choices>,
@@ -69,6 +69,7 @@ fn play(
     pads: Query<&Gamepad>,
     mut asked: ResMut<Asked>,
     mut torch: ResMut<Torch>,
+    mut turned: Local<f32>,
 ) {
     if paused.is_changed() || paused.0 {
         // The click that ends a pause is not a shot.
@@ -100,6 +101,12 @@ fn play(
     pressed.moves.jump |= keys.just_pressed(KeyCode::Space);
     // Pressed twice before a step, it is as if it were not.
     pressed.moves.ghost ^= keys.just_pressed(KeyCode::KeyV);
+    // With the spyglass at the eye the wheel is for that.
+    if session.0.body().is_ghost() && !keys.pressed(KeyCode::KeyC) {
+        pressed.moves.faster += notches(&mut turned, wheel.delta.y);
+    } else {
+        *turned = 0.0;
+    }
     pressed.hands.trigger |= mouse.just_pressed(MouseButton::Left);
     pressed.hands.reload |= keys.just_pressed(KeyCode::KeyR);
     pressed.start |= keys.just_pressed(KeyCode::KeyE);
@@ -114,6 +121,15 @@ fn play(
     } else if keys.just_pressed(KeyCode::KeyQ) {
         pressed.hands.take = Some(session.0.other_gun());
     }
+}
+
+/// The whole notches a wheel has turned: a touchpad gives many small parts of
+/// one, and what is left of them counts for the next.
+fn notches(turned: &mut f32, by: f32) -> i32 {
+    *turned += by.clamp(-3.0, 3.0);
+    let whole = turned.trunc();
+    *turned -= whole;
+    whole as i32
 }
 
 /// Hands and feet of who drives: keys, or a pad, or both.
@@ -186,5 +202,19 @@ fn free_mouse(mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>) {
 fn leave(keys: Res<ButtonInput<KeyCode>>, mut exit: MessageWriter<AppExit>) {
     if keys.just_pressed(KeyCode::Escape) {
         exit.write(AppExit::Success);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_touchpad_turns_the_wheel_a_little_at_a_time() {
+        let mut turned = 0.0;
+        let whole: i32 = (0..10).map(|_| notches(&mut turned, 0.25)).sum();
+        assert_eq!((whole, turned), (2, 0.5));
+        assert_eq!(notches(&mut turned, -1.5), -1);
+        assert_eq!(notches(&mut 0.0, 900.0), 3, "no more in a frame");
     }
 }

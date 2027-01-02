@@ -16,11 +16,14 @@ use std::process::ExitCode;
 use clap::{Parser, ValueEnum};
 use drawer::FileDrawer;
 use folder::HomeFolder;
+use game_app::atlas::Atlas;
 use game_app::domain::mind::Level;
+use game_app::domain::skirmish::Format;
 use game_app::ports::Drawer;
 use game_app::reel::Tape;
-use game_app::settings::EVERYWHERE;
-use game_client::config::{Hour, Play, Quality, Script, Settings};
+use game_app::settings::{Foes, Resolution, Somewhere};
+use game_client::config::{Hour, Leaf, Play, Quality, Script, Settings};
+use game_client::marks::Marks;
 use game_client::{Capture, ClientConfig, Viewpoint, WindowChoice};
 use game_map::Package;
 use larder::FolderLarder;
@@ -54,7 +57,8 @@ struct Cli {
     /// Che cosa si gioca (senza: come l'ultima volta).
     #[arg(long, value_enum)]
     mode: Option<ModeArg>,
-    /// Il luogo, come si chiama nella mappa; «tutta» per tutta la città.
+    /// Il luogo, come si chiama nella mappa o fra i tuoi; «tutta» per tutta la
+    /// città.
     #[arg(long)]
     place: Option<String>,
     /// Quanto sono bravi gli avversari.
@@ -108,18 +112,39 @@ struct Cli {
     /// Che cosa fanno le mani intanto.
     #[arg(long, value_enum, default_value_t = ScriptArg::Look)]
     script: ScriptArg,
+    /// La pagina da fotografare: del menu, o della pausa se si gioca.
+    #[arg(long, value_enum)]
+    page: Option<PageArg>,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum PageArg {
+    Prima,
+    Audio,
+    Video,
+    Comandi,
+    Luoghi,
+    Nome,
+    Mappa,
+    MappaIntera,
+    Crediti,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 enum ModeArg {
-    Tutti,
-    Squadre,
-    Poligono,
     Guida,
+    Esplora,
+    /// Lo sparatutto, tutti contro tutti.
+    Tutti,
+    /// Lo sparatutto, a squadre.
+    Squadre,
+    /// Lo sparatutto contro i bersagli.
+    Poligono,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 enum LevelArg {
+    Bersagli,
     Facili,
     Normali,
     Difficili,
@@ -160,6 +185,7 @@ enum ScriptArg {
     Tune,
     Walk,
     Climb,
+    Fly,
 }
 
 fn parse_size(text: &str) -> Result<(u32, u32), String> {
@@ -217,23 +243,34 @@ fn folder(given: Option<PathBuf>, name: &str) -> PathBuf {
 
 /// The choices of the last time, and over them those of the command line.
 /// Pictures start from the usual ones: they must not depend on who played.
-fn settings(cli: &Cli, drawer: &FileDrawer) -> Settings {
+fn settings(cli: &Cli, drawer: &FileDrawer, atlas: &Atlas) -> Settings {
     let kept = drawer.read().filter(|_| cli.capture.is_none());
     let mut chosen = Settings::read(&kept.unwrap_or_default());
-    if let Some(mode) = cli.mode {
-        chosen.play = match mode {
-            ModeArg::Tutti => Play::Everyone,
-            ModeArg::Squadre => Play::Sides,
-            ModeArg::Poligono => Play::Range,
-            ModeArg::Guida => Play::Drive,
+    if let Some(level) = cli.level {
+        chosen.foes = match level {
+            LevelArg::Bersagli => Foes::Targets,
+            LevelArg::Facili => Foes::Fighters(Level::Easy),
+            LevelArg::Normali => Foes::Fighters(Level::Normal),
+            LevelArg::Difficili => Foes::Fighters(Level::Hard),
         };
     }
-    if let Some(level) = cli.level {
-        chosen.level = match level {
-            LevelArg::Facili => Level::Easy,
-            LevelArg::Normali => Level::Normal,
-            LevelArg::Difficili => Level::Hard,
+    if let Some(mode) = cli.mode {
+        chosen.play = match mode {
+            ModeArg::Guida => Play::Drive,
+            ModeArg::Esplora => Play::Explore,
+            ModeArg::Tutti | ModeArg::Squadre | ModeArg::Poligono => Play::Shooter,
         };
+        match mode {
+            ModeArg::Tutti => chosen.format = Format::Everyone,
+            ModeArg::Squadre => chosen.format = Format::Sides,
+            ModeArg::Poligono => chosen.foes = Foes::Targets,
+            ModeArg::Guida | ModeArg::Esplora => {}
+        }
+        // Who asks for a match by its name wants somebody in it.
+        let a_match = matches!(mode, ModeArg::Tutti | ModeArg::Squadre);
+        if a_match && cli.level.is_none() && chosen.foes == Foes::Targets {
+            chosen.foes = Foes::default();
+        }
     }
     if let Some(quality) = cli.quality {
         chosen.quality = match quality {
@@ -250,11 +287,13 @@ fn settings(cli: &Cli, drawer: &FileDrawer) -> Settings {
     }
     if let Some(place) = &cli.place {
         // «tutta»: the whole city.
-        if place.eq_ignore_ascii_case("tutta") {
-            EVERYWHERE.clone_into(&mut chosen.place);
+        chosen.place = if place.eq_ignore_ascii_case("tutta") {
+            Somewhere::Everywhere
+        } else if atlas.berth(place).is_some() {
+            Somewhere::Mine(place.clone())
         } else {
-            chosen.place.clone_from(place);
-        }
+            Somewhere::Place(place.clone())
+        };
     }
     chosen.vsync |= cli.vsync;
     chosen.fullscreen &= !cli.windowed && cli.size.is_none();
@@ -271,7 +310,9 @@ fn tape(file: &Path) -> Result<Tape, String> {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let drawer = FileDrawer::usual();
-    let mut settings = settings(&cli, &drawer);
+    let folder_of_who_plays = HomeFolder::usual();
+    let marks = Marks::from(&folder_of_who_plays);
+    let mut settings = settings(&cli, &drawer, &marks.0);
     let replay = match cli.replay.as_deref().map(tape) {
         None => None,
         Some(Ok(tape)) => Some(tape),
@@ -287,10 +328,13 @@ fn main() -> ExitCode {
     let package = Package(folder(cli.map, MAP_FOLDER));
     let window = match (cli.size, !settings.fullscreen || cli.capture.is_some()) {
         (Some((width, height)), _) => WindowChoice::Windowed { width, height },
-        (None, true) => WindowChoice::Windowed {
-            width: 1280,
-            height: 720,
-        },
+        (None, true) => {
+            let (width, height) = match settings.resolution {
+                Resolution::Of(width, height) => (width, height),
+                Resolution::Screen => (1280, 720),
+            };
+            WindowChoice::Windowed { width, height }
+        }
         (None, false) => WindowChoice::Fullscreen,
     };
     let config = ClientConfig {
@@ -333,14 +377,26 @@ fn main() -> ExitCode {
                 ScriptArg::Tune => Script::Tune,
                 ScriptArg::Walk => Script::Walk,
                 ScriptArg::Climb => Script::Climb,
+                ScriptArg::Fly => Script::Fly,
             },
+            page: cli.page.map(|page| match page {
+                PageArg::Prima => Leaf::First,
+                PageArg::Audio => Leaf::Sound,
+                PageArg::Video => Leaf::Picture,
+                PageArg::Comandi => Leaf::Hands,
+                PageArg::Luoghi => Leaf::Places,
+                PageArg::Nome => Leaf::Name,
+                PageArg::Mappa => Leaf::Map,
+                PageArg::MappaIntera => Leaf::WholeMap,
+                PageArg::Crediti => Leaf::Credits,
+            }),
         }),
     };
     if game_client::run(
         Box::new(package),
         Box::new(drawer),
         Box::new(FolderLarder::usual()),
-        Box::new(HomeFolder::usual()),
+        Box::new(folder_of_who_plays),
         config,
     )
     .is_success()

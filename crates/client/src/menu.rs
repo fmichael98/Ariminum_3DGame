@@ -1,31 +1,36 @@
 //! The pages one chooses from: the first one, over the city, and the one
-//! that opens while the game waits. Mouse or keys, as one likes.
+//! that opens while the game waits. Mouse, keys or pad, as one likes: with
+//! any of them alone one gets everywhere.
 //!
 //! What is chosen lives in [`Choices`]; who depends on it follows by itself.
-//! When a page is left, the choices go in the drawer.
+//! When a page is left, the choices go in the drawer. What each page has in
+//! it is in `rows`, how it is drawn in `sheet`; the large map and the page
+//! where one writes a name have a module of their own.
 
-use bevy::audio::{GlobalVolume, Volume};
+mod outside;
+mod rows;
+mod sheet;
+
+use bevy::ecs::system::SystemParam;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
-use bevy::ui::{BackgroundGradient, ColorStop, LinearGradient, Pressed};
-use bevy::ui_widgets::Button;
-use bevy::window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode};
-use game_app::domain::body::{RADIUS, TALL};
-use game_app::domain::car::tuning::{Preset, Tuning};
-use game_app::domain::math::to_world;
+use bevy::ui::{Pressed, RelativeCursorPosition};
+use bevy::window::{Monitor, PrimaryMonitor, PrimaryWindow};
 use game_app::ports::Drawer;
-use game_app::settings::{Hour, LEVELS, Motor, Pixels, Play, Quality, next_of};
+use game_app::settings::{Play, Settings, Somewhere, next_of};
 
+pub use self::outside::present_mode;
+use self::rows::{Row, Seat, Shape};
+use self::sheet::{Arrow, Segment, Track};
 use crate::config::{Choices, ClientConfig};
-use crate::flow::{Arenas, MapOrigin, Paused, Screen, Session, Step, Town};
-use crate::loading::Doing;
-use crate::look::{Fonts, key_cap, palette, written};
-use crate::minimap::{Paper, Sheet};
+use crate::flow::{Arenas, Paused, Screen, Session, Step, Town};
+use crate::loading::Places;
+use crate::marks::Marks;
+use crate::naming::Naming;
 use crate::pad;
-use crate::scene;
 use crate::start::Start;
-use crate::text;
 use crate::tuner::Panel;
+use crate::worldmap::Opening;
 
 /// The page that is open.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -37,180 +42,32 @@ pub enum Page {
     Main,
     /// While the game waits.
     Pause,
-    /// How the game feels and looks.
-    Settings,
+    /// How the game feels, looks and sounds.
+    Settings(Tab),
+    /// The places of one's own.
+    Places,
+    /// Where one writes the name of one: [`naming`](crate::naming).
+    Name,
+    /// The large map: [`worldmap`](crate::worldmap).
+    Map,
     /// Sources and licences.
     Credits,
 }
 
-/// A line of a page.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-enum Item {
-    Go,
-    Play,
-    Place,
-    Level,
-    Hour,
-    Settings,
-    Credits,
-    Quit,
-    Resume,
-    Tune,
-    Leave,
-    Mouse,
-    View,
-    Volume,
-    Motor,
-    Tyres,
-    Quality,
-    Pixels,
-    Fullscreen,
-    Vsync,
-    Back,
+/// The pages of the settings, side by side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    /// What one hears.
+    Sound,
+    /// What one sees.
+    Picture,
+    /// Mouse and car.
+    Hands,
 }
 
-impl Item {
-    /// Whether it holds something to change, instead of something to do.
-    fn is_choice(self) -> bool {
-        !matches!(
-            self,
-            Self::Go
-                | Self::Settings
-                | Self::Credits
-                | Self::Quit
-                | Self::Resume
-                | Self::Tune
-                | Self::Leave
-                | Self::Back
-        )
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::Go => text::menu::GO,
-            Self::Play => text::menu::PLAY,
-            Self::Place => text::menu::PLACE,
-            Self::Level => text::menu::LEVEL,
-            Self::Hour => text::menu::HOUR,
-            Self::Settings => text::menu::SETTINGS,
-            Self::Credits => text::menu::CREDITS,
-            Self::Quit => text::menu::QUIT,
-            Self::Resume => text::menu::RESUME,
-            Self::Tune => text::menu::TUNE,
-            Self::Leave => text::menu::LEAVE,
-            Self::Mouse => text::menu::MOUSE,
-            Self::View => text::menu::VIEW,
-            Self::Volume => text::menu::VOLUME,
-            Self::Motor => text::menu::MOTOR,
-            Self::Tyres => text::menu::TYRES,
-            Self::Quality => text::menu::QUALITY,
-            Self::Pixels => text::menu::PIXELS,
-            Self::Fullscreen => text::menu::FULLSCREEN,
-            Self::Vsync => text::menu::VSYNC,
-            Self::Back => text::menu::BACK,
-        }
-    }
-
-    fn value(self, choices: &Choices) -> String {
-        let chosen = &choices.0;
-        match self {
-            Self::Play => text::play(chosen.play).to_owned(),
-            Self::Place => text::place(&chosen.place).to_owned(),
-            Self::Level => text::level(chosen.level).to_owned(),
-            Self::Hour => text::hour(chosen.hour).to_owned(),
-            Self::Mouse => format!("{:.1}", chosen.mouse.get()).replace('.', ","),
-            Self::View => format!("{:.0}°", chosen.view.get()),
-            Self::Volume => format!("{:.0}%", chosen.volume.get() * 100.0),
-            Self::Motor => text::motor(chosen.motor).to_owned(),
-            Self::Tyres => text::tuner::preset(chosen.tuning.preset()).to_owned(),
-            Self::Quality => text::quality(chosen.quality).to_owned(),
-            Self::Pixels => text::pixels(chosen.pixels),
-            Self::Fullscreen => text::yes(chosen.fullscreen).to_owned(),
-            Self::Vsync => text::yes(chosen.vsync).to_owned(),
-            _ => String::new(),
-        }
-    }
-
-    /// Changes what it holds by some steps.
-    fn turn(self, choices: &mut Choices, arenas: &[String], steps: i32) {
-        let chosen = &mut choices.0;
-        match self {
-            Self::Play => chosen.play = next_of(&Play::ALL, chosen.play, steps),
-            Self::Level => chosen.level = next_of(&LEVELS, chosen.level, steps),
-            Self::Hour => chosen.hour = next_of(&Hour::ALL, chosen.hour, steps),
-            Self::Motor => chosen.motor = next_of(&Motor::ALL, chosen.motor, steps),
-            Self::Tyres => {
-                let now = chosen.tuning.preset().unwrap_or_default();
-                chosen.tuning = Tuning::of(next_of(&Preset::ALL, now, steps));
-            }
-            Self::Quality => chosen.quality = next_of(&Quality::ALL, chosen.quality, steps),
-            Self::Pixels => chosen.pixels = next_of(&Pixels::ALL, chosen.pixels, steps),
-            Self::Mouse => chosen.mouse.turn(steps),
-            Self::View => chosen.view.turn(steps),
-            Self::Volume => chosen.volume.turn(steps),
-            Self::Fullscreen => chosen.fullscreen = !chosen.fullscreen,
-            Self::Vsync => chosen.vsync = !chosen.vsync,
-            Self::Place => {
-                let now = arenas.iter().position(|one| *one == chosen.place);
-                let next = now.map_or(0, |now| {
-                    (now as i32 + steps).rem_euclid(arenas.len().max(1) as i32) as usize
-                });
-                if let Some(place) = arenas.get(next) {
-                    chosen.place.clone_from(place);
-                }
-            }
-            _ => {}
-        }
-    }
-}
-
-impl Page {
-    fn items(self) -> &'static [Item] {
-        match self {
-            Self::None => &[],
-            Self::Main => &[
-                Item::Go,
-                Item::Play,
-                Item::Place,
-                Item::Level,
-                Item::Hour,
-                Item::Settings,
-                Item::Credits,
-                Item::Quit,
-            ],
-            Self::Pause => &[
-                Item::Resume,
-                Item::Settings,
-                Item::Tune,
-                Item::Hour,
-                Item::Credits,
-                Item::Leave,
-                Item::Quit,
-            ],
-            Self::Settings => &[
-                Item::Mouse,
-                Item::View,
-                Item::Volume,
-                Item::Motor,
-                Item::Tyres,
-                Item::Quality,
-                Item::Pixels,
-                Item::Fullscreen,
-                Item::Vsync,
-                Item::Back,
-            ],
-            Self::Credits => &[Item::Back],
-        }
-    }
-
-    fn title(self) -> &'static str {
-        match self {
-            Self::None | Self::Main => text::TITLE,
-            Self::Pause => text::PAUSED,
-            Self::Settings => text::menu::SETTINGS,
-            Self::Credits => text::CREDITS,
-        }
-    }
+impl Tab {
+    /// From the left.
+    pub const ALL: [Self; 3] = [Self::Sound, Self::Picture, Self::Hands];
 }
 
 /// Where things are kept until the next time.
@@ -223,48 +80,69 @@ impl core::fmt::Debug for Kept {
     }
 }
 
-/// Which line is chosen.
-#[derive(Resource, Debug, Default)]
-struct Chosen {
-    line: usize,
+impl Kept {
+    /// Keeps what was chosen.
+    pub fn write(&self, choices: &Choices) {
+        if let Err(problem) = self.0.write(&choices.0.write()) {
+            warn!("the choices are not kept: {problem}");
+        }
+    }
 }
 
-/// How tall the chart of the first page is.
-const PLAN: f32 = 330.0;
+/// Which line is chosen.
+#[derive(Resource, Debug, Default)]
+pub struct Chosen {
+    line: usize,
+    /// What of a place of one's own.
+    column: usize,
+    /// The place that goes if one asks once more.
+    sure: Option<usize>,
+    /// What is said below.
+    pub(crate) said: String,
+}
 
-/// The chart of the first page.
-#[derive(Component, Debug)]
-struct Plan;
+/// Where one is, for the pages.
+#[derive(SystemParam)]
+struct Given<'w, 's> {
+    arenas: Option<Res<'w, Arenas>>,
+    session: Option<Res<'w, Session>>,
+    screen: Res<'w, State<Screen>>,
+    monitors: Query<'w, 's, &'static Monitor, With<PrimaryMonitor>>,
+}
 
-/// The name of a line.
-#[derive(Component, Debug)]
-struct Label(Item);
+impl Given<'_, '_> {
+    fn seat<'a>(&'a self, choices: &'a Choices, marks: &'a Marks, chosen: &Chosen) -> Seat<'a> {
+        let monitor = self.monitors.iter().next();
+        Seat {
+            settings: &choices.0,
+            atlas: &marks.0,
+            arenas: self.arenas.as_ref().map_or(&[], |arenas| &arenas.0),
+            screen: monitor.map_or((0, 0), |one| (one.physical_width, one.physical_height)),
+            playing: self.playing(),
+            column: chosen.column,
+            sure: chosen.sure,
+        }
+    }
 
-/// The words on the right of a line.
-#[derive(Component, Debug)]
-struct Value(Item);
-
-/// One of the two arrows of a line.
-#[derive(Component, Debug)]
-struct Arrow(Item, i32);
-
-/// The whole of a page.
-#[derive(Component, Debug)]
-struct Leaf;
-
-/// The line that says what went wrong, or what one waits for.
-#[derive(Component, Debug)]
-struct Notice;
-
-/// The line that says how much of the city is there.
-#[derive(Component, Debug)]
-struct Progress;
+    fn playing(&self) -> Option<Play> {
+        let here = *self.screen.get() == Screen::Playing;
+        let game = self.session.as_ref().filter(|_| here)?;
+        Some(if game.0.drive().is_some() {
+            Play::Drive
+        } else if game.0.is_armed() {
+            Play::Shooter
+        } else {
+            Play::Explore
+        })
+    }
+}
 
 /// Something asked for in this frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Ask {
-    Do(Item),
-    Turn(Item, i32),
+    Do(Row),
+    Turn(Row, i32),
+    Pick(Row, usize),
 }
 
 /// What is done here, before the keys of the game are read.
@@ -279,15 +157,18 @@ impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Page>()
             .init_resource::<Chosen>()
+            .init_resource::<Wish>()
             .add_systems(OnEnter(Screen::Menu), open)
             .add_systems(
                 Update,
                 (
                     first_place.run_if(resource_exists_and_changed::<Arenas>),
                     pause.run_if(in_state(Screen::Playing)),
+                    hands,
                     choose,
-                    lay.run_if(resource_changed::<Page>.or_else(resource_added::<Sheet>)),
-                    fill,
+                    drag,
+                    sheet::lay,
+                    sheet::fill,
                 )
                     .chain()
                     .in_set(MenuSet)
@@ -296,56 +177,105 @@ impl Plugin for MenuPlugin {
             )
             .add_systems(
                 Update,
-                (drift, point_the_chart)
+                (outside::drift, sheet::point_the_chart)
                     .in_set(Step::View)
                     .run_if(in_state(Screen::Menu).and_then(resource_exists::<Town>)),
             )
-            .add_systems(Update, (dress_the_window, tune));
+            .add_systems(Update, (outside::dress_the_window, outside::tune));
     }
 }
 
-/// The place of the last time, if the map still has it and there is room.
-fn first_place(arenas: Res<Arenas>, mut choices: ResMut<Choices>) {
-    if !arenas.0.contains(&choices.0.place)
-        && let Some(first) = arenas.0.first()
-    {
-        choices.0.place.clone_from(first);
+/// The place of the last time, if the map still has it.
+fn first_place(
+    arenas: Res<Arenas>,
+    places: Option<Res<Places>>,
+    marks: Res<Marks>,
+    mut choices: ResMut<Choices>,
+) {
+    let known = match &choices.0.place {
+        Somewhere::Everywhere => true,
+        Somewhere::Mine(name) => marks.0.berth(name).is_some(),
+        Somewhere::Place(name) => {
+            let named = |places: Res<Places>| places.0.iter().any(|place| place.name == *name);
+            arenas.0.contains(name) || places.is_some_and(named)
+        }
+    };
+    if !known && let Some(first) = arenas.0.first() {
+        choices.0.place = Somewhere::Place(first.clone());
     }
 }
 
 fn open(mut page: ResMut<Page>, mut chosen: ResMut<Chosen>) {
     *page = Page::Main;
-    chosen.line = 0;
+    *chosen = Chosen::default();
 }
 
-/// Esc, or another window in front: the game waits.
+/// Esc, or another window in front: the game waits. M: it waits behind the
+/// large map.
 fn pause(
-    keys: Res<ButtonInput<KeyCode>>,
-    pads: Query<&Gamepad>,
-    config: Res<ClientConfig>,
+    (keys, pads): (Res<ButtonInput<KeyCode>>, Query<&Gamepad>),
+    (config, panel): (Res<ClientConfig>, Res<Panel>),
     window: Single<&Window, With<PrimaryWindow>>,
     mut page: ResMut<Page>,
     mut chosen: ResMut<Chosen>,
+    mut map: ResMut<Opening>,
     mut paused: ResMut<Paused>,
 ) {
     if *page == Page::None && config.capture.is_none() {
         // The frame in which the page opens does nothing else.
         let asked = keys.just_pressed(KeyCode::Escape) || pad::pressed(&pads, GamepadButton::Start);
-        if asked || !window.focused {
+        // With LB it says «here there is a problem».
+        let view = pad::pressed(&pads, GamepadButton::Select)
+            && !pad::held(&pads, GamepadButton::LeftTrigger);
+        if asked && !panel.is_typing() || !window.focused {
             *page = Page::Pause;
-            chosen.line = 0;
+            *chosen = Chosen::default();
+        } else if view || keys.just_pressed(KeyCode::KeyM) && !panel.is_typing() {
+            map.open(&mut page);
         }
     }
     paused.set_if_neq(Paused(*page != Page::None));
 }
 
+/// A key that is held goes on by itself after this long, and then this
+/// often, in seconds.
+const HELD: (f32, f32) = (0.38, 0.055);
+
+/// Whether it is the mouse that moves, and not the page under it: when a
+/// page opens, or the window has another size, something else comes under a
+/// mouse that nobody touches, and must not be chosen.
+#[derive(Debug, Default)]
+pub(crate) struct Pointer {
+    last: Option<Vec2>,
+    /// Frames since it moved: what is under it is known a little later.
+    still: u32,
+}
+
+impl Pointer {
+    pub(crate) fn moves(&mut self, now: Option<Vec2>) -> bool {
+        // Seen for the first time, it has not moved.
+        let moved = self.last.zip(now).is_some_and(|(last, now)| last != now);
+        self.last = now.or(self.last);
+        self.still = if moved {
+            0
+        } else {
+            self.still.saturating_add(1)
+        };
+        self.still <= 2
+    }
+}
+
 /// What keys and pad ask of a page in a frame.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct Hand {
     /// Lines down (+) or up (−).
     down: i32,
     /// Steps to the right (+) or to the left (−).
     aside: i32,
+    /// The same, while they are held.
+    still: i32,
+    /// Another of the pages that are side by side.
+    tab: i32,
     done: bool,
     back: bool,
 }
@@ -354,15 +284,25 @@ impl Hand {
     fn now(keys: &ButtonInput<KeyCode>, pads: &Query<&Gamepad>, stick: &mut IVec2) -> Self {
         let flick = pad::flicked(pads, stick);
         let key = |of: [KeyCode; 2]| i32::from(keys.any_just_pressed(of));
+        let held = |of: [KeyCode; 2]| i32::from(keys.any_pressed(of));
+        let (right, left) = (
+            [KeyCode::ArrowRight, KeyCode::KeyD],
+            [KeyCode::ArrowLeft, KeyCode::KeyA],
+        );
         let down = key([KeyCode::ArrowDown, KeyCode::KeyS]);
         let up = key([KeyCode::ArrowUp, KeyCode::KeyW]);
-        let right = key([KeyCode::ArrowRight, KeyCode::KeyD]);
-        let left = key([KeyCode::ArrowLeft, KeyCode::KeyA]);
         let done = [KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space];
         let back = [GamepadButton::East, GamepadButton::Start];
+        let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+        let other = if shift { -1 } else { 1 };
+        let button = |button| i32::from(pad::pressed(pads, button));
         Self {
             down: down - up - flick.y,
-            aside: right - left + flick.x,
+            aside: key(right) - key(left) + flick.x,
+            still: (held(right) - held(left) + stick.x).signum(),
+            tab: i32::from(keys.just_pressed(KeyCode::Tab)) * other
+                + button(GamepadButton::RightTrigger)
+                - button(GamepadButton::LeftTrigger),
             done: keys.any_just_pressed(done) || pad::pressed(pads, GamepadButton::South),
             back: keys.just_pressed(KeyCode::Escape)
                 || back.into_iter().any(|button| pad::pressed(pads, button)),
@@ -370,507 +310,297 @@ impl Hand {
     }
 }
 
-/// Reads mouse and keys, and does what they ask.
-fn choose(
-    (keys, pads): (Res<ButtonInput<KeyCode>>, Query<&Gamepad>),
-    screen: Res<State<Screen>>,
-    lines: Query<(Ref<Hovered>, &Item)>,
-    pressed: Query<(Option<&Item>, Option<&Arrow>), Added<Pressed>>,
-    arenas: Option<Res<Arenas>>,
-    kept: Option<Res<Kept>>,
-    mut start: ResMut<Start>,
-    mut page: ResMut<Page>,
-    mut chosen: ResMut<Chosen>,
-    mut choices: ResMut<Choices>,
-    mut next: ResMut<NextState<Screen>>,
-    (mut exit, mut panel): (MessageWriter<AppExit>, ResMut<Panel>),
-    mut stick: Local<IVec2>,
+/// How long a key or a stick has been held to a side.
+#[derive(Debug, Default)]
+struct Holding {
+    stick: IVec2,
+    seconds: f32,
+}
+
+impl Holding {
+    /// The steps of a line in this frame: one when pressed, then many.
+    fn steps(&mut self, hand: &Hand, seconds: f32) -> i32 {
+        if hand.aside != 0 || hand.still == 0 {
+            self.seconds = 0.0;
+            return hand.aside;
+        }
+        self.seconds += seconds;
+        if self.seconds < HELD.0 {
+            return 0;
+        }
+        self.seconds -= HELD.1;
+        hand.still
+    }
+}
+
+/// Begins a game from somewhere, from a page or from the middle of another
+/// game.
+pub(crate) fn begin_from(
+    place: Somewhere,
+    choices: &mut Choices,
+    (start, page): (&mut Start, &mut Page),
+    (screen, next): (Screen, &mut NextState<Screen>),
 ) {
-    let items = page.items();
-    if items.is_empty() || page.is_changed() {
+    choices.0.place = place;
+    *start = Start::Asked;
+    *page = Page::Main;
+    if screen == Screen::Playing {
+        next.set(Screen::Menu);
+    }
+}
+
+/// The page one comes back to.
+pub(crate) fn home(screen: Screen) -> Page {
+    if screen == Screen::Playing {
+        Page::Pause
+    } else {
+        Page::Main
+    }
+}
+
+/// What comes of something that was asked.
+#[derive(Debug, Clone, PartialEq)]
+enum Change {
+    Nothing,
+    /// Another of the pages that are side by side.
+    Tab(Tab),
+    /// What is asked of a place of one's own, without asking it yet.
+    Column(usize),
+    /// Other choices.
+    Settings(Box<Settings>),
+    /// Something to do.
+    Act(Row),
+}
+
+fn change(asked: Ask, seat: &Seat<'_>, page: Page) -> Change {
+    let turned = |row: Row, steps| Change::Settings(Box::new(row.turned(seat, page, steps)));
+    match asked {
+        Ask::Turn(Row::Tabs, steps) => match page {
+            Page::Settings(tab) => Change::Tab(next_of(&Tab::ALL, tab, steps)),
+            _ => Change::Nothing,
+        },
+        Ask::Pick(Row::Tabs, at) => Tab::ALL
+            .get(at)
+            .map_or(Change::Nothing, |tab| Change::Tab(*tab)),
+        Ask::Do(Row::Tabs) => Change::Nothing,
+        Ask::Turn(Row::Berth(_), steps) => {
+            Change::Column((seat.column as i32 + steps).rem_euclid(3) as usize)
+        }
+        Ask::Turn(row, steps) => turned(row, steps),
+        Ask::Pick(row, at) => {
+            let mut settings = seat.settings.clone();
+            row.choose(&mut settings, at);
+            Change::Settings(Box::new(settings))
+        }
+        Ask::Do(row) => match row.shape(seat, page) {
+            Shape::Act => Change::Act(row),
+            _ if matches!(row, Row::Berth(_)) => Change::Act(row),
+            // A bar is turned, not pressed.
+            Shape::Slide(..) => Change::Nothing,
+            Shape::Pick(..) | Shape::Turn(_) => turned(row, 1),
+        },
+    }
+}
+
+/// What keys and pad ask of the line where one is.
+fn by_hand(
+    (rows, row, shape): (&[Row], Row, &Shape),
+    (hand, holding): (&Hand, &mut Holding),
+    page: Page,
+    seconds: f32,
+) -> Option<Ask> {
+    if hand.back {
+        return if page == Page::Pause {
+            Some(Ask::Do(Row::Resume))
+        } else {
+            rows.contains(&Row::Back).then_some(Ask::Do(Row::Back))
+        };
+    }
+    if hand.done {
+        return Some(Ask::Do(row));
+    }
+    if hand.tab != 0 && rows.contains(&Row::Tabs) {
+        return Some(Ask::Turn(Row::Tabs, hand.tab));
+    }
+    let steps = match shape {
+        Shape::Act => 0,
+        Shape::Pick(..) => hand.aside,
+        Shape::Slide(..) | Shape::Turn(_) => holding.steps(hand, seconds),
+    };
+    (steps != 0).then_some(Ask::Turn(row, steps))
+}
+
+/// Reads mouse, keys and pad: what they ask, and which line they are on.
+fn hands(
+    (keys, pads, time): (Res<ButtonInput<KeyCode>>, Query<&Gamepad>, Res<Time<Real>>),
+    lines: Query<(Ref<Hovered>, &Row)>,
+    pressed: Query<(Option<&Row>, Option<&Arrow>, Option<&Segment>), Added<Pressed>>,
+    (given, window): (Given, Single<&Window, With<PrimaryWindow>>),
+    (choices, marks, page): (Res<Choices>, Res<Marks>, Res<Page>),
+    mut chosen: ResMut<Chosen>,
+    mut wish: ResMut<Wish>,
+    (mut holding, mut pointer): (Local<Holding>, Local<Pointer>),
+) {
+    wish.0 = None;
+    let by_mouse = pointer.moves(window.physical_cursor_position());
+    let hand = Hand::now(&keys, &pads, &mut holding.stick);
+    let rows = page.rows(&given.seat(&choices, &marks, &chosen));
+    if rows.is_empty() || page.is_changed() {
         return;
     }
-    let mut asked: Option<Ask> = None;
-    for (hovered, item) in &lines {
+    for (hovered, row) in &lines {
         // The mouse chooses when it moves, not when it lies there.
-        if hovered.get()
+        if by_mouse
+            && hovered.get()
             && hovered.is_changed()
-            && let Some(line) = items.iter().position(|one| one == item)
+            && let Some(line) = rows.iter().position(|one| one == row)
         {
             chosen.line = line;
         }
     }
-    for (item, arrow) in &pressed {
-        if let Some(Arrow(item, steps)) = arrow {
-            asked = Some(Ask::Turn(*item, *steps));
-        } else if let Some(item) = item
-            && asked.is_none()
+    for (row, arrow, segment) in &pressed {
+        if let Some(Arrow(row, steps)) = arrow {
+            wish.0 = Some(Ask::Turn(*row, *steps));
+        } else if let Some(Segment(row, at)) = segment {
+            wish.0 = Some(Ask::Pick(*row, *at));
+        } else if let Some(row) = row
+            && wish.0.is_none()
         {
-            asked = Some(Ask::Do(*item));
+            wish.0 = Some(Ask::Do(*row));
         }
     }
-    let hand = Hand::now(&keys, &pads, &mut stick);
-    let count = items.len();
-    chosen.line = (chosen.line as i32 + hand.down).rem_euclid(count as i32) as usize;
-    let item = items[chosen.line.min(count - 1)];
-    if hand.aside != 0 {
-        asked = Some(Ask::Turn(item, hand.aside));
+    if let Some(Ask::Pick(Row::Berth(at), column)) = wish.0 {
+        // To press one of those is to ask it.
+        chosen.column = column;
+        wish.0 = Some(Ask::Do(Row::Berth(at)));
     }
-    if hand.done {
-        asked = Some(Ask::Do(item));
+    if hand.down != 0 {
+        chosen.line = (chosen.line as i32 + hand.down).rem_euclid(rows.len() as i32) as usize;
+        chosen.sure = None;
     }
-    if hand.back {
-        asked = match *page {
-            Page::Main | Page::None => None,
-            Page::Pause => Some(Ask::Do(Item::Resume)),
-            Page::Settings | Page::Credits => Some(Ask::Do(Item::Back)),
-        };
-    }
+    let row = rows[chosen.line.min(rows.len() - 1)];
+    let shape = row.shape(&given.seat(&choices, &marks, &chosen), *page);
+    let line = (&rows[..], row, &shape);
+    let asked = by_hand(line, (&hand, &mut holding), *page, time.delta_secs());
+    wish.0 = asked.or(wish.0);
+}
 
-    let Some(asked) = asked else { return };
+/// What was asked in this frame, if anything.
+#[derive(Resource, Debug, Default)]
+struct Wish(Option<Ask>);
+
+/// Does what was asked.
+fn choose(
+    (given, kept): (Given, Option<Res<Kept>>),
+    (mut choices, mut marks): (ResMut<Choices>, ResMut<Marks>),
+    (mut start, mut page): (ResMut<Start>, ResMut<Page>),
+    (wish, mut chosen): (Res<Wish>, ResMut<Chosen>),
+    mut next: ResMut<NextState<Screen>>,
+    (mut exit, mut panel): (MessageWriter<AppExit>, ResMut<Panel>),
+    (mut naming, mut map): (ResMut<Naming>, ResMut<Opening>),
+) {
+    let Some(asked) = wish.0 else { return };
     // Who changes something is not waiting any more for what was asked.
     *start = Start::No;
-    let home = if *screen.get() == Screen::Playing {
-        Page::Pause
-    } else {
-        Page::Main
+    chosen.said.clear();
+    let screen = *given.screen.get();
+    let act = match change(asked, &given.seat(&choices, &marks, &chosen), *page) {
+        Change::Nothing => return,
+        Change::Tab(tab) => {
+            (*page, chosen.line) = (Page::Settings(tab), 0);
+            return;
+        }
+        Change::Column(column) => {
+            (chosen.column, chosen.sure) = (column, None);
+            return;
+        }
+        Change::Settings(settings) => {
+            choices.0 = *settings;
+            return;
+        }
+        Change::Act(row) => row,
     };
-    let mut turn_to = |to: Page| {
+    let to = match act {
+        Row::Resume | Row::Tune => Page::None,
+        Row::Settings => Page::Settings(Tab::Sound),
+        Row::Credits => Page::Credits,
+        Row::Places => Page::Places,
+        Row::Back => home(screen),
+        Row::Leave => Page::Main,
+        _ => *page,
+    };
+    if to != *page {
         *page = to;
-        chosen.line = 0;
-    };
-    let places = places(arenas.as_deref());
-    match asked {
-        Ask::Do(item) if !item.is_choice() => {
-            // Whatever is done, what was chosen is kept.
-            if let Some(kept) = &kept
-                && let Err(problem) = kept.0.write(&choices.0.write())
-            {
-                warn!("the choices are not kept: {problem}");
-            }
-            match item {
-                Item::Go => *start = Start::Asked,
-                Item::Resume => turn_to(Page::None),
-                Item::Tune => {
-                    turn_to(Page::None);
-                    panel.open();
-                }
-                Item::Settings => turn_to(Page::Settings),
-                Item::Credits => turn_to(Page::Credits),
-                Item::Back => turn_to(home),
-                Item::Leave => {
-                    turn_to(Page::Main);
-                    next.set(Screen::Menu);
-                }
-                Item::Quit => {
-                    exit.write(AppExit::Success);
-                }
-                _ => {}
+        *chosen = Chosen::default();
+    }
+    match act {
+        Row::Go => *start = Start::Asked,
+        Row::Tune => panel.open(),
+        Row::Map | Row::OnTheMap => map.open(&mut page),
+        Row::KeepHere => {
+            if let Some(session) = &given.session {
+                naming.keep(session, &marks, &mut page);
             }
         }
-        Ask::Do(item) => item.turn(&mut choices, places, 1),
-        Ask::Turn(item, steps) => item.turn(&mut choices, places, steps),
-    }
-}
-
-fn places(arenas: Option<&Arenas>) -> &[String] {
-    arenas.map_or(&[], |arenas| &arenas.0)
-}
-
-/// Lays the page that has just been opened.
-fn lay(
-    page: Res<Page>,
-    fonts: Res<Fonts>,
-    origin: Option<Res<MapOrigin>>,
-    chart: Option<Res<Sheet>>,
-    mut papers: ResMut<Assets<Paper>>,
-    sheets: Query<Entity, With<Leaf>>,
-    mut commands: Commands,
-) {
-    for old in &sheets {
-        commands.entity(old).despawn();
-    }
-    if *page == Page::None {
-        return;
-    }
-    let dark = |alpha: f32| Color::srgba(0.015, 0.018, 0.028, alpha);
-    let shade = LinearGradient::to_right(vec![
-        ColorStop::new(dark(0.94), percent(0)),
-        ColorStop::new(dark(0.80), percent(34)),
-        ColorStop::new(dark(0.0), percent(72)),
-    ]);
-    let sheet = (
-        Leaf,
-        Node {
-            position_type: PositionType::Absolute,
-            width: percent(100),
-            height: percent(100),
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::Center,
-            padding: UiRect::left(px(120)),
-            row_gap: px(4),
-            ..default()
-        },
-        GlobalZIndex(6),
-    );
-    let mut sheet = commands.spawn(sheet);
-    if *page == Page::Credits {
-        sheet.insert(BackgroundColor(palette::DARK));
-    } else {
-        sheet.insert(BackgroundGradient::from(shade));
-    }
-    sheet.with_children(|sheet| {
-        let large = if *page == Page::Main { 136.0 } else { 72.0 };
-        sheet.spawn(written(&fonts.title, large, palette::CHALK, page.title()));
-        if *page == Page::Main {
-            sheet.spawn((
-                written(&fonts.bold, 30.0, palette::AMBER, text::SUBTITLE),
-                Node {
-                    margin: UiRect::top(px(-14)),
-                    ..default()
-                },
-            ));
+        Row::Leave => next.set(Screen::Menu),
+        Row::Quit => {
+            exit.write(AppExit::Success);
         }
-        sheet.spawn(Node {
-            height: px(34),
-            ..default()
-        });
-        if *page == Page::Credits
-            && let Some(origin) = origin
-        {
-            credits(sheet, &fonts, &origin);
-        }
-        for item in page.items() {
-            line(sheet, &fonts, *item);
-        }
-        sheet.spawn((
-            written(&fonts.body, 19.0, palette::RED, ""),
-            Notice,
-            Node {
-                margin: UiRect::top(px(16)),
-                ..default()
-            },
-        ));
-    });
-    if *page == Page::Main
-        && let Some(chart) = chart
-    {
-        let paper = papers.add(chart.around(Vec2::ZERO, (130.0, 0.0), (1.35, PLAN), 0.06));
-        sheet.with_children(|sheet| lay_the_chart(sheet, &fonts, paper));
-    }
-    if *page == Page::Main {
-        sheet.with_child((
-            written(&fonts.bold, 22.0, palette::AMBER, ""),
-            Progress,
-            Node {
-                position_type: PositionType::Absolute,
-                right: px(84),
-                top: px(64),
-                ..default()
-            },
-        ));
-    }
-    sheet.with_children(|sheet| foot(sheet, &fonts));
-}
-
-/// What is at the foot of every page: the keys, and whose the map is.
-fn foot(sheet: &mut ChildSpawnerCommands<'_>, fonts: &Fonts) {
-    sheet
-        .spawn(Node {
-            position_type: PositionType::Absolute,
-            left: px(120),
-            bottom: px(62),
-            column_gap: px(22),
-            ..default()
-        })
-        .with_children(|row| {
-            for (key, does) in text::menu::KEYS {
-                row.spawn(key_cap(fonts, key, does));
-            }
-        });
-    sheet.spawn((
-        written(&fonts.body, 14.0, palette::DUST, text::CREDIT),
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(120),
-            bottom: px(28),
-            ..default()
-        },
-    ));
-}
-
-fn line(sheet: &mut ChildSpawnerCommands<'_>, fonts: &Fonts, item: Item) {
-    let first = matches!(item, Item::Go | Item::Resume);
-    let row = Node {
-        width: px(620),
-        height: px(if first { 72 } else { 48 }),
-        align_items: AlignItems::Center,
-        justify_content: JustifyContent::SpaceBetween,
-        padding: UiRect::axes(px(20), px(0)),
-        border: UiRect::left(px(5)),
-        border_radius: BorderRadius::right(px(8)),
-        margin: UiRect::bottom(px(if first { 12 } else { 0 })),
-        ..default()
-    };
-    let (font, size) = if first {
-        (&fonts.title, 46.0)
-    } else {
-        (&fonts.bold, 27.0)
-    };
-    sheet
-        .spawn((
-            Button,
-            Hovered::default(),
-            item,
-            row,
-            BorderColor::all(Color::NONE),
-            BackgroundColor(Color::NONE),
-        ))
-        .with_children(|row| {
-            row.spawn((
-                written(font, size, palette::CHALK, item.name()),
-                Label(item),
-            ));
-            if !item.is_choice() {
+        Row::Berth(at) => {
+            let Some(berth) = marks.0.berths().get(at) else {
                 return;
+            };
+            let mine = Somewhere::Mine(berth.name().to_owned());
+            match chosen.column {
+                0 => {
+                    let game = (&mut *start, &mut *page);
+                    begin_from(mine, &mut choices, game, (screen, &mut next));
+                }
+                1 => naming.rename(at, berth.name(), &mut page),
+                _ if chosen.sure == Some(at) => {
+                    chosen.sure = None;
+                    marks.0.remove(at);
+                    if choices.0.place == mine {
+                        let first = given.arenas.as_ref().and_then(|all| all.0.first());
+                        let first = first.cloned().map(Somewhere::Place);
+                        choices.0.place = first.unwrap_or_default();
+                    }
+                }
+                _ => chosen.sure = Some(at),
             }
-            row.spawn(Node {
-                width: px(380),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceBetween,
-                ..default()
-            })
-            .with_children(|side| {
-                let arrow = |steps: i32, sign: &'static str| {
-                    (
-                        Button,
-                        Hovered::default(),
-                        Arrow(item, steps),
-                        Node {
-                            width: px(38),
-                            height: px(34),
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            border_radius: BorderRadius::all(px(6)),
-                            ..default()
-                        },
-                        BackgroundColor(palette::LINE.with_alpha(0.08)),
-                        children![written(&fonts.bold, 28.0, palette::AMBER, sign)],
-                    )
-                };
-                side.spawn(arrow(-1, "‹"));
-                side.spawn((written(&fonts.body, 22.0, palette::CHALK, ""), Value(item)));
-                side.spawn(arrow(1, "›"));
-            });
-        });
-}
-
-/// The chosen place from above, beside the first page.
-fn lay_the_chart(sheet: &mut ChildSpawnerCommands<'_>, fonts: &Fonts, paper: Handle<Paper>) {
-    sheet
-        .spawn(Node {
-            position_type: PositionType::Absolute,
-            right: px(84),
-            bottom: px(84),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::End,
-            row_gap: px(10),
-            ..default()
-        })
-        .with_children(|corner| {
-            corner.spawn((
-                written(&fonts.title, 38.0, palette::CHALK, ""),
-                Value(Item::Place),
-            ));
-            corner.spawn((
-                Plan,
-                MaterialNode(paper),
-                Node {
-                    width: px(PLAN * 1.35),
-                    height: px(PLAN),
-                    ..default()
-                },
-            ));
-        });
-}
-
-/// The chart follows the choice.
-fn point_the_chart(
-    town: Res<Town>,
-    choices: Res<Choices>,
-    chart: Res<Sheet>,
-    scale: Res<UiScale>,
-    plan: Single<&MaterialNode<Paper>, With<Plan>>,
-    mut papers: ResMut<Assets<Paper>>,
-) {
-    let world = &town.0;
-    let place = world.place(&choices.0.place);
-    let middle = place.map_or(Vec2::ZERO, |place| place.seen_from);
-    let reach = if place.is_some() { 130.0 } else { 620.0 };
-    if let Some(mut paper) = papers.get_mut(&plan.0) {
-        *paper = chart.around(middle, (reach, 0.0), (1.35, PLAN * scale.0), 0.06);
-    }
-}
-
-/// The credits of the package without the marks of its format.
-fn plain(credits: &str) -> String {
-    credits
-        .lines()
-        .map(|line| {
-            line.trim_start_matches(['#', '>', ' '])
-                .replace("**", "")
-                .replace('`', "")
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// The part of the credits that whoever shows the map must show.
-fn first_part(credits: &str) -> &str {
-    credits.split("\n---").next().unwrap_or(credits)
-}
-
-fn credits(sheet: &mut ChildSpawnerCommands<'_>, fonts: &Fonts, origin: &MapOrigin) {
-    let map = format!(
-        "Mappa: fmichael98/Rimini3D {} · {}",
-        origin.0.commit, origin.0.date
-    );
-    sheet.spawn(written(&fonts.body, 17.0, palette::AMBER, &map));
-    for words in [&plain(first_part(&origin.0.credits)), text::OUR_CREDITS] {
-        sheet.spawn((
-            written(&fonts.body, 15.0, palette::CHALK, words),
-            Node {
-                max_width: percent(86),
-                margin: UiRect::bottom(px(12)),
-                ..default()
-            },
-        ));
-    }
-}
-
-/// Writes the values, and shows which line is chosen.
-fn fill(
-    page: Res<Page>,
-    chosen: Res<Chosen>,
-    choices: Res<Choices>,
-    (start, doing): (Res<Start>, Res<Doing>),
-    mut values: Query<(&Value, &mut Text), (Without<Notice>, Without<Progress>)>,
-    mut lines: Query<(&Item, &mut BorderColor, &mut BackgroundColor)>,
-    mut labels: Query<(&Label, &mut TextColor, &mut TextShadow)>,
-    mut notice: Query<(&mut Text, &mut TextColor), (With<Notice>, Without<Label>)>,
-    mut progress: Query<&mut Text, (With<Progress>, Without<Notice>)>,
-) {
-    let now = page.items().get(chosen.line);
-    for (Value(item), mut words) in &mut values {
-        let fresh = item.value(&choices);
-        if words.0 != fresh {
-            words.0 = fresh;
         }
+        _ => {}
     }
-    let first = |item: &Item| matches!(item, Item::Go | Item::Resume);
-    for (item, mut border, mut ground) in &mut lines {
-        let on = now == Some(item);
-        let edge = if on || first(item) {
-            palette::AMBER
-        } else {
-            palette::LINE
-        };
-        border.set_if_neq(BorderColor::all(edge));
-        ground.set_if_neq(BackgroundColor(match (on, first(item)) {
-            (true, true) => palette::AMBER,
-            (true, false) => palette::AMBER.with_alpha(0.20),
-            (false, true) => palette::AMBER.with_alpha(0.14),
-            (false, false) => palette::SHADE.with_alpha(0.45),
-        }));
-    }
-    for (Label(item), mut colour, mut shadow) in &mut labels {
-        // Dark on the full amber.
-        let full = now == Some(item) && first(item);
-        shadow.color = Color::BLACK.with_alpha(if full { 0.0 } else { 0.7 });
-        colour.set_if_neq(TextColor(if full {
-            palette::NIGHT
-        } else {
-            palette::CHALK
-        }));
-    }
-    let (said, colour) = match &*start {
-        Start::No => ("", palette::CHALK),
-        Start::Asked | Start::Laid(_) => (text::WAITING, palette::AMBER),
-        Start::Refused(why) => (why.as_str(), palette::RED),
-    };
-    for (mut words, mut ink) in &mut notice {
-        if words.0 != said {
-            said.clone_into(&mut words.0);
-        }
-        ink.set_if_neq(TextColor(colour));
-    }
-    for mut words in &mut progress {
-        if words.0 != doing.0 {
-            words.0.clone_from(&doing.0);
-        }
+    // Whatever was done, what was chosen is kept.
+    if let Some(kept) = &kept {
+        kept.write(&choices);
     }
 }
 
-/// Behind the first page: the chosen place, looked at slowly.
-fn drift(
-    town: Res<Town>,
-    choices: Res<Choices>,
-    time: Res<Time>,
-    camera: Single<(&mut Transform, &mut Projection), With<scene::Camera>>,
+/// The mouse takes a bar where it is pressed, and fills it as far as it goes.
+fn drag(
+    buttons: Res<ButtonInput<MouseButton>>,
+    tracks: Query<(&Track, &RelativeCursorPosition)>,
+    mut choices: ResMut<Choices>,
+    mut taken: Local<Option<Row>>,
 ) {
-    let world = &town.0;
-    let chosen = world.place(&choices.0.place);
-    let Some(place) = chosen.or_else(|| world.places().first()) else {
-        return;
-    };
-    let at = world.free_near(place.seen_from, RADIUS, TALL);
-    let ground = world.walkable().top_support(at).height();
-    let now = time.elapsed_secs();
-    let (mut eyes, mut lens) = camera.into_inner();
-    eyes.translation = to_world(at, ground + 2.3 + (now * 0.11).sin() * 0.3);
-    // A little to the left: the words are there.
-    let yaw = place.yaw + 0.22 + (now * 0.07).sin() * 0.3;
-    eyes.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(0.07);
-    if let Projection::Perspective(lens) = &mut *lens {
-        lens.fov = scene::field_of_view(&choices);
+    if buttons.just_pressed(MouseButton::Left) {
+        let over = tracks.iter().find(|(_, at)| at.cursor_over);
+        *taken = over.map(|(track, _)| track.0);
     }
-}
-
-fn dress_the_window(
-    choices: Res<Choices>,
-    config: Res<ClientConfig>,
-    mut window: Single<&mut Window, With<PrimaryWindow>>,
-    mut last: Local<Option<(bool, bool)>>,
-) {
-    let wanted = (choices.0.fullscreen, choices.0.vsync);
-    // As it was opened, until somebody changes something.
-    let before = last.replace(wanted);
-    if before.is_none_or(|before| before == wanted) || config.capture.is_some() {
-        return;
+    if !buttons.pressed(MouseButton::Left) {
+        *taken = None;
     }
-    window.mode = if wanted.0 {
-        WindowMode::BorderlessFullscreen(MonitorSelection::Current)
-    } else {
-        WindowMode::Windowed
-    };
-    window.present_mode = present_mode(wanted.1);
-}
-
-/// A shooter wants the freshest picture, not the smoothest: but a whole one,
-/// not the top of one and the bottom of the next.
-pub fn present_mode(vsync: bool) -> PresentMode {
-    if vsync {
-        PresentMode::AutoVsync
-    } else {
-        PresentMode::Mailbox
-    }
-}
-
-fn tune(choices: Res<Choices>, mut volume: ResMut<GlobalVolume>) {
-    if choices.is_changed() {
-        // As ears hear it: half the way is half as loud.
-        let part = choices.0.volume.get();
-        volume.volume = Volume::Linear(part * part * 1.6);
+    let Some(row) = *taken else { return };
+    let at = tracks.iter().find(|(track, _)| track.0 == row);
+    if let Some(at) = at.and_then(|(_, at)| at.normalized) {
+        let mut settings = choices.0.clone();
+        // From the middle of the handle at one end to that at the other.
+        let part = (at.x * sheet::BAR / (sheet::BAR - sheet::HANDLE) + 0.5).clamp(0.0, 1.0);
+        row.fill(&mut settings, part);
+        if settings != choices.0 {
+            choices.0 = settings;
+        }
     }
 }
 
@@ -881,34 +611,99 @@ pub fn nothing_open(page: Res<Page>, session: Option<Res<Session>>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use game_app::settings::Settings;
+    use game_app::atlas::Atlas;
 
     use super::*;
 
+    /// What a pad alone asks on each line of a page.
     #[test]
-    fn every_line_has_a_name_and_every_choice_a_value() {
-        let mut choices = Choices(Settings::default());
-        let arenas = ["Piazza A".to_owned(), "Piazza B".to_owned()];
-        choices.0.place.clone_from(&arenas[0]);
-        for page in [Page::Main, Page::Pause, Page::Settings, Page::Credits] {
-            assert_ne!(page.title(), "");
-            for item in page.items() {
-                assert_ne!(item.name(), "");
-                let before = item.value(&choices);
-                assert_eq!(before.is_empty(), !item.is_choice(), "{item:?}");
-                if item.is_choice() {
-                    item.turn(&mut choices, &arenas, 1);
-                    assert_ne!(item.value(&choices), before, "{item:?}");
-                    item.turn(&mut choices, &arenas, -1);
-                    assert_eq!(item.value(&choices), before, "{item:?}");
-                }
-            }
+    fn with_the_cross_and_two_buttons_one_gets_everywhere() {
+        let (settings, atlas) = (Settings::default(), Atlas::default());
+        let seat = Seat {
+            settings: &settings,
+            atlas: &atlas,
+            arenas: &[],
+            screen: (0, 0),
+            playing: Some(Play::Drive),
+            column: 2,
+            sure: None,
+        };
+        let ask = |page: Page, row: Row, hand: &Hand| {
+            let (rows, shape) = (page.rows(&seat), row.shape(&seat, page));
+            let mut holding = Holding::default();
+            by_hand((&rows, row, &shape), (hand, &mut holding), page, 0.01)
+        };
+        let done = Hand {
+            done: true,
+            ..Hand::default()
+        };
+        let back = Hand {
+            back: true,
+            ..Hand::default()
+        };
+        let right = Hand {
+            aside: 1,
+            ..Hand::default()
+        };
+        for row in Page::Pause.rows(&seat) {
+            let asked = ask(Page::Pause, row, &done).expect("something");
+            let acts = row.shape(&seat, Page::Pause) == Shape::Act;
+            let changed = change(asked, &seat, Page::Pause);
+            assert_eq!(changed == Change::Act(row), acts, "{row:?}");
+            let asked = ask(Page::Pause, row, &right);
+            assert_eq!(asked.is_none(), acts, "{row:?}");
         }
+        let sound = Page::Settings(Tab::Sound);
+        assert_eq!(
+            ask(Page::Pause, Row::Map, &back),
+            Some(Ask::Do(Row::Resume))
+        );
+        assert_eq!(ask(sound, Row::Volume, &back), Some(Ask::Do(Row::Back)));
+        assert_eq!(ask(Page::Main, Row::Go, &back), None);
+        // From a tab to the next, and around.
+        let next = ask(sound, Row::Tabs, &right).expect("something");
+        assert_eq!(change(next, &seat, sound), Change::Tab(Tab::Picture));
+        let last = Ask::Turn(Row::Tabs, -1);
+        assert_eq!(change(last, &seat, sound), Change::Tab(Tab::Hands));
+        // What is asked of a place goes around too.
+        let berth = Ask::Turn(Row::Berth(0), 1);
+        assert_eq!(change(berth, &seat, Page::Places), Change::Column(0));
+        let nothing = change(Ask::Do(Row::Volume), &seat, sound);
+        assert_eq!(nothing, Change::Nothing, "a bar is not pressed");
     }
 
     #[test]
-    fn credits_are_read_without_their_marks() {
-        let credits = "# Crediti\n\n- **Mappa** `x`\n> una riga\n---\nil resto";
-        assert_eq!(plain(first_part(credits)), "Crediti\n\n- Mappa x\nuna riga");
+    fn a_mouse_that_lies_still_chooses_nothing() {
+        let mut pointer = Pointer::default();
+        let at = |x: f32| Some(Vec2::new(x, 9.0));
+        // Where it is when a page opens says nothing.
+        for _ in 0..4 {
+            pointer.moves(at(1.0));
+        }
+        assert!(!pointer.moves(at(1.0)));
+        assert!(pointer.moves(at(2.0)) && pointer.moves(at(2.0)));
+        pointer.moves(at(2.0));
+        assert!(!pointer.moves(at(2.0)));
+        // Out of the window and back where it was.
+        assert!(!pointer.moves(None) && !pointer.moves(at(2.0)));
+    }
+
+    #[test]
+    fn a_held_key_goes_on_by_itself_after_a_while() {
+        let mut holding = Holding::default();
+        let fresh = Hand {
+            aside: 1,
+            still: 1,
+            ..Hand::default()
+        };
+        let held = Hand {
+            still: 1,
+            ..Hand::default()
+        };
+        assert_eq!(holding.steps(&fresh, 0.016), 1);
+        let in_a_second: i32 = (0..60).map(|_| holding.steps(&held, 1.0 / 60.0)).sum();
+        assert!((9..=13).contains(&in_a_second), "{in_a_second}");
+        assert_eq!(holding.steps(&Hand::default(), 0.016), 0);
+        assert_eq!(holding.steps(&held, 0.2), 0, "one begins again");
     }
 }

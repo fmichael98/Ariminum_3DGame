@@ -452,10 +452,8 @@ fn change(
 ) {
     let me = session.0.player();
     for (Held(of), mut visibility) in &mut held {
-        let shown = me.is_up()
-            && session.0.drive().is_none()
-            && !spyglass.is_up()
-            && *of == me.arms().held();
+        let shown =
+            me.is_up() && session.0.is_armed() && !spyglass.is_up() && *of == me.arms().held();
         visibility.set_if_neq(if shown {
             Visibility::Inherited
         } else {

@@ -12,7 +12,10 @@
 //! much of the screen is worth drawing, [`chase`] from where a car is seen.
 //! How that car drives is kept by [`handling`]; its last moments, to be driven
 //! again, by [`reel`]; who drives it with nobody there is in [`trial`].
+//! What who plays has marked on the city is in [`atlas`]; what of it is seen
+//! on the large map in [`view`], and the names written there in [`signs`].
 
+pub mod atlas;
 pub mod chart;
 pub mod chase;
 pub mod errands;
@@ -26,7 +29,9 @@ pub mod reel;
 pub mod scenery;
 pub mod session;
 pub mod settings;
+pub mod signs;
 pub mod tangents;
 pub mod trial;
+pub mod view;
 
 pub use game_domain as domain;

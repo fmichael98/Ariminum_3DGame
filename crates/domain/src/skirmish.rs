@@ -22,7 +22,9 @@ use crate::world::{Place, World};
 /// How far a shot goes, in metres.
 pub const REACH: f32 = 600.0;
 /// How large the arena is around its place, in metres.
-pub const ARENA: f32 = 72.0;
+pub const ARENA: f32 = 144.0;
+/// How far around its place there has to be room for a good match.
+const YARD: f32 = 72.0;
 /// Before the clock starts.
 pub const WARMUP: Ticks = Ticks::from_centis(300);
 /// How long one stays down.
@@ -83,11 +85,12 @@ pub struct Rules {
 }
 
 impl Rules {
-    /// The usual match of a format.
+    /// The usual match of a format, around a place: as many as it takes to
+    /// meet somebody in an arena so large.
     pub const fn usual(format: Format, level: Level) -> Self {
         let (fighters, goal) = match format {
-            Format::Everyone => (8, 25),
-            Format::Sides => (10, 50),
+            Format::Everyone => (10, 25),
+            Format::Sides => (MOST, 50),
         };
         Self {
             format,
@@ -96,6 +99,17 @@ impl Rules {
             level,
             goal,
             length: Ticks::from_centis(30_000),
+        }
+    }
+
+    /// The same in the whole city: there they are always around the player,
+    /// and fewer are enough.
+    pub const fn across(format: Format, level: Level) -> Self {
+        let usual = Self::usual(format, level);
+        Self {
+            field: Field::City,
+            fighters: usual.fighters - 2,
+            ..usual
         }
     }
 }
@@ -135,7 +149,7 @@ pub enum Phase {
 /// Whether a place has room for a good match: its arena is walked until that
 /// is known.
 pub fn has_room(world: &World, place: &Place) -> bool {
-    Footpaths::has_so_many(world, place.at, ARENA, ROOMY)
+    Footpaths::has_so_many(world, place.at, YARD, ROOMY)
 }
 
 /// See the [module docs](self).
@@ -190,7 +204,7 @@ impl Skirmish {
         // At the first of them, by chance, where there is room to run.
         while let Some(pick) = rng.below(places.len()) {
             let at = places.swap_remove(pick);
-            if Footpaths::has_so_many(world, at, ARENA, FEWEST_SPOTS) {
+            if Footpaths::has_so_many(world, at, YARD, FEWEST_SPOTS) {
                 from = at;
                 break;
             }
@@ -804,6 +818,19 @@ mod tests {
         );
         assert!(fallen >= 5 && moved > 3, "{fallen} {moved}");
         assert!(longest < 3 * TICK_RATE, "held for {longest} steps");
+    }
+
+    #[test]
+    fn the_arena_ends_twice_as_far_as_it_did() {
+        let (world, mut game) = game(Format::Everyone, Level::Easy, 1);
+        play(&mut game, &world, 4);
+        for (far, out) in [(140.0, false), (149.0, false), (151.0, true)] {
+            game.fighters[PLAYER] = Fighter::new(&world, Vec2::ZERO, 0.0, 1);
+            (game.middle, game.leave) = (Vec2::new(far, 0.0), PATIENCE);
+            let (moves, hands) = (Moves::default(), Hands::default());
+            game.step(&world, &moves, hands, &mut Vec::new());
+            assert_eq!(game.leave().is_some(), out, "{far} m");
+        }
     }
 
     #[test]

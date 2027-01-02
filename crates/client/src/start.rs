@@ -4,13 +4,17 @@
 use std::sync::Arc;
 
 use bevy::prelude::*;
+use game_app::atlas::Berth;
+use game_app::domain::world::Place;
 use game_app::errands::{Arrived, Batch};
 use game_app::session;
+use game_app::settings::Somewhere;
 
 use crate::config::{Capture, Choices, ClientConfig, Script};
 use crate::flow::{self, Screen, Step, Town};
 use crate::loading::Failure;
 use crate::look::palette;
+use crate::marks::Marks;
 use crate::menu::{MenuSet, Page};
 use crate::minimap::Sheet;
 
@@ -78,23 +82,36 @@ struct Curtain {
 const OPENS_IN: f32 = 0.6;
 const OPENS_AFTER: f32 = 0.5;
 
-fn is_there(coming: &Coming, town: &Town, choices: &Choices) -> bool {
-    let place = town.0.place(&choices.0.place);
-    let at = place.or_else(|| town.0.places().first());
-    at.is_none_or(|place| {
-        let arrived = &coming.arrived;
-        arrived.is_ready(&coming.batches, place.seen_from, AROUND)
-    })
+/// Where what was chosen is seen from, and which way; of the whole city, and
+/// of what the map does not have, its first place.
+pub fn outlook(town: &Town, choices: &Choices, marks: &Marks) -> Option<(Vec2, f32)> {
+    let first = || town.0.places().first();
+    let seen = |place: &Place| (place.seen_from, place.yaw);
+    match &choices.0.place {
+        Somewhere::Place(name) => town.0.place(name).or_else(first).map(seen),
+        Somewhere::Everywhere => first().map(seen),
+        Somewhere::Mine(name) => {
+            let stand = marks.0.berth(name).map(Berth::stand);
+            let stand = stand.filter(|stand| town.0.holds(stand.at));
+            let mine = stand.map(|stand| (stand.at, stand.yaw));
+            mine.or_else(|| first().map(seen))
+        }
+    }
+}
+
+fn is_there(coming: &Coming, town: &Town, choices: &Choices, marks: &Marks) -> bool {
+    outlook(town, choices, marks)
+        .is_none_or(|(at, _)| coming.arrived.is_ready(&coming.batches, at, AROUND))
 }
 
 fn hang_curtain(
     (town, coming): (Option<Res<Town>>, Option<Res<Coming>>),
-    choices: Res<Choices>,
+    (choices, marks): (Res<Choices>, Res<Marks>),
     mut commands: Commands,
 ) {
     let there = town
         .zip(coming)
-        .is_some_and(|(town, coming)| is_there(&coming, &town, &choices));
+        .is_some_and(|(town, coming)| is_there(&coming, &town, &choices, &marks));
     let closed = if there { 0.0 } else { 1.0 };
     commands.spawn((
         DespawnOnExit(Screen::Menu),
@@ -112,7 +129,7 @@ fn hang_curtain(
 
 fn draw_curtain(
     (town, coming): (Option<Res<Town>>, Option<Res<Coming>>),
-    choices: Res<Choices>,
+    (choices, marks): (Res<Choices>, Res<Marks>),
     time: Res<Time<Real>>,
     mut since: Local<f32>,
     curtain: Single<(&mut Curtain, &mut BackgroundColor)>,
@@ -120,7 +137,7 @@ fn draw_curtain(
     let (mut curtain, mut colour) = curtain.into_inner();
     let there = town
         .zip(coming)
-        .is_some_and(|(town, coming)| is_there(&coming, &town, &choices));
+        .is_some_and(|(town, coming)| is_there(&coming, &town, &choices, &marks));
     // Slow frames are those in which there is most to do: they count less.
     let passed = time.delta_secs().min(0.05);
     *since = if there { *since + passed } else { 0.0 };
@@ -139,7 +156,7 @@ fn draw_curtain(
 
 fn begin(
     (town, sheet, coming): (Option<Res<Town>>, Option<Res<Sheet>>, Option<Res<Coming>>),
-    choices: Res<Choices>,
+    (choices, marks): (Res<Choices>, Res<Marks>),
     config: Res<ClientConfig>,
     screen: Res<State<Screen>>,
     mut start: ResMut<Start>,
@@ -152,7 +169,7 @@ fn begin(
         return;
     };
     if let Start::Asked = *start {
-        *start = match lay(&town, &choices, &config, *games) {
+        *start = match lay(&town, (&choices, &marks), &config, *games) {
             Ok(game) => Start::Laid(Box::new(game)),
             Err(problem) if *screen.get() == Screen::Loading => {
                 // Asked on the command line: there is no page to say it on.
@@ -184,7 +201,7 @@ fn begin(
 /// command line begins where it says.
 fn lay(
     town: &Town,
-    choices: &Choices,
+    (choices, marks): (&Choices, &Marks),
     config: &ClientConfig,
     games: u64,
 ) -> Result<session::Session, String> {
@@ -203,12 +220,14 @@ fn lay(
             .wrapping_add(games.wrapping_add(1))
     };
     let first = world.places().first().map(|place| place.name.clone());
-    let place = if straight && chosen.place.is_empty() {
-        first.unwrap_or_default()
-    } else {
-        chosen.place.clone()
+    let whence = match (&chosen.place, first) {
+        // On the command line one may say nothing.
+        (Somewhere::Place(name), Some(first)) if straight && name.is_empty() => {
+            session::Whence::Place(first)
+        }
+        (place, _) => place.whence(&marks.0),
     };
-    let mut game = session::Session::begin(world, &place, chosen.mode(), seed)
+    let mut game = session::Session::begin(world, whence, chosen.mode(), seed)
         .map_err(|problem| problem.to_string())?;
     if !straight {
         return Ok(game);

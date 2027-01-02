@@ -15,8 +15,7 @@ use std::sync::Arc;
 
 use game_app::ports::CitySource;
 use game_app::reel::{Facts, Tape};
-use game_app::session::{Input, Mode, Session};
-use game_app::settings::EVERYWHERE;
+use game_app::session::{Input, Mode, Session, Whence};
 use game_app::trial::{Driver, Feel, Moment, Route, Trick, film, follow, looks, on_screen, slides};
 use game_app::{chase, handling};
 use game_domain::car::tuning::{Preset, Tuning};
@@ -307,7 +306,7 @@ fn make(package: &str, place: &str, how: &Tuning, kmh: f32, what: &str, out: &st
     };
     let by = if what == "leva" { By::Stick } else { By::Keys };
     let (at, yaw) = route.start();
-    let mut game = Session::begin(world, EVERYWHERE, Mode::Drive, 1)?;
+    let mut game = Session::begin(world, Whence::Everywhere, Mode::Drive, 1)?;
     game.stand_at(at, yaw, 0.0);
     game.fit(*how);
     let mut driver = Driver::new(by, kmh / 3.6);

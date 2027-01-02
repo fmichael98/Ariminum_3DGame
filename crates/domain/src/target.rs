@@ -6,7 +6,7 @@ use glam::{Vec2, Vec3};
 
 use crate::math::{facing, right_of, to_world};
 use crate::solid::Ray;
-use crate::units::{TICK_RATE, Ticks};
+use crate::units::Ticks;
 
 /// How long it takes to come up or to fall.
 pub const SWING: Ticks = Ticks::from_centis(25);
@@ -16,8 +16,6 @@ const HEALTH: f32 = 100.0;
 pub const TORSO: (f32, f32, f32) = (0.24, 0.55, 1.42);
 /// The head: its middle above the base, and its radius.
 pub const HEAD: (f32, f32) = (1.58, 0.13);
-/// Seconds to go from one end of the track to the other.
-const TRACK_SECONDS: f32 = 2.2;
 
 /// Where a target stands.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -28,22 +26,6 @@ pub struct Post {
     pub base: f32,
     /// The yaw it looks to.
     pub yaw: f32,
-    /// How far it moves to each side, in metres; 0 stands still.
-    pub track: f32,
-}
-
-impl Post {
-    /// Where its foot is at a step of the simulation.
-    pub fn foot(&self, now: u64) -> Vec2 {
-        if self.track == 0.0 {
-            return self.at;
-        }
-        // Back and forth at an even pace, from the numbers of the steps alone.
-        let period = (TRACK_SECONDS * 2.0 * TICK_RATE as f32) as u64;
-        let part = (now % period) as f32 / period as f32;
-        let along = 1.0 - (part * 4.0 - 2.0).abs();
-        self.at + right_of(facing(self.yaw)) * along * self.track
-    }
 }
 
 /// How a target is.
@@ -125,13 +107,13 @@ impl Target {
     }
 
     /// Where a ray meets it, if it stands: how far, and in what part.
-    pub fn met_by(&self, ray: &Ray, now: u64) -> Option<(f32, Part)> {
+    pub fn met_by(&self, ray: &Ray) -> Option<(f32, Part)> {
         if !matches!(self.pose, Pose::Up(_)) {
             return None;
         }
         let ahead = facing(self.post.yaw);
         let normal = to_world(ahead, 0.0);
-        let foot = to_world(self.post.foot(now), self.post.base);
+        let foot = to_world(self.post.at, self.post.base);
         let slant = ray.towards().dot(normal);
         // Steel stops from both sides; edge on it is not there.
         if slant.abs() < 1e-3 {
@@ -173,13 +155,12 @@ impl Target {
 mod tests {
     use super::*;
 
-    fn standing(track: f32) -> Target {
+    fn standing() -> Target {
         // Ten metres to the north, looking south.
         let post = Post {
             at: Vec2::new(0.0, 10.0),
             base: 2.0,
             yaw: crate::math::PI,
-            track,
         };
         let mut target = Target::lying(post);
         target.raise();
@@ -195,10 +176,10 @@ mod tests {
 
     #[test]
     fn a_ray_meets_the_torso_the_head_or_nothing() {
-        let target = standing(0.0);
+        let target = standing();
         let met = |east, up| {
             target
-                .met_by(&north_at(east, 2.0 + up), 0)
+                .met_by(&north_at(east, 2.0 + up))
                 .map(|(_, part)| part)
         };
         assert_eq!(met(0.0, 1.0), Some(Part::Torso));
@@ -207,31 +188,18 @@ mod tests {
         assert_eq!(met(0.3, 1.0), None);
         assert_eq!(met(0.0, 0.3), None);
         let away = Ray::new(Vec3::new(0.0, 3.0, 0.0), Vec3::Z).expect("a ray");
-        assert_eq!(target.met_by(&away, 0), None);
+        assert_eq!(target.met_by(&away), None);
     }
 
     #[test]
     fn enough_hurt_brings_it_down_and_lying_it_is_not_met() {
-        let mut target = standing(0.0);
+        let mut target = standing();
         assert!(!target.hurt(60.0) && target.hurt(60.0));
         assert!(!target.hurt(60.0), "already falling");
-        assert_eq!(target.met_by(&north_at(0.0, 3.0), 0), None);
+        assert_eq!(target.met_by(&north_at(0.0, 3.0)), None);
         for _ in 0..SWING.0 {
             target.step();
         }
         assert_eq!((target.pose(), target.raised()), (Pose::Down, 0.0));
-    }
-
-    #[test]
-    fn a_track_goes_back_and_forth() {
-        let post = standing(1.5).post;
-        let easts: Vec<f32> = (0..600).map(|now| post.foot(now).x).collect();
-        assert!(easts.iter().all(|east| east.abs() <= 1.5 + 1e-4));
-        assert!(easts.iter().any(|east| *east > 1.4) && easts.iter().any(|east| *east < -1.4));
-        assert!(
-            easts
-                .windows(2)
-                .all(|pair| (pair[0] - pair[1]).abs() < 0.05)
-        );
     }
 }

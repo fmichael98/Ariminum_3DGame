@@ -1,4 +1,5 @@
-//! The shooting range: the first game mode, in a square of the city.
+//! The shooting range: the easiest of the opponents, silhouettes that stand
+//! still, in a square of the city.
 //!
 //! Until one starts it is practice: every target is up and comes up again.
 //! A run is a countdown, then one minute with a few targets up at a time,
@@ -8,7 +9,7 @@ use glam::Vec2;
 use thiserror::Error;
 
 use crate::body::{RADIUS, TALL};
-use crate::math::{facing, right_of, to_world, wrap_angle, yaw_towards};
+use crate::math::{to_world, wrap_angle, yaw_towards};
 use crate::rng::DetRng;
 use crate::solid::Ray;
 use crate::target::{HEAD, Part, Pose, Post, Target};
@@ -35,9 +36,6 @@ const BANDS: [(f32, f32, usize); 3] = [(7.0, 16.0, 4), (16.0, 30.0, 5), (30.0, 5
 const APART: f32 = 3.5;
 /// Fewer targets than this are not a range.
 const FEWEST: usize = 5;
-/// Every so many posts, one moves this far to each side.
-const MOVING_EVERY: usize = 3;
-const TRACK: f32 = 1.5;
 /// Targets stand in front of who arrives: this far to each side, in radians.
 const ARC: f32 = 1.3;
 
@@ -158,14 +156,7 @@ impl Range {
                     .all(|up| world.is_clear(eye, to_world(at, base + up)));
                 if in_sight {
                     let yaw = yaw_towards(stand - at);
-                    let moves = posts.len() % MOVING_EVERY == MOVING_EVERY - 1
-                        && Self::can_move(world, at, yaw, base);
-                    posts.push(Post {
-                        at,
-                        base,
-                        yaw,
-                        track: if moves { TRACK } else { 0.0 },
-                    });
+                    posts.push(Post { at, base, yaw });
                 }
             }
         }
@@ -183,16 +174,6 @@ impl Range {
             phase: Phase::Practice,
             rng,
             stand: (stand, yaw),
-        })
-    }
-
-    /// Whether a target may go back and forth here, on level ground.
-    fn can_move(world: &World, at: Vec2, yaw: f32, base: f32) -> bool {
-        let side = right_of(facing(yaw));
-        [-1.0, -0.5, 0.5, 1.0].into_iter().all(|part| {
-            let there = at + side * TRACK * part;
-            let height = world.walkable().top_support(there).height();
-            world.is_free(there, RADIUS, TALL) && (height - base).abs() < 0.15
         })
     }
 
@@ -292,13 +273,13 @@ impl Range {
     }
 
     /// The first target a ray meets within `reach`: which, how far, where.
-    pub fn first_met(&self, ray: &Ray, reach: f32, now: u64) -> Option<(usize, f32, Part)> {
+    pub fn first_met(&self, ray: &Ray, reach: f32) -> Option<(usize, f32, Part)> {
         self.targets
             .iter()
             .enumerate()
             .filter_map(|(index, target)| {
                 target
-                    .met_by(ray, now)
+                    .met_by(ray)
                     .map(|(distance, part)| (index, distance, part))
             })
             .filter(|(_, distance, _)| *distance < reach)
@@ -340,6 +321,7 @@ impl Range {
 mod tests {
     use super::*;
     use crate::fixtures;
+    use crate::math::facing;
     use crate::weapon::Gun;
 
     fn range() -> (World, Range) {

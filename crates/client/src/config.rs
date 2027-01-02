@@ -46,6 +46,31 @@ pub struct Capture {
     pub frames_per_second: u32,
     /// What the hands do meanwhile.
     pub script: Script,
+    /// The page that is open, if one is.
+    pub page: Option<Leaf>,
+}
+
+/// A page to take a picture of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leaf {
+    /// The menu, or the pause while one plays.
+    First,
+    /// The sounds.
+    Sound,
+    /// The picture.
+    Picture,
+    /// Hands and car.
+    Hands,
+    /// The places of one's own.
+    Places,
+    /// The name of a new one.
+    Name,
+    /// The large map.
+    Map,
+    /// The same, from as high as one goes.
+    WholeMap,
+    /// The sources.
+    Credits,
 }
 
 /// What somebody does while pictures are taken.
@@ -94,6 +119,8 @@ pub enum Script {
     Walk,
     /// A long jump ahead, on what is there, and a few steps on it.
     Climb,
+    /// Flies ahead and up, faster than usual.
+    Fly,
 }
 
 /// What the player chose, while the game runs.

@@ -12,6 +12,11 @@ struct Paper {
     // How round it is (1: a circle), how wide one sees (radians, 0: not
     // shown), width over height, half its height in pixels.
     shape: vec4<f32>,
+    // Who plays: east and north from the middle, where they look (as `view`
+    // tells it), and how far their eyes are drawn (0: they are not there).
+    me: vec4<f32>,
+    // Where they go: east and north from the middle, and 1 if they do.
+    goal: vec4<f32>,
     // East and north of somebody from the middle, how much they are seen,
     // and who they are: 0 nobody, 1 a mate, 2 a foe.
     people: array<vec4<f32>, 12>,
@@ -41,6 +46,7 @@ const CHALK = vec3(0.94, 0.94, 0.90);
 const AMBER = vec3(1.0, 0.47, 0.055);
 const MATE = vec3(0.03, 0.72, 0.80);
 const FOE = vec3(1.0, 0.09, 0.03);
+const GOAL = vec3(0.86, 0.08, 0.62);
 
 fn turned(p: vec2<f32>, angle: f32) -> vec2<f32> {
     let s = sin(angle);
@@ -53,6 +59,23 @@ fn rounded(p: vec2<f32>, half_size: vec2<f32>, radius: f32) -> f32 {
     return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
 }
 
+// How much of what covers this pixel. From high up a pixel is many squares of
+// the chart, and one of them alone would flicker.
+fn covered(uv: vec2<f32>, squares: f32, along: vec2<f32>) -> vec4<f32> {
+    let many = i32(clamp(ceil(squares * 0.5), 1.0, 6.0));
+    if many == 1 {
+        return textureSampleLevel(chart, chart_sampler, uv, 0.0);
+    }
+    var sum = vec4(0.0);
+    for (var y = 0; y < many; y++) {
+        for (var x = 0; x < many; x++) {
+            let off = (vec2(f32(x), f32(y)) + 0.5) / f32(many) - 0.5;
+            sum += textureSampleLevel(chart, chart_sampler, uv + off * along, 0.0);
+        }
+    }
+    return sum / f32(many * many);
+}
+
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let aspect = paper.shape.z;
@@ -62,25 +85,31 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let reach = paper.view.z;
     let place = turned(p, paper.view.w) * reach + paper.view.xy;
     let uv = vec2(place.x - paper.sheet.x, paper.sheet.y - place.y) / paper.sheet.zw;
-    let seen = textureSampleLevel(chart, chart_sampler, uv, 0.0);
+    let metres = reach * pixel;
+    let squares = metres * f32(textureDimensions(chart).x) / paper.sheet.z;
+    let seen = covered(uv, squares, metres / paper.sheet.zw);
     let inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
 
     let day = paper.hour.x;
     var colour = mix(STREET, DAY_STREET, day);
-    colour = mix(colour, mix(ROAD, DAY_ROAD, day), seen.g * inside);
+    // A street narrower than a pixel is still a street.
+    let road = clamp(seen.g * clamp(metres * 0.7, 1.0, 3.0), 0.0, 1.0);
+    colour = mix(colour, mix(ROAD, DAY_ROAD, day), road * inside);
     colour = mix(colour, mix(GREEN, DAY_GREEN, day), seen.b * inside);
     colour = mix(colour, mix(WATER, DAY_WATER, day), seen.a * inside);
     // Crisp whatever the scale: as wide as a pixel of the screen.
     let soft = clamp(reach * pixel * 0.55, 0.08, 0.5);
     let house = smoothstep(0.5 - soft, 0.5 + soft, seen.r) * inside;
-    let border = house * (1.0 - smoothstep(0.62, 0.98, seen.r));
+    let border = house * (1.0 - smoothstep(0.62, 0.98, seen.r)) * (1.0 - smoothstep(1.2, 3.0, metres));
     colour = mix(colour, mix(HOUSE, DAY_HOUSE, day), house);
     colour = mix(colour, mix(EDGE, DAY_EDGE, day), border * 0.55);
 
     // What is in front of the eyes.
-    let far = length(p);
-    if paper.shape.y > 0.0 {
-        let aside = abs(atan2(p.x, p.y));
+    let eyes = p - turned(paper.me.xy, -paper.view.w) / reach;
+    let ahead = turned(eyes, paper.view.w - paper.me.z);
+    if paper.shape.y > 0.0 && paper.me.w > 0.0 {
+        let far = length(ahead) / paper.me.w;
+        let aside = abs(atan2(ahead.x, ahead.y));
         let cone = (1.0 - smoothstep(paper.shape.y * 0.5 - 0.03, paper.shape.y * 0.5 + 0.03, aside))
             * (1.0 - smoothstep(0.1, 0.85, far));
         colour = mix(colour + CHALK * cone * 0.07, mix(colour, AMBER, cone * 0.34), day);
@@ -107,11 +136,24 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
         colour = mix(colour, mark, (1.0 - smoothstep(4.4, 5.6, away)) * who.z);
     }
 
-    // The player: an arrow, always looking up.
-    let q = vec2(abs(p.x), p.y) / pixel;
-    let arrow = max(dot(q - vec2(0.0, 10.0), normalize(vec2(17.0, 7.0))), dot(q - vec2(0.0, -3.5), normalize(vec2(-0.55, -1.0))));
-    colour = mix(colour, vec3(0.0), (1.0 - smoothstep(1.0, 2.4, arrow)) * 0.85);
-    colour = mix(colour, AMBER, 1.0 - smoothstep(-0.7, 0.7, arrow));
+    // Where one goes: a diamond, on the border when it is farther.
+    if paper.goal.z > 0.0 {
+        var at = turned(paper.goal.xy, -paper.view.w) / reach;
+        at = at * min(1.0, (1.0 - 13.0 * pixel) / max(length(at), 1e-4));
+        let gap = abs(p - at) / pixel;
+        let away = gap.x + gap.y;
+        colour = mix(colour, CHALK, 1.0 - smoothstep(12.0, 13.5, away));
+        colour = mix(colour, GOAL, 1.0 - smoothstep(8.6, 10.0, away));
+    }
+
+    // The player: an arrow that points where they look.
+    if paper.me.w > 0.0 {
+        let larger = select(1.0, 1.7, paper.me.w < 1.0);
+        let q = vec2(abs(ahead.x), ahead.y) / pixel / larger;
+        let arrow = max(dot(q - vec2(0.0, 10.0), normalize(vec2(17.0, 7.0))), dot(q - vec2(0.0, -3.5), normalize(vec2(-0.55, -1.0))));
+        colour = mix(colour, vec3(0.0), (1.0 - smoothstep(1.0, 2.4, arrow)) * 0.85);
+        colour = mix(colour, AMBER, 1.0 - smoothstep(-0.7, 0.7, arrow));
+    }
 
     let edge = rounded(p, vec2(aspect, 1.0), paper.shape.x) / pixel;
     let rim = smoothstep(-2.6, -1.4, edge);
