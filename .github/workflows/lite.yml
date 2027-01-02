@@ -8,7 +8,7 @@ name: Ariminum lite
 on:
   workflow_dispatch:
   push:
-    branches: [lite-browser, lite-0.3]
+    branches: [lite-41-prove-lavoro]
 
 permissions:
   contents: write
@@ -19,13 +19,14 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  RAMO_VERO: lite-41-niente-ripetizioni
   CARGO_TERM_COLOR: never
   # un commit di Rimini3D dopo quello di mappa-commit.txt
   MAPPA_NUOVA: 8dd2dc1
   # da quale ramo viene il gioco per Windows che si scarica dalla pagina: l'ultimo giro buono del flusso «Windows»
   RAMO_WINDOWS: 37-guida-realistica
   # i rami in cui tornano registri, schermate e zip
-  ESITI: lite-prove-03
+  ESITI: lite-41-prove
 
 jobs:
   controlli:
@@ -114,7 +115,7 @@ jobs:
       # La pagina scrive nel menu e in pausa da che cosa è fatta (lite/pagina/src/lib/made.ts).
       - name: Segna ramo, commit e data
         run: |
-          echo "ARIMINUM_RAMO=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          echo "ARIMINUM_RAMO=$RAMO_VERO" >> "$GITHUB_ENV"
           echo "ARIMINUM_COMMIT=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
           echo "ARIMINUM_DATA=$(date -u +%F)" >> "$GITHUB_ENV"
       - name: Prova
