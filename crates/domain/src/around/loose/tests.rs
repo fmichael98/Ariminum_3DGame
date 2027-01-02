@@ -246,6 +246,35 @@ fn whatever_is_knocked_over_comes_to_rest_on_the_ground() {
     }
 }
 
+/// A car at 40 km/h against a rack, with something else right behind it.
+fn through_a_rack(behind: &'static str, aside: f32) -> Trial {
+    let things = [
+        sample("rastrelliera", Vec2::new(0.0, 8.0)),
+        sample(behind, Vec2::new(aside, 14.0)),
+    ];
+    let mut trial = Trial::new(&things, Vec2::ZERO);
+    trial.car.launch(40.0 * KMH);
+    trial.go(&Pedals::foot(0.3), 2.0);
+    trial
+}
+
+#[test]
+fn a_blow_goes_through_what_the_car_has_before_it() {
+    for behind in ["cestino", "cartello", "paletto", "cassetta_posta"] {
+        for aside in [-1.2, -0.7, 0.0, 0.7, 1.2] {
+            let trial = through_a_rack(behind, aside);
+            let (speed, at) = (trial.speed(), trial.car.at().y);
+            println!("{behind} {aside}: {speed:.0} km/h, at {at:.1} m");
+            assert!(trial.is_torn(0), "the rack");
+            assert!(speed > 15.0, "{behind} at {aside} stops it: {speed} km/h");
+            assert!(at > 14.0, "{behind} at {aside}: {at}");
+        }
+    }
+    // A stone is a stone, whatever is in between.
+    let stopped = through_a_rack("paracarro", 0.0);
+    assert!(stopped.car.at().y < 14.0, "{}", stopped.car.at());
+}
+
 #[test]
 fn a_lamp_that_falls_goes_dark_and_one_that_bends_does_not() {
     let (_, torn) = against("lampione", 45.0, 0.0);

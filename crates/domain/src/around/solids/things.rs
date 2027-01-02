@@ -3,13 +3,16 @@
 //! touches them.
 
 use glam::Vec3;
+use rapier3d::parry::bounding_volume::BoundingVolume as _;
 use rapier3d::parry::query::contact;
 use rapier3d::prelude::{
-    CoefficientCombineRule, ColliderBuilder, ColliderHandle, Group, Pose, RigidBodyBuilder,
-    RigidBodyHandle,
+    CoefficientCombineRule, Collider, ColliderBuilder, ColliderHandle, Group, Pose,
+    RigidBodyBuilder, RigidBodyHandle,
 };
 
-use super::{BOUNCES, CAR, CITY, LOOSE, Mass, Push, SCRAPES, SWEEPER, Solids, pose_of, touches};
+use super::{
+    BOUNCES, CAR, CITY, LOOSE, Mass, Push, Ride, SCRAPES, SWEEPER, Solids, pose_of, touches,
+};
 use crate::around::reached;
 use crate::car::HEAVY;
 use crate::rng::DetRng;
@@ -423,6 +426,82 @@ impl Solids {
                 self.hit(which, mass, point, normal);
             }
         }
+        for (which, point, normal) in self.about_to_press(&ride, mass, reach) {
+            self.hit(which, mass, point, normal);
+        }
+    }
+
+    /// The things that stand in the way of something heavy the car has before
+    /// it: the blow goes through, and a bin does not stop a car because there
+    /// is a rack between them.
+    fn about_to_press(&self, ride: &Ride, mass: &Mass, reach: f32) -> Vec<(Which, Vec3, Vec3)> {
+        let Some(world) = self.inside.as_ref().map(|inside| &inside.world) else {
+            return Vec::new();
+        };
+        let pose: Pose = pose_of(&Frame {
+            place: mass.place,
+            turn: mass.turn,
+        });
+        let fronts: Vec<&Collider> = [Some(ride.shell), ride.sweeper]
+            .into_iter()
+            .flatten()
+            .filter_map(|one| world.colliders.get(one))
+            .collect();
+        let mut pressed: Vec<(Which, Vec3, Vec3)> = Vec::new();
+        for (loose, kept) in &self.kept {
+            let wide = self.home.model(*loose).map_or(0.0, Model::reach);
+            for moving in kept.parts.iter().flatten() {
+                // What is light never holds the car.
+                let heavy = world.bodies.get(moving.body).is_some_and(|body| {
+                    body.dominance_group() == 0
+                        && body.center_of_mass().distance(mass.place) < 3.0 + wide + reach
+                });
+                if !heavy || moving.passes > 0 {
+                    continue;
+                }
+                let shells = || {
+                    let shells = moving.shells.iter();
+                    shells.filter_map(|one| world.colliders.get(*one))
+                };
+                let pushed = shells().find_map(|one| {
+                    fronts.iter().find_map(|front| {
+                        contact(&pose, front.shape(), one.position(), one.shape(), reach)
+                            .ok()
+                            .flatten()
+                    })
+                });
+                let Some(pushed) = pushed else { continue };
+                for (which, kept) in &self.kept {
+                    let met = kept
+                        .standing
+                        .iter()
+                        .filter_map(|one| world.colliders.get(*one))
+                        .filter_map(|wall| {
+                            let near = wall.compute_aabb().loosened(reach);
+                            shells()
+                                .filter(|one| near.intersects(&one.compute_aabb()))
+                                .find_map(|one| {
+                                    contact(
+                                        one.position(),
+                                        one.shape(),
+                                        wall.position(),
+                                        wall.shape(),
+                                        reach,
+                                    )
+                                    .ok()
+                                    .flatten()
+                                })
+                        })
+                        .find(|met| met.normal1.dot(pushed.normal1) > 0.3);
+                    if let Some(met) = met
+                        && !pressed.iter().any(|(one, ..)| one == which)
+                    {
+                        pressed.push((*which, met.point1, met.normal1));
+                    }
+                }
+            }
+        }
+        pressed
     }
 
     /// Where the car is about to touch a thing, and which way it is from there.
