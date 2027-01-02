@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use game_app::kept;
 use game_app::ports::{City, CitySource, Glimpse, Origin, SourceError, Stage, Version};
-use game_app::scenery::{Lamp, Placed, Scenery, Surface};
+use game_app::scenery::{Content, Lamp, Placed, Scenery, Surface};
+use game_app::weave::Way;
 use game_domain::solid::{Block, Solid};
 use game_domain::things::Things;
 use game_domain::walkable::Stature;
@@ -28,6 +29,8 @@ const PLACES: &str = "luoghi.json";
 const CITY: &str = "citta.glb";
 /// Younger than the format, and not in any package yet.
 const PATTERNS: &str = "ripetizioni.json";
+/// On which cube of porphyry each point of its picture is.
+const CUBES: &str = "porphyry_cubi.png";
 /// Where the far crowns take over, when the package does not say.
 const FAR_FROM: f32 = 80.0;
 
@@ -249,12 +252,13 @@ impl Package {
             Err(_) => Vec::new(),
         };
         let mut surfaces = city.surfaces();
-        let gallery = city.pictures(&surfaces).map_err(fault(CITY))?;
+        let mut gallery = city.pictures(&surfaces).map_err(fault(CITY))?;
         let stock = self.things(&mut surfaces);
         let patterns = self.patterns()?;
-        for surface in &mut surfaces {
-            surface.weave = patterns.of(&surface.name);
-        }
+        // Younger than the format: an older package does not know its cubes.
+        let cubes = self.file(CUBES).ok();
+        let cubes = cubes.map(|bytes| gallery.add(bytes, Content::Data));
+        weave(&mut surfaces, &patterns, cubes);
         let mut pieces = city.pieces(stock.is_none()).map_err(fault(CITY))?;
         let mut stock = stock.unwrap_or_default();
         let (crowns, trees) = glb::crowns(&city, far.as_ref()).map_err(fault(CITY))?;
@@ -289,6 +293,16 @@ impl Package {
     }
 }
 
+/// Says of each surface how it is kept from repeating, and of those made of
+/// cubes where it is written on which cube one is.
+fn weave(surfaces: &mut [Surface], patterns: &Patterns, cubes: Option<usize>) {
+    for surface in surfaces {
+        surface.weave = patterns.of(&surface.name);
+        let way = surface.weave.as_ref().map(|weave| &weave.way);
+        surface.cubes = cubes.filter(|_| matches!(way, Some(Way::Cubes { .. })));
+    }
+}
+
 /// What is known once the drawn city has been read, and before its things
 /// have been told from it.
 struct Seen {
@@ -319,5 +333,37 @@ impl CitySource for Package {
     fn load(&self, say: &mut dyn FnMut(Stage)) -> Result<City, SourceError> {
         self.read(say)
             .map_err(|problem| SourceError(problem.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use game_app::scenery::Cover;
+
+    use super::*;
+
+    #[test]
+    fn only_what_is_made_of_cubes_asks_on_which_one_is() {
+        let surface = |name: &str| Surface {
+            name: name.to_owned(),
+            base: [1.0; 4],
+            roughness: 1.0,
+            colour: None,
+            relief: None,
+            occlusion_roughness: None,
+            cover: Cover::Whole,
+            cubes: None,
+            side: 6.4,
+            weave: None,
+        };
+        let mut all = ["porphyry", "porphyry_painted", "slabs", "window"].map(surface);
+        let patterns = Patterns::known().expect("the table of the game");
+        weave(&mut all, &patterns, Some(7));
+        let asked: Vec<Option<usize>> = all.iter().map(|one| one.cubes).collect();
+        assert_eq!(asked, [Some(7), Some(7), None, None]);
+        assert!(all[2].weave.is_some() && all[3].weave.is_none());
+        // An older package does not say it.
+        weave(&mut all, &patterns, None);
+        assert!(all.iter().all(|one| one.cubes.is_none()));
     }
 }

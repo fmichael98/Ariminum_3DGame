@@ -31,8 +31,7 @@ struct File {
 )]
 struct Rule {
     tono: f32,
-    chiazze: f32,
-    pareggia: bool,
+    cubetti: Option<f32>,
     vissuto: Option<Lived>,
     libera: Option<f32>,
     gira: bool,
@@ -70,6 +69,9 @@ impl Rule {
                 turns: self.gira,
             });
         }
+        if let Some(part) = self.cubetti {
+            return Ok(Way::Cubes { part });
+        }
         let rows = match (self.linee, self.righe) {
             _ if self.solo => Rows::One,
             (Some(lines), _) => Rows::Uneven(lines),
@@ -96,8 +98,6 @@ impl Rule {
     fn weave(self) -> Result<Weave, WeaveError> {
         Ok(Weave {
             tone: self.tono,
-            patches: self.chiazze,
-            levelled: self.pareggia,
             worn: self.vissuto.as_ref().map(|lived| Worn {
                 strength: lived.forza,
                 runs: lived.cola,
@@ -156,9 +156,10 @@ mod tests {
         assert!(matches!(way("roof_tiles"), Way::Tiles(_)));
         assert!(matches!(way("asphalt"), Way::Free { turns: true, .. }));
         assert!(matches!(way("plaster"), Way::Free { turns: false, .. }));
-        for laid in ["porphyry", "flagstone", "chevron", "grating"] {
+        for laid in ["flagstone", "chevron", "grating"] {
             assert_eq!(way(laid), Way::Still, "{laid} is laid to a pattern");
         }
+        assert_eq!(way("porphyry"), Way::Cubes { part: 1.0 });
         let Way::Courses(stone) = way("stone") else {
             panic!("stone is laid in courses");
         };

@@ -14,12 +14,6 @@ pub struct Weave {
     pub way: Way,
     /// How far its tone strays, over a few metres: a part of it.
     pub tone: f32,
-    /// How far it strays over wide stretches, from five to thirty metres.
-    pub patches: f32,
-    /// From afar it is as dark everywhere: what is drawn on it has sides
-    /// darker than others (arcs: the joints are thicker where two meet), and
-    /// without this they would be seen as stripes.
-    pub levelled: bool,
     /// What the years have left on it.
     pub worn: Option<Worn>,
 }
@@ -41,13 +35,19 @@ pub enum Way {
     Courses(Courses),
     /// Roof tiles, each taken whole.
     Tiles(Tiles),
+    /// Cubes of porphyry laid in arcs: the picture stays, and every cube of
+    /// the city has a shade of its own.
+    Cubes {
+        /// How much of the shade is seen: less under paint or moss.
+        part: f32,
+    },
 }
 
 impl Way {
     /// Whether its pieces are told apart by counting whole repetitions: then
     /// the count must go on from a stretch of the surface to the next.
     pub fn counts(&self) -> bool {
-        matches!(self, Self::Courses(_) | Self::Tiles(_))
+        matches!(self, Self::Courses(_) | Self::Tiles(_) | Self::Cubes { .. })
     }
 }
 
@@ -73,8 +73,6 @@ impl Weave {
         Self {
             way: Way::Still,
             tone: 0.06,
-            patches: 0.0,
-            levelled: false,
             worn: None,
         }
     }
@@ -339,6 +337,8 @@ pub enum Kind {
     Courses,
     /// Tile by tile.
     Tiles,
+    /// Cube by cube.
+    Cubes,
 }
 
 /// What is true of a surface, a bit each, in [`Card::list`].
@@ -355,8 +355,6 @@ pub mod bit {
     pub const UPRIGHT: u32 = 16;
     /// The copies may be turned.
     pub const TURNS: u32 = 32;
-    /// From afar it is as dark everywhere.
-    pub const LEVELLED: u32 = 64;
 }
 
 /// A [`Weave`] as plain numbers, for a shader: the same for every engine.
@@ -364,14 +362,14 @@ pub mod bit {
 pub struct Card {
     /// Which shader.
     pub kind: Kind,
-    /// How far the tone strays, over metres and over tens of metres; how
-    /// much dirt there is; how many metres the picture covers.
-    pub tone: [f32; 4],
+    /// How far the tone strays; how much dirt there is; how many metres the
+    /// picture covers.
+    pub tone: [f32; 3],
     /// The colour of the dirt, and 1 if it runs down.
     pub dirt: [f32; 4],
     /// Free: how many patches in a repetition. Courses: how many, where the
     /// first begins, how long a stretch is, how long it fades. Tiles: how far
-    /// each strays in tone.
+    /// each strays in tone. Cubes: how much of their shade is seen.
     pub way: [f32; 4],
     /// Courses: how many are alike, how many joints each has. Then the
     /// [`bit`]s.
@@ -425,9 +423,8 @@ impl Weave {
                 [0; 3],
                 tiles.numbers(),
             ),
+            Way::Cubes { part } => (Kind::Cubes, [*part, 0.0, 0.0, 0.0], [0; 3], Vec::new()),
         };
-        let [alike, joints, bits] = list;
-        let bits = bits | if self.levelled { bit::LEVELLED } else { 0 };
         let (strength, dirt) = self.worn.map_or((0.0, [1.0, 1.0, 1.0, 0.0]), |worn| {
             let [red, green, blue] = worn.dirt;
             (
@@ -437,10 +434,10 @@ impl Weave {
         });
         Card {
             kind,
-            tone: [self.tone, self.patches, strength, side.max(0.01)],
+            tone: [self.tone, strength, side.max(0.01)],
             dirt,
             way,
-            list: [alike, joints, bits],
+            list,
             numbers,
         }
     }
@@ -465,8 +462,6 @@ mod tests {
         let weave = Weave {
             way: Way::Courses(way.expect("courses")),
             tone: 0.08,
-            patches: 0.0,
-            levelled: false,
             worn: Some(Worn {
                 strength: 0.28,
                 runs: true,
@@ -480,7 +475,8 @@ mod tests {
         // Two lines, two heights, one alike each, two joints each.
         let numbers = [0.1, 0.5, 0.4, 0.6, 0.0, 1.0, 0.2, 0.7, 0.3, 0.3];
         assert_eq!(card.numbers, numbers);
-        assert_eq!((card.tone[3], card.dirt[3]), (3.0, 1.0));
+        assert_eq!(card.tone, [0.08, 0.28, 3.0]);
+        assert_eq!(card.dirt[3], 1.0);
     }
 
     fn stones(lines: &[f32], joints: usize) -> Result<Courses, WeaveError> {

@@ -39,14 +39,14 @@ import bevy_pbr::{
 // its own.
 
 struct Rule {
-    // How far the tone strays, over metres and over tens of metres; how much
-    // dirt there is; how many metres the picture covers.
+    // How far the tone strays; how much dirt there is; how many metres the
+    // picture covers.
     tone: vec4<f32>,
     // The colour of the dirt, and 1 if it runs down.
     dirt: vec4<f32>,
     // Free: how many patches in a repetition. Courses: how many, where the
     // first begins, how long a stretch is, how long it fades. Tiles: how far
-    // each strays in tone.
+    // each strays in tone. Cubes: how much of their shade is seen.
     way: vec4<f32>,
     // Courses: how many are alike, how many joints each has. What is true of
     // the surface, a bit each. 1 to do with less.
@@ -60,14 +60,15 @@ const FIXED = 4u;
 const SHUFFLED = 8u;
 const UPRIGHT = 16u;
 const TURNS = 32u;
-const LEVELLED = 64u;
-const RELIEF = 128u;
+const RELIEF = 64u;
+const CUBES = 128u;
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> rule: Rule;
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var colours: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(102) var pictures: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var relief: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(104) var matter: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(105) var cubes: texture_2d<f32>;
 
 fn has(bit: u32) -> bool {
     return (rule.list.z & bit) != 0u;
@@ -144,7 +145,7 @@ fn quarter(layer: f32) -> vec2<f32> {
 // changes place only while the other is seen.
 @if(WEAVE_FREE)
 fn choose(uv: vec2<f32>, place: vec3<f32>) -> Look {
-    let at = spots(place * rule.way.x / rule.tone.w + 17.3) * 16.0;
+    let at = spots(place * rule.way.x / rule.tone.z + 17.3) * 16.0;
     let layer = floor(at);
     let even = 2.0 * floor(layer * 0.5 + 0.5);
     let odd = 2.0 * floor(layer * 0.5) + 1.0;
@@ -308,6 +309,11 @@ fn slopes_of(uv: vec2<f32>, look: Look) -> Slopes {
     return slopes;
 }
 
+// How many metres of ground there are in a point of the screen.
+fn ground_of(slopes: Slopes) -> f32 {
+    return rule.tone.z * max(length(slopes.x), length(slopes.y));
+}
+
 fn look_here(picture: texture_2d<f32>, look: Look, slopes: Slopes) -> vec4<f32> {
     if slopes.jumps {
         return textureSampleGrad(picture, pictures, look.here, slopes.x, slopes.y);
@@ -360,8 +366,16 @@ fn normal_of(in: VertexOutput, look: Look, slopes: Slopes) -> vec3<f32> {
         return normalize(in.world_normal);
     }
     let frame = pbr_functions::calculate_tbn_mikktspace(in.world_normal, in.world_tangent);
+    var seen = look_up_relief(look, slopes);
+    // The joints of the cubes seen askew would be stripes: the relief goes out
+    // before they do.
+    @if(WEAVE_CUBES) {
+        let n = seen * 2.0 - 1.0;
+        let left = 1.0 - smoothstep(0.015, 0.06, ground_of(slopes));
+        seen = normalize(vec3(n.xy * left, n.z)) * 0.5 + 0.5;
+    }
     return pbr_functions::apply_normal_mapping(
-        pbr_bindings::material.flags, frame, false, true, look_up_relief(look, slopes));
+        pbr_bindings::material.flags, frame, false, true, seen);
 }
 
 // How much is left of patches so many to a metre, when a point of the screen
@@ -373,16 +387,10 @@ fn left(many: f32, wide: f32) -> f32 {
 // A slow change of tone, and what the years have left.
 fn strewn(place: vec3<f32>) -> vec3<f32> {
     let less = rule.list.w == 1u;
-    let p = place / rule.tone.w;
+    let p = place / rule.tone.z;
     var tone = 1.0 + 2.0 * rule.tone.x
         * (0.62 * spots(p * 0.29 + 3.1) + 0.38 * spots(p * 0.97 - 8.7) - 0.5);
-    if rule.tone.y > 0.0 {
-        // From five to thirty metres, with no shape.
-        let wide = 0.45 * spots(place / 23.0 + 61.0) + 0.35 * spots(place / 11.0 - 27.0)
-            + 0.2 * spots(place / 5.5 + 13.0);
-        tone *= 1.0 + 3.2 * rule.tone.y * (wide - 0.5);
-    }
-    if rule.tone.z <= 0.0 {
+    if rule.tone.y <= 0.0 {
         return vec3(tone);
     }
     let wide = max(length(dpdx(place)), length(dpdy(place)));
@@ -420,14 +428,52 @@ fn strewn(place: vec3<f32>) -> vec3<f32> {
         dirt = 0.9 * dirt + 0.34 * streaks;
     }
     // Where rain has washed it is a little lighter than it was.
-    return tone * mix(vec3(1.07), rule.dirt.rgb, rule.tone.z * min(dirt, 1.15));
+    return tone * mix(vec3(1.07), rule.dirt.rgb, rule.tone.y * min(dirt, 1.15));
 }
 
-// Of an arc of stones the sides, where the joints are thicker, are darker than
-// the middle: from afar, when the stones are smaller than a point, only that
-// is left, and a street is all stripes. So the colour of each column is
-// brought to that of the whole as one goes away, and then the whole is all
-// one sees. `wide`: a point of the screen in metres, on its shorter side.
+// The porphyry in arcs, as the map tells it (`docs/PACCHETTO.md`, «Il porfido
+// ad archi»): the arcs stay, and each cube of the city has a shade of its own,
+// that only depends on where it is. `wide`: how many metres of ground there
+// are in a point of the screen. A cube smaller than a point would glitter.
+@if(WEAVE_CUBES)
+fn shade(uv: vec2<f32>, place: vec3<f32>, wide: f32) -> vec3<f32> {
+    var tint = vec3(1.0);
+    let seen = rule.way.x * (1.0 - smoothstep(0.03, 0.09, wide));
+    if has(CUBES) && seen > 0.0 {
+        // Numbers, not colours: red and green say which cube of the picture,
+        // blue in which picture of those around its middle is.
+        let size = vec2<f32>(textureDimensions(cubes));
+        let at = vec2<i32>(min(fract(uv) * size, size - 1.0));
+        let told = floor(textureLoad(cubes, at, 0).rgb * 255.0 + 0.5);
+        let home = floor(told.b / 28.0 + 0.5);
+        let tile = floor(uv) + vec2(home - 3.0 * floor(home / 3.0), floor(home / 3.0)) - 1.0;
+        let own = vec2(tile.x * 61.0 + told.r * 7.0, tile.y * 89.0 + told.g);
+        let light = 1.014 + 0.34 * (chance(own) - 0.5);
+        let kind = chance(own + vec2(33.0, 0.0));
+        let warm = 0.05 * (chance(own + vec2(77.0, 0.0)) - 0.5);
+        tint = vec3(1.0 + warm, 1.0, 1.0 - warm);
+        if kind < 0.045 {
+            tint = vec3(0.74, 0.74, 0.76);
+        } else if kind < 0.145 {
+            tint = vec3(1.1, 0.96, 0.87);
+        }
+        tint = mix(vec3(1.0), light * tint, seen);
+    }
+    // Wide patches with crooked edges: 28, 11 and 3 metres. The rule strews
+    // them on the coordinates of the picture; here on the place, which is the
+    // same but where the paving turns: there they go on.
+    let p = place / rule.tone.z;
+    let q = p + 0.7 * vec3(spots(p * 0.31 + 5.3), 0.0, spots(p * 0.31 + 41.9));
+    let patches = 0.5 * spots(q * 0.23 + 3.1) + 0.3 * spots(q * 0.61 - 8.7)
+        + 0.2 * spots(q * 1.9 + 1.7) - 0.5;
+    return tint * (1.0 + patches * vec3(0.36, 0.34, 0.3));
+}
+
+// Ours, and only for packages older than that rule. Their picture is not
+// planed: the sides of an arc, where the joints are thicker, are darker than
+// the middle, and from afar a street is all stripes. The colour of each
+// column is brought to that of the whole as one goes away.
+@if(WEAVE_CUBES)
 fn levelled(seen: vec4<f32>, picture: texture_2d<f32>, uv: vec2<f32>, wide: f32) -> vec4<f32> {
     let away = smoothstep(0.012, 0.04, wide);
     if away <= 0.0 {
@@ -435,11 +481,11 @@ fn levelled(seen: vec4<f32>, picture: texture_2d<f32>, uv: vec2<f32>, wide: f32)
     }
     let last = f32(textureNumLevels(picture)) - 1.0;
     let all = textureSampleLevel(picture, pictures, vec2(0.5), last);
-    // Sixteen points for a side: each column is the mean of its height.
+    // Thirty-two points for a side: each column is the mean of its height.
     var column = vec4(0.0);
-    for (var i = 0u; i < 4u; i++) {
-        column += 0.25 * textureSampleLevel(
-            picture, pictures, vec2(uv.x, 0.125 + 0.25 * f32(i)), max(last - 4.0, 0.0));
+    for (var i = 0u; i < 8u; i++) {
+        column += 0.125 * textureSampleLevel(
+            picture, pictures, vec2(uv.x, 0.0625 + 0.125 * f32(i)), max(last - 5.0, 0.0));
     }
     let even = seen * mix(vec4(1.0), all / max(column, vec4(0.01)), away);
     return mix(even, all, smoothstep(0.04, 0.12, wide));
@@ -461,12 +507,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var picture = look_up(colours, look, slopes);
     // Red: occlusion; green: roughness.
     var grain = look_up(matter, look, slopes);
-    if has(LEVELLED) {
+    @if(WEAVE_CUBES)
+    let tint = shade(in.uv, place, ground_of(slopes));
+    @else
+    let tint = strewn(place) * look.own;
+    @if(WEAVE_CUBES)
+    if !has(CUBES) {
         let wide = min(length(dpdx(place)), length(dpdy(place)));
         picture = levelled(picture, colours, in.uv, wide);
         grain = levelled(grain, matter, in.uv, wide);
     }
-    let colour = surface.material.base_color.rgb * picture.rgb * strewn(place) * look.own;
+    let colour = surface.material.base_color.rgb * picture.rgb * tint;
     surface.material.base_color = vec4(colour, 1.0);
     surface.material.perceptual_roughness *= grain.g;
     surface.diffuse_occlusion = vec3(grain.r);

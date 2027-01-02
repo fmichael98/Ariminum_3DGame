@@ -133,6 +133,7 @@ impl<'a> Glb<'a> {
                 let side = extras(material.extras()).lato_metri;
                 Surface {
                     name: material.name().unwrap_or_default().to_owned(),
+                    cubes: None,
                     side: if side > 0.0 { side } else { 1.0 },
                     weave: None,
                     base: look.base_color_factor(),
@@ -288,6 +289,14 @@ pub struct Pictures(Vec<(Vec<u8>, Content)>);
 impl core::fmt::Debug for Pictures {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_tuple("Pictures").field(&self.0.len()).finish()
+    }
+}
+
+impl Pictures {
+    /// One more, that is a file of its own; gives its place.
+    pub fn add(&mut self, bytes: Vec<u8>, content: Content) -> usize {
+        self.0.push((bytes, content));
+        self.0.len() - 1
     }
 }
 

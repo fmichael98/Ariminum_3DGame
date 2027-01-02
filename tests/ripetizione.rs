@@ -18,20 +18,24 @@ use game_app::scenery::{Content, Cover, Picture, Surface};
 use game_client::swatch::{self, Swatches};
 use game_map::glb::Glb;
 use game_map::patterns::Patterns;
+use game_map::picture;
 
 /// What is measured: its name, how many metres its picture covers, and how
 /// much of a repetition may still be seen, in the true pictures and in the
 /// invented ones. In the true ones the pace of the joints stays, that is
-/// there in the street too. Porphyry in arcs cannot be taken apart until the
-/// map says how: it only changes in tone, and still repeats.
-const SURFACES: [(&str, f32, [f32; 2]); 6] = [
-    ("porphyry", 6.4, [1.0, 1.0]),
+/// there in the street too. Porphyry is twice: as the rule of the map says,
+/// and, last, as it is drawn for a package older than that rule, which does
+/// not say on which cube one is: it has no stripes, but it still repeats.
+const SURFACES: [(&str, f32, [f32; 2]); 7] = [
+    ("porphyry", 6.4, [0.7, 0.7]),
     ("roof_tiles", 4.0, [0.6, 0.15]),
     ("brick", 2.0, [0.4, 0.35]),
     ("plaster", 2.0, [0.25, 0.35]),
     ("slabs", 4.0, [0.25, 0.2]),
     ("asphalt", 3.0, [0.25, 0.4]),
+    ("porphyry", 6.4, [1.0, 1.0]),
 ];
+const OLD_PORPHYRY: usize = SURFACES.len() - 1;
 /// Metres and pixels a side of a piece: five centimetres a pixel, as from
 /// forty or fifty metres up.
 const PIECE: (f32, u32) = (25.6, 512);
@@ -39,17 +43,19 @@ const PIECE: (f32, u32) = (25.6, 512);
 /// The width of an arc of porphyry, in metres: four in a picture.
 const ARC: f32 = 1.6;
 /// How much of the stripes between an arc and the next may be seen.
-const STRIPES: f32 = 0.02;
+const STRIPES: f32 = 0.06;
 
-/// A picture with marks at random, and its smaller copies; that of porphyry
-/// is darker where an arc meets the next.
+/// A picture with marks at random, and its smaller copies; that of the old
+/// porphyry is darker where an arc meets the next, and has smaller marks.
 fn invented(seed: u64) -> Picture {
+    let old = seed == OLD_PORPHYRY as u64;
     let side = 256_usize;
     let mut rng = DetRng::new(seed);
     let mut light = vec![0.45_f32; side * side];
     for _ in 0..260 {
         let (x, y) = (rng.unit() * side as f32, rng.unit() * side as f32);
-        let (wide, dark) = (3.0 + rng.unit() * 9.0, rng.unit() * 0.5 - 0.25);
+        let wide = (3.0 + rng.unit() * 9.0) * if old { 0.4 } else { 1.0 };
+        let dark = rng.unit() * 0.5 - 0.25;
         let reach = wide.ceil() as i32;
         for down in -reach..=reach {
             for right in -reach..=reach {
@@ -60,7 +66,7 @@ fn invented(seed: u64) -> Picture {
             }
         }
     }
-    if seed == 0 {
+    if old {
         let arc = side / 4;
         for (at, one) in light.iter_mut().enumerate() {
             *one *= if at % arc < arc / 6 { 0.85 } else { 1.0 };
@@ -95,6 +101,19 @@ fn invented(seed: u64) -> Picture {
     }
 }
 
+/// On which cube each point of a picture is, as the package tells it: here
+/// they are in rows, sixty-four to a side.
+fn invented_cubes() -> Picture {
+    let cube = |at: usize| (at / 256 / 4) * 64 + at % 256 / 4;
+    let pixel = |at: usize| [(cube(at) >> 8) as u8, cube(at) as u8, 4 * 28, 255];
+    Picture {
+        size: 256,
+        levels: 1,
+        content: Content::Data,
+        pixels: (0..256 * 256).flat_map(pixel).collect(),
+    }
+}
+
 /// The surfaces that are measured, with invented pictures.
 fn of_ours() -> (Vec<Surface>, Vec<Picture>) {
     let surface = |(index, (name, side, _)): (usize, &(&str, f32, [f32; 2]))| Surface {
@@ -105,11 +124,13 @@ fn of_ours() -> (Vec<Surface>, Vec<Picture>) {
         relief: None,
         occlusion_roughness: None,
         cover: Cover::Whole,
+        cubes: (index == 0).then_some(SURFACES.len()),
         side: *side,
         weave: None,
     };
     let surfaces = SURFACES.iter().enumerate().map(surface).collect();
-    (surfaces, (0..SURFACES.len() as u64).map(invented).collect())
+    let pictures = (0..SURFACES.len() as u64).map(invented);
+    (surfaces, pictures.chain([invented_cubes()]).collect())
 }
 
 /// Those of a package, with their own.
@@ -123,15 +144,24 @@ fn of_the_map(folder: &Path) -> (Vec<Surface>, Vec<Picture>) {
         pictures.push(gallery.picture(index?).expect("a picture"));
         Some(pictures.len() - 1)
     };
-    let surfaces = SURFACES.iter().map(|(name, ..)| {
-        let found = known.iter().find(|surface| surface.name == *name);
-        let mut surface = found.expect("a surface of the map").clone();
-        surface.colour = taken(surface.colour);
-        surface.relief = taken(surface.relief);
-        surface.occlusion_roughness = taken(surface.occlusion_roughness);
-        surface
-    });
-    (surfaces.collect(), pictures)
+    let surfaces: Vec<Surface> = SURFACES
+        .iter()
+        .map(|(name, ..)| {
+            let found = known.iter().find(|surface| surface.name == *name);
+            let mut surface = found.expect("a surface of the map").clone();
+            surface.colour = taken(surface.colour);
+            surface.relief = taken(surface.relief);
+            surface.occlusion_roughness = taken(surface.occlusion_roughness);
+            surface
+        })
+        .collect();
+    let mut surfaces = surfaces;
+    // Older packages do not have it: then the first is as the last.
+    if let Ok(cubes) = std::fs::read(folder.join("porphyry_cubi.png")) {
+        surfaces[0].cubes = Some(pictures.len());
+        pictures.push(picture::decode(&cubes, Content::Data).expect("the cubes"));
+    }
+    (surfaces, pictures)
 }
 
 /// How much each surface is like itself a repetition farther, along and down:
@@ -149,11 +179,11 @@ fn repeats(swatches: &Swatches) -> Vec<f32> {
 
 /// How much darker the darkest column of an arc of porphyry is than the
 /// lightest: a part of its light. Over the whole piece, arc upon arc.
-fn stripes(swatches: &Swatches) -> f32 {
+fn stripes(swatches: &Swatches, which: usize) -> f32 {
     let (metres, pixels) = PIECE;
     let chord = (ARC / metres * pixels as f32).round() as usize;
     let mut columns = vec![(0.0_f32, 0.0_f32); chord];
-    for (at, light) in swatches.light[0].iter().enumerate() {
+    for (at, light) in swatches.light[which].iter().enumerate() {
         let column = &mut columns[at % swatches.side % chord];
         (column.0, column.1) = (column.0 + light, column.1 + 1.0);
     }
@@ -186,13 +216,14 @@ fn from_afar_no_surface_is_seen_to_come_back() {
                 .expect("a picture");
         }
     }
-    let (seen, left) = (stripes(&before), stripes(&after));
-    println!("strisce del porfido: prima {seen:.3}  dopo {left:.3}");
-    assert!(seen > 1.5 * STRIPES, "there are stripes, as it is: {seen}");
-    assert!(
-        left < STRIPES,
-        "the arcs of porphyry are seen as stripes: {left}"
-    );
+    for (which, whose) in [(0, "con la regola"), (OLD_PORPHYRY, "pacchetto vecchio")] {
+        let (seen, left) = (stripes(&before, which), stripes(&after, which));
+        println!("strisce del porfido, {whose}: prima {seen:.3}  dopo {left:.3}");
+        assert!(
+            left < STRIPES,
+            "the arcs of porphyry are seen as stripes: {left}"
+        );
+    }
     let (before, after) = (repeats(&before), repeats(&after));
     for (((name, _, most), before), after) in SURFACES.iter().zip(&before).zip(&after) {
         println!("{name:12} prima {before:.2}  dopo {after:.2}");

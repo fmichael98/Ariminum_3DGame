@@ -22,8 +22,10 @@ use crate::config::{Choices, Quality};
 
 const SHADER: &str = "shaders/trama.wesl";
 
-/// One bit more than those of the [`Card`](game_app::weave::Card): there is a relief.
-const RELIEF: u32 = 128;
+/// Two bits more than those of the [`Card`](game_app::weave::Card): there is
+/// a relief, and it is known on which cube each point is.
+const RELIEF: u32 = 64;
+const CUBES: u32 = 128;
 
 /// The numbers of a surface, as the shader reads them.
 #[derive(Debug, Clone, Copy, PartialEq, ShaderType)]
@@ -48,6 +50,8 @@ pub struct Weaving {
     relief: Option<Handle<Image>>,
     #[texture(104)]
     matter: Option<Handle<Image>>,
+    #[texture(105)]
+    cubes: Option<Handle<Image>>,
     kind: Kind,
 }
 
@@ -84,6 +88,7 @@ impl MaterialExtension for Weaving {
             Kind::Free => "WEAVE_FREE",
             Kind::Courses => "WEAVE_COURSES",
             Kind::Tiles => "WEAVE_TILES",
+            Kind::Cubes => "WEAVE_CUBES",
         };
         if let Some(fragment) = &mut descriptor.fragment {
             fragment.shader_defs.push(name.into());
@@ -96,17 +101,19 @@ impl Weaving {
     /// That of a surface, with its pictures.
     pub fn of(surface: &Surface, weave: &Weave, pictures: &[Handle<Image>], light: bool) -> Self {
         let picture = |index: Option<usize>| index.and_then(|index| pictures.get(index)).cloned();
-        let relief = picture(surface.relief);
+        let (relief, cubes) = (picture(surface.relief), picture(surface.cubes));
         let card = weave.card(surface.side);
         let [alike, joints, bits] = card.list;
-        let bits = bits | if relief.is_some() { RELIEF } else { 0 };
+        let bits = bits
+            | if relief.is_some() { RELIEF } else { 0 }
+            | if cubes.is_some() { CUBES } else { 0 };
         let mut numbers = [Vec4::ZERO; MOST_NUMBERS / 4];
         for (at, number) in card.numbers.into_iter().take(MOST_NUMBERS).enumerate() {
             numbers[at / 4][at % 4] = number;
         }
         Self {
             rule: Rule {
-                tone: card.tone.into(),
+                tone: Vec3::from(card.tone).extend(0.0),
                 dirt: card.dirt.into(),
                 way: card.way.into(),
                 list: UVec4::new(alike, joints, bits, u32::from(light)),
@@ -115,6 +122,7 @@ impl Weaving {
             colour: picture(surface.colour),
             relief,
             matter: picture(surface.occlusion_roughness),
+            cubes,
             kind: card.kind,
         }
     }
@@ -206,6 +214,7 @@ mod tests {
             relief: Some(1),
             occlusion_roughness: None,
             cover: Cover::Whole,
+            cubes: None,
             side: 3.0,
             weave: None,
         };
@@ -218,7 +227,7 @@ mod tests {
             (Kind::Still, UVec4::new(0, 0, 0, 1))
         );
         assert!(flat.colour.is_some() && flat.relief.is_none());
-        surface.relief = Some(0);
-        assert_eq!(of(&surface).rule.list.z, RELIEF);
+        (surface.relief, surface.cubes) = (Some(0), Some(0));
+        assert_eq!(of(&surface).rule.list.z, RELIEF | CUBES);
     }
 }

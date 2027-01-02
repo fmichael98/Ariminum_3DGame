@@ -990,6 +990,7 @@ mod tests {
             relief: None,
             occlusion_roughness: None,
             cover: Cover::Whole,
+            cubes: None,
             side: 4.0,
             weave: (name != "window").then(Weave::unknown),
         };
@@ -1071,6 +1072,7 @@ mod tests {
             relief: Some(9),
             occlusion_roughness: None,
             cover,
+            cubes: None,
             side: 4.0,
             weave: None,
         };

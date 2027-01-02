@@ -91,6 +91,9 @@ pub struct Surface {
     pub occlusion_roughness: Option<usize>,
     /// How much of what is behind it is seen.
     pub cover: Cover,
+    /// For a paving of cubes, which cube each point of its picture is on:
+    /// numbers, not colours, and never the mean of two.
+    pub cubes: Option<usize>,
     /// How many metres its picture covers.
     pub side: f32,
     /// How it is kept from repeating; nothing for what is one thing, whole:

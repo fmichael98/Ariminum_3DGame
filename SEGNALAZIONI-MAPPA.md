@@ -17,9 +17,9 @@ metri dall'origine della mappa. Qui non si corregge niente.
    `ripetizioni.json` come quello in `crates/map/data/`, si legge da solo.
 3. **Due righe della tabella non cadono nei giunti** dell'immagine, e il giunto si vede
    doppio o sparisce: `sawn_slabs` (fuori di 1–2 punti su 1024, a righe alterne) e
-   `wood` (la seconda tavola comincia a 0,1366, non a 0,124). Centri rimisurati qui:
-   sawn_slabs 0; 0,1201; 0,25; 0,375; 0,4971; 0,625; 0,7549; 0,875 — wood 0,0006;
-   0,1366; 0,2507; 0,3716; 0,4734; 0,5706; 0,6968; 0,798; 0,9005.
+   `wood` (la seconda tavola comincia a 0,136, non a 0,124). Centri rimisurati qui:
+   sawn_slabs 0; 0,1201; 0,25; 0,375; 0,4971; 0,625; 0,7549; 0,875 — wood 0,0005;
+   0,1362; 0,2505; 0,3716; 0,4734; 0,576; 0,6968; 0,7983; 0,9004.
 4. **Il ramo** in `pacchetto.json`: il gioco legge `ramo`, e lo scrive nel menu.
 
 ## `Rimini3D`, commit `857032a` (31/12/2026)
