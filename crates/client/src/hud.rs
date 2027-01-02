@@ -270,7 +270,16 @@ fn spawn(
                         justify_content: JustifyContent::Center,
                         ..default()
                     },
-                    children![(written(&fonts.bold, 24.0, palette::CHALK, ""), Line::Flight)],
+                    children![(
+                        written(&fonts.bold, 24.0, palette::AMBER, ""),
+                        Line::Flight,
+                        Node {
+                            padding: UiRect::axes(px(14), px(3)),
+                            border_radius: BorderRadius::all(px(7)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::NONE),
+                    )],
                 ));
             }
             if config.capture.is_none() {
@@ -329,7 +338,7 @@ fn list_the_guns(screen: &mut ChildSpawnerCommands<'_>, fonts: &Fonts) {
                     BorderColor::all(Color::NONE),
                 ))
                 .with_children(|slot| {
-                    slot.spawn(written(&fonts.bold, 18.0, palette::DUST, &key));
+                    slot.spawn(written(&fonts.bold, 19.0, palette::CHALK, &key));
                     slot.spawn((
                         written(&fonts.bold, 25.0, palette::DUST, text::gun(gun)),
                         Name(gun),
@@ -361,9 +370,9 @@ fn hold(
             node.width = wide;
         }
         ground.set_if_neq(BackgroundColor(if on {
-            palette::AMBER.with_alpha(0.34)
+            palette::HELD
         } else {
-            palette::SHADE
+            palette::DARK.with_alpha(0.8)
         }));
         edge.set_if_neq(BorderColor::all(if on {
             palette::AMBER
@@ -531,7 +540,18 @@ fn write(
     work: Res<Work>,
     canvas: Res<Canvas>,
     mut lines: Query<(&Line, &mut Text, &mut TextColor)>,
+    mut bed: Query<(&Line, &mut BackgroundColor)>,
 ) {
+    for (line, mut ground) in &mut bed {
+        if *line == Line::Flight {
+            let flies = session.0.body().is_ghost();
+            ground.set_if_neq(BackgroundColor(if flies {
+                palette::DARK
+            } else {
+                Color::NONE
+            }));
+        }
+    }
     let game = &session.0;
     let arms = game.arms();
     let phase = game.range().map(Range::phase);

@@ -41,6 +41,10 @@ const NAMES: usize = 110;
 /// How far on the screen the eyes of who plays are drawn.
 const SIGHT: f32 = 0.22;
 
+/// Seen from farther than this, one's own places are marks without a name:
+/// the pointer says it.
+const CHIPS: f32 = 1600.0;
+
 /// Where one comes back to from the map.
 #[derive(Resource, Debug, Default)]
 pub struct Opening {
@@ -151,6 +155,10 @@ struct Dot(usize);
 /// A place of one's own, by its number.
 #[derive(Component, Debug)]
 struct Pin(usize);
+
+/// The name of one of them.
+#[derive(Component, Debug)]
+struct Chip;
 
 /// Where one goes.
 #[derive(Component, Debug)]
@@ -345,7 +353,7 @@ fn lay(
                             border_radius: BorderRadius::all(px(7)),
                             ..default()
                         },
-                        BackgroundColor(palette::DARK),
+                        BackgroundColor(palette::NIGHT),
                     ))
                     .with_child((
                         written(&fonts.bold, 20.0, palette::CHALK, ""),
@@ -385,7 +393,8 @@ fn pin(sheet: &mut ChildSpawnerCommands<'_>, fonts: &Fonts, at: usize, name: &st
                     border_radius: BorderRadius::all(px(6)),
                     ..default()
                 },
-                BackgroundColor(palette::DARK),
+                BackgroundColor(palette::NIGHT),
+                Chip,
                 children![(
                     written(&fonts.bold, 20.0, palette::AMBER, name),
                     TextLayout::no_wrap()
@@ -405,7 +414,7 @@ fn head_and_foot(page: &mut ChildSpawnerCommands<'_>, fonts: &Fonts, playing: bo
             border_radius: BorderRadius::all(px(10)),
             ..default()
         },
-        BackgroundColor(palette::DARK),
+        BackgroundColor(palette::NIGHT),
         children![
             written(&fonts.title, 42.0, palette::CHALK, text::map::TITLE),
             (written(&fonts.bold, 21.0, palette::GOAL, ""), Line::Goal),
@@ -423,7 +432,7 @@ fn head_and_foot(page: &mut ChildSpawnerCommands<'_>, fonts: &Fonts, playing: bo
             row_gap: px(8),
             ..default()
         },
-        BackgroundColor(palette::DARK),
+        BackgroundColor(palette::NIGHT),
     ))
     .with_children(|row| {
         let keys = if playing {
@@ -631,6 +640,7 @@ fn draw(
     city: Single<&MaterialNode<Paper>, With<City>>,
     mut papers: ResMut<Assets<Paper>>,
     mut pins: Query<(&Pin, &mut Node, &mut Visibility), (Without<Flag>, Without<Aim>)>,
+    mut chips: Query<&mut Visibility, (With<Chip>, Without<Pin>, Without<Flag>, Without<Aim>)>,
     flag: Single<(&mut Node, &mut Visibility), (With<Flag>, Without<Aim>)>,
     mut aim: Single<(&mut Node, &mut Visibility), With<Aim>>,
     mut hint: Single<&mut Node, (With<Hint>, Without<Aim>, Without<Flag>, Without<Pin>)>,
@@ -658,6 +668,10 @@ fn draw(
         if let Some(at) = there {
             place(&mut node, view.on_screen(at), wide);
         }
+    }
+    // From very high up they would cover the whole city.
+    for mut shown in &mut chips {
+        show(&mut shown, view.reach() < CHIPS);
     }
     let (mut node, mut shown) = flag.into_inner();
     let goal = marks.0.goal();

@@ -566,16 +566,37 @@ fn credits(sheet: &mut ChildSpawnerCommands<'_>, fonts: &Fonts, origin: &MapOrig
         origin.0.commit, origin.0.date
     );
     sheet.spawn(written(&fonts.body, 17.0, palette::AMBER, &map));
-    for words in [&plain(first_part(&origin.0.credits)), text::OUR_CREDITS] {
-        sheet.spawn((
-            written(&fonts.body, 15.0, palette::CHALK, words),
-            Node {
-                max_width: percent(86),
-                margin: UiRect::bottom(px(12)),
-                ..default()
-            },
-        ));
-    }
+    // Side by side, and all of it: as small as it takes.
+    let theirs = plain(first_part(&origin.0.credits));
+    let size = credits_size(&theirs);
+    sheet
+        .spawn(Node {
+            width: percent(95),
+            column_gap: px(40),
+            margin: UiRect::vertical(px(10)),
+            ..default()
+        })
+        .with_children(|row| {
+            for (words, wide) in [(theirs.as_str(), 56.0), (text::OUR_CREDITS, 40.0)] {
+                row.spawn((
+                    written(&fonts.body, size, palette::CHALK, words),
+                    Node {
+                        width: percent(wide),
+                        ..default()
+                    },
+                ));
+            }
+        });
+}
+
+/// How large the credits may be written to stay over the keys.
+fn credits_size(words: &str) -> f32 {
+    /// What there is for them, and how many letters there are in a line of
+    /// the usual size.
+    const ROOM: f32 = 690.0;
+    const LETTERS: usize = 130;
+    let lines: usize = words.lines().map(|line| 1 + line.len() / LETTERS).sum();
+    (ROOM / (lines as f32 * 1.22)).clamp(9.0, 15.0)
 }
 
 /// Writes the words, fills the bars, and shows which line is chosen.
@@ -705,6 +726,14 @@ mod tests {
     fn credits_are_read_without_their_marks() {
         let credits = "# Crediti\n\n- **Mappa** `x`\n> una riga\n---\nil resto";
         assert_eq!(plain(first_part(credits)), "Crediti\n\n- Mappa x\nuna riga");
+    }
+
+    #[test]
+    fn long_credits_are_written_smaller_and_still_all() {
+        assert_eq!(credits_size("poche\nrighe"), 15.0);
+        let many = "- una fonte\n".repeat(50);
+        let size = credits_size(&many);
+        assert!(size < 12.0 && size * 1.22 * 50.0 <= 690.1, "{size}");
     }
 
     #[test]

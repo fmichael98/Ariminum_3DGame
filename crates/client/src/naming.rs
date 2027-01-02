@@ -53,6 +53,8 @@ impl Naming {
     pub fn keep(&mut self, session: &Session, marks: &Marks, page: &mut Page) {
         let here = session.0.here();
         let name = marks.0.called(session.0.world(), here.at);
+        let near = || session.0.nearest_place().map(str::to_owned);
+        let name = name.or_else(near);
         let name = name.unwrap_or_else(|| text::name::USUAL.to_owned());
         self.ask(Task::Keep(here), &name, page);
     }

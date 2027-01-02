@@ -16,6 +16,8 @@ pub mod palette {
     pub const SHADE: Color = Color::srgba(0.035, 0.043, 0.062, 0.72);
     /// Panels one reads from.
     pub const DARK: Color = Color::srgba(0.03, 0.035, 0.045, 0.93);
+    /// Under what is in the hands.
+    pub const HELD: Color = Color::srgba(0.42, 0.26, 0.03, 0.95);
     /// Thin lines, and what is not filled yet.
     pub const LINE: Color = Color::srgba(0.97, 0.97, 0.95, 0.16);
     /// What matters now.
