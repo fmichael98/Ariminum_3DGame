@@ -1,0 +1,39 @@
+{
+  "priorita": 19,
+  "preparazione": "fatto: 5535024 triangoli da vicino, 1008432 da più in là, 435986 da lontano",
+  "dal_pannello_secondi": 28.227,
+  "memoria_cuoci_megabyte": 655,
+  "mappe": [
+    {
+      "commit": "8dd2dc1",
+      "date": "2027-01-02",
+      "zones": 168,
+      "bytes": 118992517,
+      "using": true
+    },
+    {
+      "commit": "857032a",
+      "date": "2026-12-31",
+      "zones": 168,
+      "bytes": 92987488,
+      "using": false
+    }
+  ],
+  "mappa_nuova": {
+    "frames": 4.931371743239908,
+    "worst": 250,
+    "work": 707.2000000000504,
+    "calls": 270,
+    "triangles": 1024875,
+    "pixels": 63,
+    "page": 148,
+    "rules": 84.21376,
+    "zones": 168,
+    "near": 12,
+    "here": 12,
+    "solid": 12,
+    "trees": 10,
+    "pictures": 0,
+    "problem": null
+  }
+}

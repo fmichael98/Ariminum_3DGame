@@ -1,0 +1,32 @@
+Jan 02 13:06:19 runnervmdxvd2 systemd[1]: Started ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser.
+Jan 02 13:06:19 runnervmdxvd2 ariminum[4407]: ariminum 0.2.0: ascolto su http://0.0.0.0:8119
+Jan 02 13:06:48 runnervmdxvd2 systemd[1]: Stopping ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser...
+Jan 02 13:06:48 runnervmdxvd2 systemd[1]: ariminum.service: Deactivated successfully.
+Jan 02 13:06:48 runnervmdxvd2 systemd[1]: Stopped ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser.
+Jan 02 13:06:48 runnervmdxvd2 systemd[1]: ariminum.service: Consumed 29.760s CPU time, 1.2G memory peak, 0B memory swap peak.
+Jan 02 13:06:48 runnervmdxvd2 systemd[1]: Started ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser.
+Jan 02 13:06:48 runnervmdxvd2 ariminum[5383]: ariminum 0.3.0: ascolto su http://0.0.0.0:8119
+Jan 02 13:06:50 runnervmdxvd2 systemd[1]: Stopping ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser...
+Jan 02 13:06:50 runnervmdxvd2 systemd[1]: ariminum.service: Deactivated successfully.
+Jan 02 13:06:50 runnervmdxvd2 systemd[1]: Stopped ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser.
+Jan 02 13:06:51 runnervmdxvd2 systemd[1]: Started ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser.
+Jan 02 13:06:51 runnervmdxvd2 ariminum[5765]: ariminum 0.3.0: ascolto su http://0.0.0.0:8119
+Jan 02 13:06:52 runnervmdxvd2 systemd[1]: Stopping ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser...
+Jan 02 13:06:52 runnervmdxvd2 systemd[1]: ariminum.service: Deactivated successfully.
+Jan 02 13:06:52 runnervmdxvd2 systemd[1]: Stopped ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser.
+Jan 02 13:06:59 runnervmdxvd2 systemd[1]: Started ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser.
+Jan 02 13:06:59 runnervmdxvd2 ariminum[6149]: ariminum 0.1.0: ascolto su http://0.0.0.0:8119, pagine in /usr/local/share/ariminum/web
+Jan 02 13:07:00 runnervmdxvd2 systemd[1]: Stopping ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser...
+Jan 02 13:07:00 runnervmdxvd2 systemd[1]: ariminum.service: Deactivated successfully.
+Jan 02 13:07:00 runnervmdxvd2 systemd[1]: Stopped ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser.
+Jan 02 13:07:00 runnervmdxvd2 systemd[1]: Started ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser.
+Jan 02 13:07:00 runnervmdxvd2 ariminum[6368]: ariminum 0.3.0: ascolto su http://0.0.0.0:8119
+Jan 02 13:07:41 runnervmdxvd2 ariminum[6368]: accesso fallito da 10.1.0.48
+Jan 02 13:12:00 runnervmdxvd2 ariminum[6368]: mappa nuova non accettata: nello zip non c'è pacchetto.json: non è il pacchetto della mappa
+Jan 02 13:12:05 runnervmdxvd2 ariminum[6368]: mappa nuova non accettata: «citta.glb» non è quello che dice il pacchetto: il file è rovinato o incompleto
+Jan 02 13:13:35 runnervmdxvd2 systemd[1]: Stopping ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser...
+Jan 02 13:13:35 runnervmdxvd2 systemd[1]: ariminum.service: Deactivated successfully.
+Jan 02 13:13:35 runnervmdxvd2 systemd[1]: Stopped ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser.
+Jan 02 13:13:35 runnervmdxvd2 systemd[1]: ariminum.service: Consumed 30.466s CPU time, 1.1G memory peak, 0B memory swap peak.
+Jan 02 13:13:35 runnervmdxvd2 systemd[1]: Started ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser.
+Jan 02 13:13:35 runnervmdxvd2 ariminum[10518]: ariminum 0.3.0: ascolto su http://0.0.0.0:8119

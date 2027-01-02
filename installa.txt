@@ -1,0 +1,92 @@
+=== Ariminum 0.3.0 — installazione ===
+
+[1/6] Utente di sistema e cartelle  (0s)
+
+[2/6] Configurazione  (0s)
+  config creato: /etc/ariminum/config.toml (porta in casa 8119)
+
+[3/6] Programma e pagina  (0s)
+  ariminum 0.3.0, pagina: 92M
+
+[4/6] Servizio  (1s)
+
+[5/6] Accesso da fuori (Caddy)  (1s)
+  Caddy non c'è (o non usa /etc/caddy/conf.d): solo accesso in casa
+
+[6/6] Verifica  (1s)
+  risponde: {"app":"ariminum","version":"0.3.0"}
+
+=== Fatto in 2 secondi ===
+  In casa:   http://10.1.0.48:8119
+  Si entra come «admin»; gli altri utenti e la mappa si gestiscono da /admin
+  Config: /etc/ariminum/config.toml · utenti e mappe: /var/lib/ariminum
+total 20
+drwxr-x---  3 ariminum ariminum 4096 Jan  2 13:06 .
+drwxr-xr-x 71 root     root     4096 Jan  2 13:06 ..
+drwxr-xr-x  2 ariminum ariminum 4096 Jan  2 13:06 mappe
+-rw-------  1 ariminum ariminum  214 Jan  2 13:06 mappe.json
+-rw-------  1 ariminum ariminum  243 Jan  2 13:06 utenti.json
+REPO=fmichael98/Ariminum_3DGame
+Ariminum non c'è più. In SMonitor, toglila dai servizi.
+=== Ariminum 0.1.0 — installazione ===
+
+[1/6] Utente di sistema e cartelle  (0s)
+
+[2/6] Configurazione  (0s)
+  config creato: /etc/ariminum/config.toml (porta in casa 8119)
+
+[3/6] Programma e pagina  (0s)
+  ariminum 0.1.0, pagina: 92M
+
+[4/6] Servizio  (0s)
+
+[5/6] Accesso da fuori (Caddy)  (1s)
+  Caddy non c'è (o non usa /etc/caddy/conf.d): solo accesso in casa
+
+[6/6] Verifica  (1s)
+  risponde: {"app":"ariminum","version":"0.1.0"}
+
+=== Fatto in 1 secondi ===
+  In casa:   http://10.1.0.48:8119
+  Config: /etc/ariminum/config.toml
+c'è la 0.1.0
+=== Ariminum 0.3.0 — installazione ===
+
+[1/6] Utente di sistema e cartelle  (0s)
+
+[2/6] Configurazione  (0s)
+  config esistente mantenuto
+
+[3/6] Programma e pagina  (0s)
+  ariminum 0.3.0, pagina: 92M
+
+[4/6] Servizio  (0s)
+
+[5/6] Accesso da fuori (Caddy)  (1s)
+  Caddy non c'è (o non usa /etc/caddy/conf.d): solo accesso in casa
+
+[6/6] Verifica  (1s)
+  risponde: {"app":"ariminum","version":"0.3.0"}
+
+=== Fatto in 2 secondi ===
+  In casa:   http://10.1.0.48:8119
+  Si entra come «admin»; gli altri utenti e la mappa si gestiscono da /admin
+l'aggiornamento dalla 0.1.0 ha conservato la configurazione
+total 20
+drwxr-x---  3 ariminum ariminum 4096 Jan  2 13:07 .
+drwxr-xr-x 71 root     root     4096 Jan  2 13:07 ..
+drwxr-xr-x  2 ariminum ariminum 4096 Jan  2 13:07 mappe
+-rw-------  1 ariminum ariminum  214 Jan  2 13:07 mappe.json
+-rw-------  1 ariminum ariminum  243 Jan  2 13:07 utenti.json
+HTTP/1.1 200 OK
+Server: tiny-http (Rust)
+Date: Sat, 02 Jan 2027 13:07:01 GMT
+Content-Type: text/html; charset=utf-8
+X-Content-Type-Options: nosniff
+Referrer-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'
+Cache-Control: private, no-cache
+Content-Length: 812
+

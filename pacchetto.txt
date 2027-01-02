@@ -1,0 +1,251 @@
+== nucleo e pagina
+    Updating crates.io index
+   Compiling game-domain v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/domain)
+   Compiling game-app v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/app)
+   Compiling game-map v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/map)
+   Compiling game-lite v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/lite)
+   Compiling game-browser v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/browser)
+    Finished `wasm` profile [optimized] target(s) in 9.02s
+nucleo: 2259993 byte, 894887 compresso
+
+> build
+> npm run check && npm run models && npm run bundle
+
+
+> check
+> tsc --noEmit
+
+
+> models
+> node scripts/models.mjs
+
+prune: Removed types... Accessor (28)
+prune: Removed types... Accessor (84)
+rav4.glb: 347277 -> 123382 triangles, 3.83 MB
+
+> bundle
+> vite build
+
+[36mvite v8.3.4 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 2062 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/admin.html                                                0.65 kB │ gzip:   0.40 kB
+dist/index.html                                                0.66 kB │ gzip:   0.39 kB
+dist/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2      7.42 kB
+dist/assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2        8.00 kB
+dist/assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2         15.08 kB
+dist/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2        16.51 kB
+dist/assets/geist-latin-wght-normal-BgDaEnEv.woff2            29.40 kB
+dist/assets/game_browser_bg-BUw_2OqP.wasm                  2,259.99 kB │ gzip: 909.41 kB
+dist/assets/rav4-D6X-3Um4.glb                              3,834.59 kB
+dist/assets/switch-DX-DeZEJ.css                               59.98 kB │ gzip:  10.53 kB
+dist/assets/admin--6LouCdK.js                                 89.43 kB │ gzip:  25.82 kB
+dist/assets/switch-bs9w2xnI.js                               334.23 kB │ gzip: 107.18 kB
+dist/assets/index-DRgxQCSM.js                                696.94 kB │ gzip: 186.42 kB
+
+[32m✓ built in 497ms[39m
+== città
+   Compiling game-domain v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/domain)
+   Compiling game-app v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/app)
+   Compiling game-map v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/map)
+   Compiling game-lite v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/lite)
+    Finished `release` profile [optimized] target(s) in 8.22s
+passo 0 di 100: leggo il pacchetto e ne controllo le impronte
+passo 1 di 198: preparo le zone
+passo 2 di 198: preparo le zone
+passo 3 di 198: preparo le zone
+passo 4 di 198: preparo le zone
+passo 5 di 198: preparo le zone
+passo 6 di 198: preparo le zone
+passo 7 di 198: preparo le zone
+passo 8 di 198: preparo le zone
+passo 9 di 198: preparo le zone
+passo 10 di 198: preparo le zone
+passo 11 di 198: preparo le zone
+passo 12 di 198: preparo le zone
+passo 13 di 198: preparo le zone
+passo 14 di 198: preparo le zone
+passo 15 di 198: preparo le zone
+passo 16 di 198: preparo le zone
+passo 17 di 198: preparo le zone
+passo 18 di 198: preparo le zone
+passo 19 di 198: preparo le zone
+passo 20 di 198: preparo le zone
+passo 21 di 198: preparo le zone
+passo 22 di 198: preparo le zone
+passo 23 di 198: preparo le zone
+passo 24 di 198: preparo le zone
+passo 25 di 198: preparo le zone
+passo 26 di 198: preparo le zone
+passo 27 di 198: preparo le zone
+passo 28 di 198: preparo le zone
+passo 29 di 198: preparo le zone
+passo 30 di 198: preparo le zone
+passo 31 di 198: preparo le zone
+passo 32 di 198: preparo le zone
+passo 33 di 198: preparo le zone
+passo 34 di 198: preparo le zone
+passo 35 di 198: preparo le zone
+passo 36 di 198: preparo le zone
+passo 37 di 198: preparo le zone
+passo 38 di 198: preparo le zone
+passo 39 di 198: preparo le zone
+passo 40 di 198: preparo le zone
+passo 41 di 198: preparo le zone
+passo 42 di 198: preparo le zone
+passo 43 di 198: preparo le zone
+passo 44 di 198: preparo le zone
+passo 45 di 198: preparo le zone
+passo 46 di 198: preparo le zone
+passo 47 di 198: preparo le zone
+passo 48 di 198: preparo le zone
+passo 49 di 198: preparo le zone
+passo 50 di 198: preparo le zone
+passo 51 di 198: preparo le zone
+passo 52 di 198: preparo le zone
+passo 53 di 198: preparo le zone
+passo 54 di 198: preparo le zone
+passo 55 di 198: preparo le zone
+passo 56 di 198: preparo le zone
+passo 57 di 198: preparo le zone
+passo 58 di 198: preparo le zone
+passo 59 di 198: preparo le zone
+passo 60 di 198: preparo le zone
+passo 61 di 198: preparo le zone
+passo 62 di 198: preparo le zone
+passo 63 di 198: preparo le zone
+passo 64 di 198: preparo le zone
+passo 65 di 198: preparo le zone
+passo 66 di 198: preparo le zone
+passo 67 di 198: preparo le zone
+passo 68 di 198: preparo le zone
+passo 69 di 198: preparo le zone
+passo 70 di 198: preparo le zone
+passo 71 di 198: preparo le zone
+passo 72 di 198: preparo le zone
+passo 73 di 198: preparo le zone
+passo 74 di 198: preparo le zone
+passo 75 di 198: preparo le zone
+passo 76 di 198: preparo le zone
+passo 77 di 198: preparo le zone
+passo 78 di 198: preparo le zone
+passo 79 di 198: preparo le zone
+passo 80 di 198: preparo le zone
+passo 81 di 198: preparo le zone
+passo 82 di 198: preparo le zone
+passo 83 di 198: preparo le zone
+passo 84 di 198: preparo le zone
+passo 85 di 198: preparo le zone
+passo 86 di 198: preparo le zone
+passo 87 di 198: preparo le zone
+passo 88 di 198: preparo le zone
+passo 89 di 198: preparo le zone
+passo 90 di 198: preparo le zone
+passo 91 di 198: preparo le zone
+passo 92 di 198: preparo le zone
+passo 93 di 198: preparo le zone
+passo 94 di 198: preparo le zone
+passo 95 di 198: preparo le zone
+passo 96 di 198: preparo le zone
+passo 97 di 198: preparo le zone
+passo 98 di 198: preparo le zone
+passo 99 di 198: preparo le zone
+passo 100 di 198: preparo le zone
+passo 101 di 198: preparo le zone
+passo 102 di 198: preparo le zone
+passo 103 di 198: preparo le zone
+passo 104 di 198: preparo le zone
+passo 105 di 198: preparo le zone
+passo 106 di 198: preparo le zone
+passo 107 di 198: preparo le zone
+passo 108 di 198: preparo le zone
+passo 109 di 198: preparo le zone
+passo 110 di 198: preparo le zone
+passo 111 di 198: preparo le zone
+passo 112 di 198: preparo le zone
+passo 113 di 198: preparo le zone
+passo 114 di 198: preparo le zone
+passo 115 di 198: preparo le zone
+passo 116 di 198: preparo le zone
+passo 117 di 198: preparo le zone
+passo 118 di 198: preparo le zone
+passo 119 di 198: preparo le zone
+passo 120 di 198: preparo le zone
+passo 121 di 198: preparo le zone
+passo 122 di 198: preparo le zone
+passo 123 di 198: preparo le zone
+passo 124 di 198: preparo le zone
+passo 125 di 198: preparo le zone
+passo 126 di 198: preparo le zone
+passo 127 di 198: preparo le zone
+passo 128 di 198: preparo le zone
+passo 129 di 198: preparo le zone
+passo 130 di 198: preparo le zone
+passo 131 di 198: preparo le zone
+passo 132 di 198: preparo le zone
+passo 133 di 198: preparo le zone
+passo 134 di 198: preparo le zone
+passo 135 di 198: preparo le zone
+passo 136 di 198: preparo le zone
+passo 137 di 198: preparo le zone
+passo 138 di 198: preparo le zone
+passo 139 di 198: preparo le zone
+passo 140 di 198: preparo le zone
+passo 141 di 198: preparo le zone
+passo 142 di 198: preparo le zone
+passo 143 di 198: preparo le zone
+passo 144 di 198: preparo le zone
+passo 145 di 198: preparo le zone
+passo 146 di 198: preparo le zone
+passo 147 di 198: preparo le zone
+passo 148 di 198: preparo le zone
+passo 149 di 198: preparo le zone
+passo 150 di 198: preparo le zone
+passo 151 di 198: preparo le zone
+passo 152 di 198: preparo le zone
+passo 153 di 198: preparo le zone
+passo 154 di 198: preparo le zone
+passo 155 di 198: preparo le zone
+passo 156 di 198: preparo le zone
+passo 157 di 198: preparo le zone
+passo 158 di 198: preparo le zone
+passo 159 di 198: preparo le zone
+passo 160 di 198: preparo le zone
+passo 161 di 198: preparo le zone
+passo 162 di 198: preparo le zone
+passo 163 di 198: preparo le zone
+passo 164 di 198: preparo le zone
+passo 165 di 198: preparo le zone
+passo 166 di 198: preparo le zone
+passo 167 di 198: preparo le zone
+passo 168 di 198: preparo le zone
+passo 169 di 198: preparo le zone
+passo 170 di 198: preparo le zone
+passo 171 di 198: preparo le zone
+passo 172 di 198: preparo le zone
+passo 173 di 198: preparo le zone
+passo 174 di 198: preparo le zone
+passo 175 di 198: preparo le zone
+passo 176 di 198: preparo le zone
+provo i luoghi da cui si parte
+fatto: 3977118 triangoli da vicino, 695983 da più in là, 311765 da lontano
+città: 90 MB compressa
+== server
+   Compiling game-domain v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/domain)
+   Compiling ariminum-core v0.2.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/server-core)
+   Compiling ariminum v0.3.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/server)
+   Compiling game-app v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/app)
+   Compiling game-map v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/map)
+   Compiling game-lite v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/lite)
+    Finished `dist` profile [optimized] target(s) in 17.83s
+== zip
+{
+  "file": "gioco.zip",
+  "versione": "0.1.0",
+  "commit": "5be4ad6",
+  "data": "2027-01-02T01:21",
+  "formato_mappa": 1
+}
+fatto: /home/runner/work/Ariminum_3DGame/Ariminum_3DGame/fatto/ariminum-v0.3.0.zip (150220009 byte)

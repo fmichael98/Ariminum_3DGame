@@ -1,0 +1,37 @@
+{"admin":false,"name":"luisa","version":"0.2.0"}{"ok":true}
+{"free":86592598016,"longest":2147483648,"maps":[{"before":false,"bytes":119343967,"commit":"8dd2dc1","date":"2027-01-02","fits":true,"name":"m1798895180","sent":1798895180,"using":true,"zones":168},{"before":true,"bytes":93318609,"commit":"857032a","date":"2026-12-31","fits":true,"name":"gioco","sent":null,"using":false,"zones":168}],"work":{"at":"done","words":"fatto: 5535024 triangoli da vicino, 1008432 da più in là, 435986 da lontano"}}
+0
+il config della 0.2.0 non ha github_repo
+=== Ariminum 0.3.0 — installazione ===
+
+[1/6] Utente di sistema e cartelle  (0s)
+
+[2/6] Configurazione  (0s)
+  config esistente mantenuto
+
+[3/6] Programma e pagina  (0s)
+  ariminum 0.3.0, pagina: 92M
+
+[4/6] Servizio  (0s)
+
+[5/6] Accesso da fuori (Caddy)  (0s)
+  Caddy non c'è (o non usa /etc/caddy/conf.d): solo accesso in casa
+
+[6/6] Verifica  (0s)
+  risponde: {"app":"ariminum","version":"0.3.0"}
+
+=== Fatto in 1 secondi ===
+  In casa:   http://10.1.0.48:8119
+  Si entra come «admin»; gli altri utenti e la mappa si gestiscono da /admin
+{"app":"ariminum","version":"0.3.0"}la configurazione è la stessa
+{"admin":false,"name":"luisa","version":"0.3.0"}
+{"admin":false,"name":"luisa","version":"0.3.0"}
+{'before': False, 'bytes': 119343967, 'commit': '8dd2dc1', 'date': '2027-01-02', 'fits': True, 'name': 'm1798895180', 'original': None, 'sent': 1798895180, 'using': True, 'zones': 168}
+{'game': {'address': '/scarica/gioco', 'bytes': 52433666, 'commit': '5be4ad6', 'date': '2027-01-02T01:21', 'sent': False, 'version': '0.1.0'}, 'map': {'address': '/scarica/mappa', 'bytes': None, 'commit': '8dd2dc1', 'date': '2027-01-02'}, 'opens': True}
+le zone ci sono
+Jan 02 13:06:48 runnervmdxvd2 systemd[1]: ariminum.service: Deactivated successfully.
+Jan 02 13:06:48 runnervmdxvd2 systemd[1]: Stopped ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser.
+Jan 02 13:06:48 runnervmdxvd2 systemd[1]: ariminum.service: Consumed 29.760s CPU time, 1.2G memory peak, 0B memory swap peak.
+Jan 02 13:06:48 runnervmdxvd2 systemd[1]: Started ariminum.service - Ariminum — il gioco nel centro storico di Rimini, nel browser.
+Jan 02 13:06:48 runnervmdxvd2 ariminum[5383]: ariminum 0.3.0: ascolto su http://0.0.0.0:8119
+Ariminum non c'è più. In SMonitor, toglila dai servizi.
