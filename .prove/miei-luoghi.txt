@@ -1,0 +1,4 @@
+luogo = -110.00, -5.00, 4.60, 100.0 | Sotto il Comune
+luogo = -270.00, 232.00, 5.00, 15.0 | Ponte, lato Borgo
+luogo = 85.00, -190.00, 4.00, 60.0 | Angolo di Tre Martiri
+destinazione = -285.9, 287.2

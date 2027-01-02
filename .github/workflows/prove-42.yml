@@ -1,0 +1,107 @@
+name: Prove 42 (provvisorio)
+
+# Provvisorio, solo nel ramo 42-prove-lavoro: controlla e compila; i risultati
+# vanno nei rami `42-prove-*`.
+on:
+  push:
+    branches: [42-prove-lavoro]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: never
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  nucleo:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    if: contains(github.event.head_commit.message, '[nucleo]')
+    concurrency: { group: "prove-42-nucleo-${{ matrix.os }}", cancel-in-progress: true }
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: prove-42-nucleo, cache-on-failure: true }
+      - shell: bash
+        run: |
+          mkdir -p uscita; set +e; male=0
+          if [ "${{ matrix.os }}" = ubuntu-24.04 ]; then
+            cargo fmt --all --check > uscita/fmt.txt 2>&1 || male=1
+            cargo clippy -p game-domain -p game-app -p game-map --all-targets --all-features --keep-going -- -D warnings > uscita/clippy.txt 2>&1 || male=1
+            cargo xtask arch > uscita/arch.txt 2>&1 || male=1
+          fi
+          for c in game-domain game-app game-map; do
+            cargo test --release -p $c --all-features --no-fail-fast >> uscita/test.txt 2>&1 || male=1
+          done
+          echo "esito $male $(cat .prove/commit.txt)" > uscita/esito.txt
+          bash .prove/consegna.sh uscita 42-prove-nucleo-${{ matrix.os }}
+          exit $male
+
+  client:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    if: contains(github.event.head_commit.message, '[client]')
+    concurrency: { group: prove-42-client, cancel-in-progress: true }
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: prove-42-client, cache-on-failure: true }
+      - run: |
+          mkdir -p uscita prog; set +e; male=0
+          cargo clippy -p game-client -p game --all-targets --keep-going -- -D warnings > uscita/clippy.txt 2>&1 || male=1
+          echo "esito-clippy $male $(cat .prove/commit.txt)" > uscita/esito.txt
+          bash .prove/consegna.sh uscita 42-prove-client
+          cargo build --release --locked > uscita/compila.txt 2>&1 || male=1
+          cargo test --release -p game-client -p game --no-fail-fast > uscita/test.txt 2>&1 || male=1
+          echo "esito $male $(cat .prove/commit.txt)" > uscita/esito.txt; rm -rf uscita/.git
+          bash .prove/consegna.sh uscita 42-prove-client
+          if [ -f target/release/game ]; then
+            strip -o prog/game target/release/game; gzip -9 prog/game; cp .prove/commit.txt prog/
+            bash .prove/consegna.sh prog 42-prove-prog-client
+          fi
+          exit $male
+
+  mappe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    if: contains(github.event.head_commit.message, '[catture]')
+    steps:
+      - uses: actions/checkout@v5
+      - id: cache
+        uses: actions/cache@v4
+        with: { path: mappe, key: "mappe-42-857032a-${{ hashFiles('.prove/finta_larga.py') }}" }
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          git clone -q https://github.com/fmichael98/Rimini3D "$RUNNER_TEMP/mappa"
+          cd "$RUNNER_TEMP/mappa" && git checkout -q 857032a && rustup toolchain install
+          scripts/pacchetto_mappa.sh "$RUNNER_TEMP/centro"
+          mkdir -p "$GITHUB_WORKSPACE/mappe" && mv "$RUNNER_TEMP/centro/rimini-mappa" "$GITHUB_WORKSPACE/mappe/centro"
+          pip install -q --break-system-packages numpy
+          python3 "$GITHUB_WORKSPACE/.prove/finta_larga.py" "$GITHUB_WORKSPACE/mappe/centro" "$GITHUB_WORKSPACE/mappe/larga"
+          ls -la "$GITHUB_WORKSPACE"/mappe/*
+
+  catture:
+    needs: [mappe, client]
+    if: always() && needs.mappe.result == 'success' && needs.client.result != 'failure'
+    strategy:
+      fail-fast: false
+      matrix: { pezzo: [0, 1, 2, 3, 4, 5, mani] }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with: { path: mappe, key: "mappe-42-857032a-${{ hashFiles('.prove/finta_larga.py') }}", fail-on-cache-miss: true }
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev mesa-vulkan-drivers xvfb libxkbcommon-x11-0 imagemagick xdotool openbox
+      - run: |
+          git fetch -q --depth 1 origin 42-prove-prog-client && git show FETCH_HEAD:game.gz | gunzip > game && chmod +x game; git show FETCH_HEAD:commit.txt
+          if [ "${{ matrix.pezzo }}" = mani ]; then bash .prove/mani.sh; else bash .prove/catture.sh ${{ matrix.pezzo }} 6; fi
+          bash .prove/consegna.sh uscita 42-prove-catture-${{ matrix.pezzo }}
