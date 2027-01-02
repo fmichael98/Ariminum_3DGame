@@ -262,30 +262,35 @@ fn spawn(
                 list_the_guns(screen, &fonts);
             }
             if !driving {
-                screen.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: percent(100),
-                        top: percent(78),
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    },
-                    children![(
-                        written(&fonts.bold, 24.0, palette::AMBER, ""),
-                        Line::Flight,
-                        Node {
-                            padding: UiRect::axes(px(14), px(3)),
-                            border_radius: BorderRadius::all(px(7)),
-                            ..default()
-                        },
-                        BackgroundColor(Color::NONE),
-                    )],
-                ));
+                flight(screen, &fonts);
             }
             if config.capture.is_none() {
                 lay_the_keys(screen, &fonts, &keys_of(&session.0));
             }
         });
+}
+
+/// How fast one flies, while one does.
+fn flight(screen: &mut ChildSpawnerCommands<'_>, fonts: &Fonts) {
+    screen.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            top: percent(78),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        children![(
+            written(&fonts.bold, 24.0, palette::AMBER, ""),
+            Line::Flight,
+            Node {
+                padding: UiRect::axes(px(14), px(3)),
+                border_radius: BorderRadius::all(px(7)),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+        )],
+    ));
 }
 
 /// The keys of what is played.
