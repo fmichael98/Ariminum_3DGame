@@ -78,6 +78,10 @@ pub enum Script {
     Crash,
     /// Round a bend.
     Bend,
+    /// A bend taken with the hand brake, and the slide held with the gas.
+    Slide,
+    /// Backwards for a while, then ahead again.
+    Back,
     /// Along the streets, looking behind.
     Behind,
     /// Thrown over at the start: how it rolls and lies there.

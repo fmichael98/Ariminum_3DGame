@@ -33,6 +33,11 @@ const ARRIVES: f32 = 0.9;
 const CLUTCH_AT: f32 = 0.5;
 /// How long it takes to answer the pedal, in seconds.
 const ANSWERS: f32 = 0.07;
+/// Where the engine is held back, in metres per second, and where it gives
+/// nothing any more: the top speed of the real car this one looks like, 185
+/// an hour. With the engine of another it would go on well over 210, and no
+/// street is for that.
+const GOVERNED: [f32; 2] = [50.0, 52.0];
 /// What it holds back when nobody accelerates: slowly turning, and how much
 /// more at the end of its revs, in newton metres.
 const HOLDS: [f32; 2] = [34.0, 66.0];
@@ -369,7 +374,9 @@ impl Car {
         let at = revs * (TORQUE.len() - 1) as f32;
         let low = (at as usize).min(TORQUE.len() - 2);
         let torque = lerp(TORQUE[low], TORQUE[low + 1], (at - low as f32).min(1.0));
-        torque * ARRIVES * REVS / end / MASS
+        let [from, to] = GOVERNED;
+        let left = ((to - go) / (to - from)).clamp(0.0, 1.0);
+        torque * ARRIVES * REVS / end / MASS * left
     }
 
     /// What the engine holds back with nobody on the pedal, over the mass.
@@ -382,11 +389,18 @@ impl Car {
     /// What the feet ask, for how fast it goes ahead.
     fn feet(&mut self, pedals: &Pedals, go: f32, part: f32) -> Feet {
         let (gas, brake) = (pedals.gas(), pedals.brake());
-        let burns = gas > 0.3 && brake > 0.3 && go.abs() < BURNS_UP_TO && !pedals.hand_brake;
+        // With the hand brake too, for who has that habit: but only from a
+        // standstill, or it would end every slide.
+        let held = if pedals.hand_brake {
+            self.burning > 0.0 || self.velocity().length() < 1.0
+        } else {
+            brake > 0.3
+        };
+        let burns = gas > 0.3 && held && go.abs() < BURNS_UP_TO;
         let pace = if burns { BURNS_IN } else { -BURNS_OUT };
         self.burning = (self.burning + pace * part).clamp(0.0, 1.0);
         // The same pedal brakes, and backs when it is still.
-        self.braking = brake > 0.0 && (go > 0.6 || burns) || gas > 0.0 && go < -0.6;
+        self.braking = burns || brake > 0.0 && go > 0.6 || gas > 0.0 && go < -0.6;
         let foot = match (self.braking, brake > 0.0) {
             (false, _) => 0.0,
             (true, true) => brake,

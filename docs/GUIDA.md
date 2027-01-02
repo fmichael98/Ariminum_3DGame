@@ -7,7 +7,11 @@ i numeri e il codice sono nostri: dalle fonti viene solo **come si comporta**.
 
 I numeri stanno in `crates/domain/src/car.rs` e in `car/` (`springs`, `tyres`);
 il corpo che cade e rotola è in `around.rs` ([ADR 0007](adr/0007-il-corpo-dell-auto.md));
-la camera è in `client/src/chase.rs`.
+la camera è in `crates/app/src/chase.rs`, e `client/src/chase.rs` la mette dove dice.
+
+GTA V è il riferimento per **come si sente** la guida e per la camera; le misure
+dell'auto vera sono la base dei **numeri**. Dove si contraddicono, qui c'è scritto
+che cosa si è scelto.
 
 ## Che cosa si è ripreso
 
@@ -36,12 +40,37 @@ degli stessi anni, la Subaru Forester 2.5 XT: 1.445 kg, 320 Nm, 210 CV.
 | 0–100 km/h | 5,3 s (fino a 97) – 6,3 | 4,8 s | 5,6 s |
 | 80–120 km/h | — | 3,1 s | 4,3 s |
 | 0–160 km/h | 15,0 s | 11,6 s | 14,8 s |
-| velocità massima | 208 (limitata) – 228 km/h | 220 dopo 30 s, e sale | 213 dopo 40 s |
+| velocità massima | 208 (limitata) – 228 km/h | 220 dopo 30 s, e sale | 183, limitata |
 | spinta a 10, 80, 120, 160 km/h | — | 7,4 · 4,8 · 2,9 · 1,8 m/s² | 9,0 · 3,8 · 2,3 · 1,2 m/s² |
+
+La velocità massima è quella della RAV4 vera, 185 km/h (`GOVERNED`): di più non
+serve a nessuna strada, e in alto l'auto spingeva troppo. L'accelerazione invece
+resta quella della Forester e non i 10,6 s della RAV4: l'autore la vuole pronta da
+fermo, e nelle strade del centro con 150 CV non si arriverebbe mai a cambiare.
+
+Il contachilometri dice la strada che si fa davvero: lo prova
+`the_speed_it_says_is_the_road_it_makes`. Le ruote che girano a vuoto non contano.
 
 Il motore ha una curva di coppia (`TORQUE`), cinque marce vere (`GEARS`) e una
 frizione che slitta alla partenza. A ogni cambio non spinge niente per due
 decimi, poi riprende.
+
+## Le misure
+
+Il modello era un poco più piccolo del vero. Adesso coincidono il modello
+(`scripts/auto_misure.py`), il corpo per gli urti e le ruote; lo controlla
+`crates/map/tests/auto.rs`.
+
+| metri | prima | adesso | RAV4 5 porte 2000 |
+|---|---|---|---|
+| lunghezza | 4,22 | 4,25 | 4,20–4,26 |
+| larghezza, senza specchi | 1,75 | 1,785 | 1,735–1,785 |
+| altezza | 1,64 | 1,71 | 1,705–1,71 |
+| passo | 2,44 | 2,49 | 2,49 |
+| carreggiata | 1,48 | 1,51 | 1,495–1,525 |
+| raggio delle ruote | 0,331 | 0,35 | 0,356 (215/70 R16, scariche) |
+
+Una persona del gioco è alta 1,80: il tetto le arriva alla fronte.
 
 ## Un conto solo per aderenza, freni e ribaltamento
 
@@ -112,15 +141,15 @@ metro salito costa un po' di velocità. Più in alto è un muro.
 
 Un'auto si ribalta quando la spinta di lato supera mezza carreggiata diviso
 l'altezza del peso. Per la RAV4 vera quel numero è 1,22; qui il peso sta a 40 cm
-(`WEIGHT_AT`) e il numero è 1,85, perché le gomme tengono più di quelle vere.
+(`WEIGHT_AT`) e il numero è 1,89, perché le gomme tengono più di quelle vere.
 
 - **In piano scivola e non si ribalta**, a qualunque velocità: le gomme cedono
   prima. Lo controlla anche il compilatore (in fondo a `tyres.rs`).
 - **Un cordolo la ribalta.** Una ruota trascinata di traverso contro un bordo si
   ferma lì, in basso, e il resto prosegue (`trip`): a 30 km/h si
-  inclina e ricade, fra 40 e 60 si alza sul fianco e a volte ci resta, a 80 può
-  fare un giro intero.
-- **Sul fianco** ricade sulle ruote finché il peso è sopra di loro: fino a 61° di
+  inclina e ricade, a 40 si alza e di solito ricade, a 60 resta sul fianco, a 80
+  può fare un giro intero.
+- **Sul fianco** ricade sulle ruote finché il peso è sopra di loro: fino a 62° di
   conto, 65 alla prova, perché tocca il bordo esterno delle gomme.
 - **Mentre rotola nessuno la guida.** Prima i tasti continuavano a spingerla, e
   sembrava rotolare a caso. Sterzo e pedali la dondolano solo da quasi ferma
@@ -131,12 +160,46 @@ l'altezza del peso. Per la RAV4 vera quel numero è 1,22; qui il peso sta a 40 c
 Dopo tre secondi ferma torna sulle ruote lì vicino. R (o B) la rimette in strada
 subito.
 
+## Sgommare sul posto
+
+Freno e gas insieme, da fermi: le ruote davanti restano dove sono e la coda gira
+intorno. Anche con il freno a mano al posto del freno, per chi ha quell'abitudine.
+In un giro intero il punto fra le ruote davanti si sposta di 5 cm su asfalto,
+lastre e ghiaia, 17 sulla terra; il centro dell'auto fa un cerchio di 2,5 m.
+
+Era già così. Sembrava il contrario perché la **camera** seguiva il centro
+dell'auto e girava insieme a lei: si vedeva girare la città, non l'auto.
+
 ## La camera
 
-Segue dove va l'auto, non come gira su sé stessa. La levetta e il mouse dicono
-**dove** guardare e gli occhi ci arrivano con morbidezza (`Aside`), uguale a 30
-o a 144 fotogrammi; dopo un momento, e solo se l'auto si muove, tornano da soli
-sulla strada.
+Le fonti su GTA V sono di chi gioca e di chi lo modifica, non di chi l'ha fatto.
+Dicono: piano la camera è libera e non si ricentra, prendendo velocità insegue
+l'auto sempre più decisa; mossa a mano torna dopo un momento. Così è adesso.
+
+| Difetto trovato | Causa | Rimedio |
+|---|---|---|
+| Girava senza fine | sgommando inseguiva il muso a 2,9 rad/s | mentre l'auto gira su sé stessa la camera sta ferma, arretra un poco, e al centro ci sono le ruote davanti (`pivot`) |
+| Girava da sola | una levetta consumata o un tavolo che trema contavano come una mano | una mano si riconosce da quanto si è mossa (`TOUCHED`, `MOVED`) |
+| Restava spostata | tornava solo sopra 11 km/h, misurati lungo l'auto | torna appena si guida o si dà gas, prima se si va forte (`come`); da fermi resta dove la si mette |
+| Decentrata | in curva l'auto è vista di sbieco, e a mano la camera non tornava | dritti e da fermi lo scarto è zero, e lo era; in curva, dove si vede soprattutto la coda, si guarda un poco dietro il centro: al massimo il 4% di mezzo schermo, poi zero. A mano adesso torna |
+| Troppo lontana | 6,6 m, e in velocità 22% di campo in più | 5,5 m e 10%: da fermo l'auto occupa il 25% della larghezza invece del 19%, a 50 km/h il 24 invece del 18, a 130 il 21 invece del 14 |
+| Il campo «respirava» | seguiva la velocità istante per istante | la segue con calma (`FEELS`) |
+| Scatti fra i muri | entrava in fretta a ogni sporgenza, e per qualche istante dentro il muro | sente prima ciò che sta per mettersi in mezzo, lascia passare pali e tronchi, aspetta prima di riallontanarsi, e nel muro non entra mai |
+| Nelle inversioni girava per la via lunga | l'angolo saltava passando per 180° | continua dalla parte da cui stava girando |
+| Rimessa in strada, attraversava la città | non sapeva di essere stata spostata | ci si trova subito dietro |
+
+**Retromarcia.** Una manovra breve non muove la camera. Dopo un secondo e mezzo
+all'indietro guarda dove si va, e appena si riparte torna avanti. Le fonti su GTA
+non dicono come fa: è quello che serve per non guidare alla cieca.
+
+**In derapata** guarda più dove va l'auto che dove punta. Nel testacoda no: lì
+guarda di nuovo il muso.
+
+Le prove guidano davvero un'auto su diciannove strade e misurano ogni
+fotogramma, a 30, 60, 144 al secondo e con qualcuno da un decimo di secondo
+(`chase/tests.rs`). I limiti accettati sono scritti lì. Nel centro vero, 46
+minuti di guida automatica: c'è qualcosa fra gli occhi e l'auto lo 0,4% del
+tempo, quasi sempre un palo; mai sotto terra.
 
 ## Prima e dopo
 
@@ -172,3 +235,8 @@ Per il secondo giro, lette il 2/1/2027:
 - [Stabilità statica misurata dalla NHTSA](https://crashstats.nhtsa.dot.gov/Api/Public/ViewPublication/809868): RAV4 1,22, media dei SUV 1,17, delle auto 1,41
 - [Momenti d'inerzia di auto vere](https://www.me.psu.edu/sommer/me481/notes_07_04.pdf) (Heydinger, 1999)
 - [ABS su asfalto](https://nhtsa.gov/sites/nhtsa.gov/files/absperformancefinalreport.pdf) (NHTSA): attrito che sale quando si rallenta, tempi del piede
+
+Per la camera, lette il 2/1/2027:
+
+- [Custom Camera V Plus](https://www.gta5-mods.com/sl/scripts/custom-camera-v-plus), che descrive quella di serie: libera piano, decisa in velocità
+- Discussioni di chi gioca: [il ritorno dopo un momento](https://steamcommunity.com/app/271590/discussions/0/611703999972682423/?ctp=4), [chi si trova la camera girata](https://steamcommunity.com/app/271590/discussions/0/359543542236923956)

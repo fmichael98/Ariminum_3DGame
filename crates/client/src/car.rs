@@ -18,7 +18,7 @@ use crate::pad;
 const MODEL: &str = "veicoli/rav4.glb#Scene0";
 
 /// Where the head lamps are, on the right side: aside, up, ahead.
-const HEAD_LAMP: Vec3 = Vec3::new(0.57, 0.85, -1.86);
+const HEAD_LAMP: Vec3 = Vec3::new(0.58, 0.89, -1.88);
 /// How strong they are, in lumens as the engine counts them.
 const BEAM: f32 = 700_000.0;
 /// The shade under the car: how much wider and longer it is, how dark, and

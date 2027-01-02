@@ -91,7 +91,8 @@ fn it_goes_and_stops_like_a_car() {
     assert!((26.5..30.0).contains(&braked), "100-0 in {braked} m");
     drive(&world, &mut car, gas(1.0), 45.0);
     let top = car.speed() / KMH;
-    assert!((195.0..235.0).contains(&top), "{top} km/h");
+    // The real one does 185.
+    assert!((180.0..188.0).contains(&top), "{top} km/h");
     assert!(car.at().x.abs() < 0.5, "straight");
     assert_eq!(car.gear().0, 5);
 }
@@ -493,13 +494,22 @@ fn kerbs_and_steps_are_climbed_at_any_pace() {
 #[test]
 fn brake_and_gas_together_burn_on_the_spot_and_swing_round_the_front() {
     let world = fixtures::plain();
-    let both = |steer: f32| Pedals {
-        gas: Axis::clamped(1.0),
-        brake: Axis::clamped(1.0),
-        steer: Axis::clamped(steer),
-        ..Pedals::default()
-    };
-    for (hands, round) in [(0.0, false), (1.0, true), (-1.0, true)] {
+    // With the brake, and with the hand brake too.
+    for (hands, by_hand) in [
+        (0.0, false),
+        (1.0, false),
+        (-1.0, false),
+        (1.0, true),
+        (-1.0, true),
+    ] {
+        let round = hands != 0.0;
+        let both = |steer: f32| Pedals {
+            gas: Axis::clamped(1.0),
+            brake: Axis::clamped(if by_hand { 0.0 } else { 1.0 }),
+            hand_brake: by_hand,
+            steer: Axis::clamped(steer),
+            ..Pedals::default()
+        };
         let mut car = Trial::parked(&world, Vec2::ZERO, 0.0);
         let nose = |car: &Car| car.at() + facing(car.yaw()) * (WHEELBASE / 2.0);
         let front = nose(&car);
@@ -926,4 +936,67 @@ fn while_it_tumbles_nobody_steers_it() {
         ..Pedals::foot(1.0)
     };
     assert_eq!(after(Pedals::default()), after(wild));
+}
+
+#[test]
+fn on_any_ground_a_whole_turn_leaves_the_front_wheels_where_they_are() {
+    let mine = |car: &Car| car.at() + facing(car.yaw()) * (WHEELBASE / 2.0);
+    for matter in [
+        Matter::Asphalt,
+        Matter::Paving,
+        Matter::Gravel,
+        Matter::Earth,
+    ] {
+        let world = fixtures::sheet(0.03, matter);
+        for hands in [1.0, -1.0] {
+            let mut car = Trial::parked(&world, Vec2::ZERO, 0.0);
+            let pedals = Pedals {
+                brake: Axis::clamped(1.0),
+                ..steer(1.0, hands)
+            };
+            let (front, middle) = (mine(&car), car.at());
+            let (mut turned, mut far, mut round) = (0.0_f32, 0.0_f32, 0.0_f32);
+            for _ in 0..5 * TICK_RATE {
+                let before = car.yaw();
+                car.step(&world, &pedals, &mut Vec::new());
+                turned += wrap_angle(car.yaw() - before);
+                far = far.max(mine(&car).distance(front));
+                round = round.max(car.at().distance(middle));
+            }
+            assert!(
+                turned.abs() > core::f32::consts::TAU,
+                "{matter:?}: {turned}"
+            );
+            assert!(far < 0.35, "{matter:?}: the front goes {far} m away");
+            // The tail goes all the way round them.
+            assert!((round - WHEELBASE).abs() < 0.35, "{matter:?}: {round}");
+        }
+    }
+}
+
+#[test]
+fn the_speed_it_says_is_the_road_it_makes() {
+    let world = fixtures::plain();
+    let mut car = Trial::parked(&world, Vec2::new(0.0, -1900.0), 0.0);
+    for speed in [30.0, 50.0, 90.0, 130.0, 180.0] {
+        until(&world, &mut car, gas(1.0), |car| car.speed() >= speed * KMH);
+        let (from, mut said, mut made) = (car.at(), 0.0, 0.0);
+        for _ in 0..TICK_RATE {
+            let before = car.at();
+            car.step(&world, &gas(0.3), &mut Vec::new());
+            said += car.speed() / TICK_RATE as f32;
+            made += car.at().distance(before);
+        }
+        let straight = car.at().distance(from);
+        assert!((said / made - 1.0).abs() < 0.01, "{said} {made}");
+        assert!((said / straight - 1.0).abs() < 0.01, "{said} {straight}");
+    }
+    // Wheels that spin on the spot are not speed.
+    let mut car = Trial::parked(&world, Vec2::ZERO, 0.0);
+    let pedals = Pedals {
+        brake: Axis::clamped(1.0),
+        ..gas(1.0)
+    };
+    drive(&world, &mut car, pedals, 2.0);
+    assert!(car.burning() > 0.9 && car.speed().abs() < 0.3);
 }

@@ -30,6 +30,61 @@ fn the_curves() {
     steering(&world);
     falling(&world);
     sliding_sideways();
+    burning();
+}
+
+/// Brake and gas together on several grounds: how far the middle of the
+/// front wheels, and that of the car, go in a whole turn.
+fn burning() {
+    println!(
+        "# sgommata: fondo, pendenza, da km/h, sterzo, s per un giro, asse davanti m, centro m"
+    );
+    for (matter, name) in [
+        (Matter::Asphalt, "asfalto"),
+        (Matter::Paving, "lastre"),
+        (Matter::Gravel, "ghiaia"),
+        (Matter::Earth, "terra"),
+    ] {
+        for (steep, from, hands) in [
+            (0.0, 0.0, 1.0),
+            (0.0, 0.0, -1.0),
+            (0.0, 0.0, 0.5),
+            (0.05, 0.0, 1.0),
+            (0.0, 15.0, 1.0),
+        ] {
+            let world = fixtures::sheet(steep, matter);
+            let mut car = at_speed(&world, from * KMH);
+            let nose = |car: &Car| car.at() + facing(car.yaw()) * (WHEELBASE / 2.0);
+            let both = Pedals {
+                brake: Axis::clamped(1.0),
+                ..steer(1.0, hands)
+            };
+            let (mut turned, mut count) = (0.0_f32, 0);
+            let (mut front, mut middle) = (Vec::new(), Vec::new());
+            while turned.abs() < core::f32::consts::TAU && count < 1200 {
+                let before = car.yaw();
+                car.step(&world, &both, &mut Vec::new());
+                turned += wrap_angle(car.yaw() - before);
+                // Once it is there, if it was going.
+                if count > 40 {
+                    front.push(nose(&car));
+                    middle.push(car.at());
+                }
+                count += 1;
+            }
+            let wide = |path: &[Vec2]| {
+                path.iter()
+                    .map(|at| at.distance(path[0]))
+                    .fold(0.0_f32, f32::max)
+            };
+            println!(
+                "sgommata,{name},{steep},{from},{hands},{:.2},{:.2},{:.2}",
+                count as f32 * DT,
+                wide(&front),
+                wide(&middle)
+            );
+        }
+    }
 }
 
 fn steps(seconds: f32) -> u32 {

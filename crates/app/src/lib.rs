@@ -9,9 +9,10 @@
 //! A city is prepared from what is near who plays ([`errands`]), on every
 //! core ([`parallel`]), and what it took time to work out is [`kept`] for
 //! the next time. What the player chose is in [`settings`]; [`pace`] is how
-//! much of the screen is worth drawing.
+//! much of the screen is worth drawing, [`chase`] from where a car is seen.
 
 pub mod chart;
+pub mod chase;
 pub mod errands;
 pub mod kept;
 pub mod layers;

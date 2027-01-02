@@ -35,22 +35,22 @@ mod tests;
 
 /// From the middle, between the axles, to the front bumper and to the spare
 /// wheel behind.
-pub const NOSE: f32 = 2.03;
+pub const NOSE: f32 = 2.046;
 /// See [`NOSE`].
-pub const TAIL: f32 = 2.19;
+pub const TAIL: f32 = 2.204;
 /// From side to side, and from the ground to the roof.
-pub const WIDE: f32 = 1.75;
+pub const WIDE: f32 = 1.785;
 /// See [`WIDE`].
-pub const TALL: f32 = 1.64;
+pub const TALL: f32 = 1.71;
 /// From the front axle to the rear one, and between two wheels of an axle.
-pub const WHEELBASE: f32 = 2.44;
+pub const WHEELBASE: f32 = 2.49;
 /// See [`WHEELBASE`].
-pub const TRACK: f32 = 1.48;
+pub const TRACK: f32 = 1.51;
 /// Of a wheel with its tyre.
-pub const WHEEL_RADIUS: f32 = 0.331;
+pub const WHEEL_RADIUS: f32 = 0.35;
 /// How high the weight is: lower than in the real one (0.61), as much as
 /// these tyres hold better than real ones. On its side it falls back on its
-/// wheels from as far as 61 degrees: half the track over this.
+/// wheels from as far as 62 degrees: half the track over this.
 pub const WEIGHT_AT: f32 = 0.40;
 /// Where the wheels are, from the middle: ahead and to the right; front
 /// left, front right, rear left, rear right.
@@ -93,9 +93,9 @@ const ROCKS_BELOW: (f32, f32) = (1.5, 1.2);
 /// What bending metal takes off its turning while it scrapes along, per
 /// second.
 const CRUMPLES: f32 = 0.9;
-/// Its roof looks up less than this: it lies. At sixty-one degrees its weight
+/// Its roof looks up less than this: it lies. At sixty-two degrees its weight
 /// is over the wheels of one side, and it does not come back by itself.
-pub const LIES: f32 = 0.48;
+pub const LIES: f32 = 0.47;
 /// Slower than this, moving and turning, it is still.
 const STILL: (f32, f32) = (0.3, 0.3);
 /// Having lain still for so many steps it sleeps, until a hand moves it. Much
@@ -453,7 +453,7 @@ impl Car {
         let across = [-1.0, -0.34, 0.34, 1.0];
         let front = across.map(|part| Vec2::new(nose, y * part));
         let rear = across.map(|part| Vec2::new(-tail, y * part));
-        let along = [-1.25, -0.6, 0.0, 0.58, 1.15];
+        let along = [-1.27, -0.6, 0.0, 0.59, 1.17];
         let left = along.map(|part| Vec2::new(part, -y));
         let right = along.map(|part| Vec2::new(part, y));
         front.into_iter().chain(rear).chain(left).chain(right)
@@ -593,7 +593,7 @@ impl Car {
     /// known how long it has been.
     fn rest(&mut self, pedals: &Pedals) {
         let Mass { velocity, spin, .. } = self.mass;
-        let idle = pedals.is_idle() || pedals.hand_brake;
+        let idle = pedals.is_idle() || pedals.hand_brake && self.burning == 0.0;
         let all_down = self.wheels.iter().all(Wheel::is_down);
         if idle && all_down && self.velocity().length() < 0.35 {
             self.mass.velocity = Vec3::new(0.0, velocity.y, 0.0);
@@ -609,7 +609,7 @@ impl Car {
 
     /// Where the eyes of who drives are, ahead, to the right and up from the
     /// bottom of the wheels.
-    pub const EYES: (f32, f32, f32) = (-0.12, -0.36, 1.24);
+    pub const EYES: (f32, f32, f32) = (-0.12, -0.37, 1.30);
 
     /// How far this part of the way to another state of the same car: for who
     /// draws between two steps.

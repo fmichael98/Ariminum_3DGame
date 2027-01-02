@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use game_app::chart::Chart;
+use game_app::chase::Chase;
 use game_app::errands::{Batch, batches};
 use game_app::kept::Keep;
 use game_app::layers::{Layers, Lifts};
@@ -901,5 +902,87 @@ fn what_the_start_costs() {
     clock(
         &format!("the chart kept in {} kB", packed.len() >> 10),
         started,
+    );
+}
+
+/// Who drives around the real city sees the car and never the inside of a
+/// wall: how often the eyes are brought nearer, how fast, and whether they go
+/// to and fro.
+#[test]
+#[ignore = "needs the package of the map (GAME_MAP)"]
+fn the_eyes_of_who_drives_in_the_real_city() {
+    let folder = std::env::var_os("GAME_MAP").expect("GAME_MAP says where the package is");
+    let world = Package(folder.into())
+        .read(&mut |_| ())
+        .expect("the city")
+        .world;
+    // Leaves are not walls.
+    let sees = |from: Vec3, to: Vec3| {
+        let (way, mut gone) = (to - from, 0.0);
+        while let Some(ray) = Ray::new(from + way.normalize() * gone, way) {
+            match world.solid().first_hit(&ray, way.length() - gone) {
+                Some(hit) if hit.matter.lets_shots_through() => gone += hit.distance + 0.05,
+                hit => return hit.is_none(),
+            }
+        }
+        true
+    };
+    let (mut frames, mut blind, mut low) = (0u32, 0u32, 0u32);
+    let (mut near, mut pumps, mut runs) = (0u32, 0u32, Vec::new());
+    for place in world.places() {
+        let Ok(mut drive) = Drive::from(&world, &place.name, place.seen_from, place.yaw) else {
+            continue;
+        };
+        let (mut eyes, mut events) = (Chase::default(), Vec::new());
+        // How far the eyes are, where they last turned back, and which way.
+        let (mut last, mut turned, mut way) = (None::<f32>, 0.0_f32, 0.0_f32);
+        for step in 0..60 * 40 {
+            events.clear();
+            let back = step % 600 == 599 && drive.car().speed().abs() < 0.3;
+            let pedals = drive.along_the_street(&world, 13.0);
+            drive.step(&world, &pedals, back, &mut events);
+            let car = drive.car();
+            let pose = car.towards(car, 0.0);
+            let hands = game_app::chase::Hands::default();
+            let shot = eyes.step(&world, car, &pose, &hands, 1.0 / 60.0);
+            let roof = to_world(car.at(), car.height() + game_domain::car::TALL + 0.12);
+            let ground = world
+                .walkable()
+                .terrain()
+                .height_at(game_domain::math::to_plan(shot.eyes));
+            let far = shot.eyes.distance(roof);
+            frames += 1;
+            blind += u32::from(!sees(roof, shot.eyes));
+            low += u32::from(shot.eyes.y < ground + 0.3);
+            near += u32::from(far < 4.5);
+            if let Some(last) = last.filter(|_| !back && events.is_empty()) {
+                let gone = far - last;
+                runs.push(gone.abs() * 60.0);
+                if gone * way < 0.0 && (far - turned).abs() > 0.4 {
+                    pumps += 1;
+                    turned = far;
+                }
+                way = if gone.abs() > 0.005 { gone } else { way };
+            }
+            last = Some(far);
+        }
+    }
+    runs.sort_by(f32::total_cmp);
+    let part = |of: f32| runs[((runs.len() - 1) as f32 * of) as usize];
+    let minutes = f64::from(frames) / 3600.0;
+    println!(
+        "{minutes:.0} minutes: something in between {:.2}% of the time, under the ground {low}, \
+         nearer than usual {:.1}%, to and fro {:.1} times a minute, moving {:.1} m/s once in a \
+         hundred, {:.1} once in a thousand, {:.1} at most",
+        f64::from(blind) * 100.0 / f64::from(frames),
+        f64::from(near) * 100.0 / f64::from(frames),
+        f64::from(pumps) / minutes,
+        part(0.99),
+        part(0.999),
+        part(1.0),
+    );
+    assert!(
+        blind * 100 < frames && low == 0,
+        "{blind} {low} of {frames}"
     );
 }

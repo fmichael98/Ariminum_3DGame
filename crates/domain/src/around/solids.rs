@@ -14,7 +14,9 @@ use rapier3d::prelude::{
 };
 
 use super::{Mass, Met, Push, Slab, Square, Things};
-use crate::car::{INERTIA, LIES, NOSE, TAIL, TALL, WEIGHT_AT, WHEEL_RADIUS, WHEELBASE, WIDE};
+use crate::car::{
+    HEAVY, INERTIA, LIES, NOSE, TAIL, TALL, WEIGHT_AT, WHEEL_RADIUS, WHEELBASE, WIDE,
+};
 use crate::turn::Turn;
 
 /// Sheet metal on stone: it scrapes along, and hardly bounces.
@@ -23,9 +25,9 @@ const BOUNCES: f32 = 0.05;
 /// How round the edges of the shell are.
 const ROUND: f32 = 0.06;
 /// From the ground: the belly, the bumpers, the bonnet.
-const BELLY: f32 = 0.38;
-const BUMPERS: f32 = 0.5;
-const BONNET: f32 = 1.0;
+const BELLY: f32 = 0.40;
+const BUMPERS: f32 = 0.52;
+const BONNET: f32 = 1.045;
 
 /// The body of the car without its wheels, from the middle of its weight:
 /// bumpers higher than the belly, a roof narrower than the sides.
@@ -40,7 +42,7 @@ fn shell() -> Vec<Vec3> {
             }
         }
     };
-    ring(BELLY + ROUND, side * 0.96, 1.25, 1.3);
+    ring(BELLY + ROUND, side * 0.96, 1.27, 1.32);
     ring(BUMPERS + ROUND, side * 0.9, nose, tail);
     ring(BUMPERS + ROUND, side, nose - 0.25, tail - 0.1);
     ring(BONNET - ROUND, side, nose - 0.25, tail - 0.1);
@@ -202,13 +204,28 @@ impl Solids {
         let Some(moved) = world.bodies.get(*body) else {
             return Met::default();
         };
-        let expected = mass.velocity + push.force * seconds;
+        // What it would do with nothing in the way.
+        let free = Mass {
+            velocity: mass.velocity + push.force * seconds,
+            spin: mass.spin + mass.turn.out(mass.turn.back(push.torque) / INERTIA) * seconds,
+            ..*mass
+        };
         mass.velocity = moved.linvel();
         mass.spin = moved.angvel();
         mass.place = moved.translation();
         mass.turn = Turn::from_xyzw(moved.rotation().to_array());
         let speed = if touches {
-            expected.distance(mass.velocity)
+            // Pushing it out of what it had sunk in, the solver lifts it for
+            // nothing: a thing that bumps and scrapes never gains by it.
+            let lifted = mass.place.y - free.place.y - mass.velocity.y * seconds;
+            let most = (free.moves() - HEAVY * lifted.max(0.0)).max(0.0);
+            let now = mass.moves();
+            if now > most {
+                let part = (most / now).sqrt();
+                mass.velocity *= part;
+                mass.spin *= part;
+            }
+            free.velocity.distance(mass.velocity)
         } else {
             0.0
         };

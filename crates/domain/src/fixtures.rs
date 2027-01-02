@@ -216,8 +216,16 @@ pub fn plain() -> World {
 ///
 /// # Panics
 /// Never: the numbers are written here.
-#[expect(clippy::expect_used, reason = "constants of a test yard")]
 pub fn slope(steep: f32) -> World {
+    sheet(steep, Matter::Asphalt)
+}
+
+/// The same, of anything.
+///
+/// # Panics
+/// Never: the numbers are written here.
+#[expect(clippy::expect_used, reason = "constants of a test plain")]
+pub fn sheet(steep: f32, matter: Matter) -> World {
     let half = 5000.0;
     let corner = Vec2::splat(-half);
     let heights = [-1.0, 0.0, 1.0]
@@ -228,7 +236,7 @@ pub fn slope(steep: f32) -> World {
     let mut drawn = (Vec::new(), Vec::new());
     let corners = [(-half, -half), (half, -half), (half, half), (-half, half)]
         .map(|(east, north)| to_world(Vec2::new(east, north), north * steep));
-    pane(corners, Matter::Asphalt, &mut drawn);
+    pane(corners, matter, &mut drawn);
     let block = Block::new(drawn.0, drawn.1).expect("sound triangles");
     let walkable = Walkable::new(ground, Vec::new(), Vec::new(), free, 0.3);
     World::new(walkable, Solid::new(vec![block]), Vec::new(), Vec2::ZERO)
