@@ -1,0 +1,4 @@
+   Compiling game-domain v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/domain)
+   Compiling game-app v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/app)
+   Compiling game-map v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/map)
+    Finished `release` profile [optimized] target(s) in 12.55s
