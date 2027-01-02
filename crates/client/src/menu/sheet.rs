@@ -123,10 +123,11 @@ pub(super) fn lay(
                     width: percent(100),
                     height: percent(100),
                     flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::Center,
+                    // Always from the same height: a page with other lines
+                    // does not jump.
                     padding: UiRect {
                         left: px(ASIDE),
-                        top: px(OVER),
+                        top: px(OVER + 26.0),
                         bottom: px(100),
                         ..default()
                     },
@@ -160,7 +161,7 @@ pub(super) fn lay(
                         written(&fonts.body, 18.0, palette::DUST, ""),
                         Words::About,
                         Node {
-                            margin: UiRect::new(px(WIDE - VALUE + 2.0), px(0), px(0), px(6)),
+                            margin: UiRect::new(px(WIDE - VALUE - 20.0), px(0), px(0), px(6)),
                             ..default()
                         },
                     ));

@@ -9,6 +9,7 @@
 use bevy::input::mouse::AccumulatedMouseScroll;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
+use game_app::atlas::Berth;
 use game_app::settings::Somewhere;
 use game_app::signs::{Of, PLACE_LETTERS, STREET_LETTERS, Sign, Signs};
 use game_app::view::View;
@@ -723,11 +724,17 @@ fn name(
     *last = Some(now);
     let (view, hour) = now;
     let player = player(&screen, session.as_deref());
+    // What is written beside one's own places is left free too.
+    let beside = |berth: &Berth| {
+        let (at, long) = (berth.stand().at, berth.name().chars().count() / 2 + 2);
+        let step = Vec2::X * 20.0 / HALF * view.reach();
+        (0..long).map(move |part| at + step * part as f32)
+    };
     let taken: Vec<Vec2> = marks
         .0
         .berths()
         .iter()
-        .map(|berth| berth.stand().at)
+        .flat_map(beside)
         .chain(marks.0.goal())
         .chain(player.map(|(at, _)| at))
         .collect();
@@ -777,7 +784,7 @@ fn name(
 
 #[cfg(test)]
 mod tests {
-    use game_app::atlas::{Berth, Stand};
+    use game_app::atlas::Stand;
     use game_app::domain::fixtures;
 
     use super::*;

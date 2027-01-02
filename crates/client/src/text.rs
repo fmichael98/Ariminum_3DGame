@@ -242,7 +242,7 @@ pub mod name {
     /// The keys.
     pub const KEYS: [(&str, &str); 4] = [
         ("Frecce  ·  croce", "scegli"),
-        ("A", "scrivi"),
+        ("Lettere  ·  A", "scrivi"),
         ("Backspace  ·  X", "cancella"),
         ("Invio  ·  Menu", "fatto"),
     ];
