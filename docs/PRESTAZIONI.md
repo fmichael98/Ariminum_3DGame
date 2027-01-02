@@ -57,9 +57,11 @@ i rapporti**, e su una scheda vera vanno rimisurati con F3. Prima → dopo, 1600
 | | profondità e normali | Alta | 409, 373 ms | 437, 433 ms |
 | | colore | Bassa | 564, 582 ms | 660, 537 ms |
 | piazza Cavour da 50 m (una) | colore | Alta | 456 ms | 572 ms |
-| il Corso da 50 m (una) | colore | Alta | 414 ms | 727 ms |
+| il Corso da 50 m (una) | colore | Alta | 414 ms | 564 ms |
+| | profondità e normali | Alta | 142 ms | 236 ms |
+| i tetti da 60 m (una; dopo, con la mappa `a7409ae`) | colore | Alta | 502 ms | 697 ms |
 
-Da terra il costo è intorno al 5–10%; dall'alto, dove quasi tutto è tetti, può salire molto di più. Letture per punto: 3, 6
+Da terra il costo è intorno al 5–10%; dall'alto, dove quasi tutto è tetti, del 25–40%, e di più nel passaggio prima. Letture per punto: 3, 6
 dove due copie sfumano (prima 4); il porfido una in più. L'avvio non cambia: la città è intera dopo 4,3–4,5 secondi
 invece di 4,3.
 
