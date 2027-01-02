@@ -198,7 +198,7 @@ guarda di nuovo il muso.
 Le prove guidano davvero un'auto su diciannove strade e misurano ogni
 fotogramma, a 30, 60, 144 al secondo e con qualcuno da un decimo di secondo
 (`chase/tests.rs`). I limiti accettati sono scritti lì. Nel centro vero, 46
-minuti di guida automatica: c'è qualcosa fra gli occhi e l'auto lo 0,4% del
+minuti di guida automatica: c'è qualcosa fra gli occhi e l'auto lo 0,1% del
 tempo, quasi sempre un palo; mai sotto terra.
 
 ## Prima e dopo
