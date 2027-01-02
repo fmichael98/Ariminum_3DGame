@@ -60,9 +60,9 @@ export interface State {
 const AROUND = { guida: 60, esplora: 50, bersagli: 90 } as const
 const FORMAT = 1
 /** In the menu, after the place one is about to begin from, this long before all the rest, in milliseconds. */
-/** how long, at most, one waits for pictures and shaders once the city is there, in milliseconds */
-const WARM = 2500
 const IDLE = 1500
+/** How long, at most, one waits for pictures and shaders once the city is there, in milliseconds. */
+const WARM = 2500
 
 export class Engine {
   state: State = {
