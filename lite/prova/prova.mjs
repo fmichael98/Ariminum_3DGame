@@ -175,7 +175,11 @@ try {
   // X guarda dietro finché la si tiene, C cambia visuale
   const ahead = looks(await driving())
   await page.keyboard.down("KeyX")
-  await page.waitForTimeout(900)
+  // quanto ci mette un fotogramma, qui, non si sa: si aspetta di vederlo, non un tempo
+  await until((ahead) => {
+    const { sight } = window.ariminum.report.shown
+    return Math.cos(Math.atan2(-sight.ahead[0], -sight.ahead[2]) - ahead) < -0.4
+  }, ahead, 15_000).catch(() => undefined)
   const behind = looks(await driving())
   await shot("10-guarda-dietro")
   await page.keyboard.up("KeyX")
