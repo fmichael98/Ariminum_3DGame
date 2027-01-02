@@ -429,7 +429,7 @@ pub fn down_by(by: Who, seconds: f32) -> String {
 /// Before the match: what is to be done.
 pub fn goal(rules: &Rules) -> String {
     let who = match rules.format {
-        Format::Everyone => self::format(rules.format),
+        Format::Everyone => format(rules.format),
         Format::Sides => "Borgo contro Marina",
     };
     format!("{who} · vince chi arriva a {}", rules.goal)

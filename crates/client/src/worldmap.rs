@@ -685,6 +685,7 @@ fn name(
     (table, names): (Res<Table>, Res<Names>),
     (marks, choices): (Res<Marks>, Res<Choices>),
     (screen, session): (Res<State<Screen>>, Option<Res<Session>>),
+    laid: Query<(), Added<Label>>,
     mut labels: Query<(&Label, &mut Node, &mut UiTransform, &mut Visibility), Without<Dot>>,
     mut dots: Query<(&Dot, &mut Node, &mut Visibility)>,
     mut words: Query<(
@@ -697,11 +698,7 @@ fn name(
     mut last: Local<Option<(View, Hour)>>,
 ) {
     let now = (table.view, choices.0.hour);
-    let fresh = labels
-        .iter()
-        .next()
-        .is_some_and(|(_, node, ..)| node.is_added());
-    if *last == Some(now) && !marks.is_changed() && !fresh {
+    if *last == Some(now) && !marks.is_changed() && laid.is_empty() {
         return;
     }
     *last = Some(now);
