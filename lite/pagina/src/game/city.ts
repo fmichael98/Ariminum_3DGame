@@ -119,7 +119,7 @@ export class City {
   private crowns: Skin[] = []
   /** from the numbers of a crown to its metres; where every tree stands; what leaves look like */
   private own = new Matrix4()
-  private table = new Float32Array()
+  private table: Float32Array = new Float32Array()
   private leaves: Material | null = null
   /** zones whose file is here and waits its turn: one for each frame, not to stop the picture */
   private readonly arrived: { part: Part; file: Uint8Array }[] = []

@@ -85,7 +85,9 @@ fn read(folder: &Path) -> Result<Option<Here>, Outside> {
     };
     let zip = folder.join(&line.file);
     // Without its zip a sheet says nothing.
-    let facts = std::fs::metadata(&zip).ok().filter(|facts| facts.is_file());
+    let facts = std::fs::metadata(&zip)
+        .ok()
+        .filter(std::fs::Metadata::is_file);
     Ok(facts.map(|facts| Here {
         game: Game {
             version: line.versione,
@@ -166,7 +168,12 @@ impl Shelf {
             }
             .into());
         }
-        let name = format!("gioco-{now}.zip");
+        // Two in the same second are two all the same.
+        let mut at = now;
+        while self.folder.join(format!("gioco-{at}.zip")).exists() {
+            at += 1;
+        }
+        let name = format!("gioco-{at}.zip");
         let zip = self.folder.join(&name);
         let taken = write_down(from, length, &zip).and_then(|()| self.accept(name, &zip));
         if taken.is_err() {

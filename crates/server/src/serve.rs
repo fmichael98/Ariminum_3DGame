@@ -126,8 +126,8 @@ struct Counted<'a>(&'a AtomicUsize);
 impl<'a> Counted<'a> {
     /// Nothing, if there are already so many.
     fn below(count: &'a AtomicUsize, most: usize) -> Option<Self> {
-        let more = |now| (now < most).then_some(now + 1);
-        let counted = count.fetch_update(Ordering::AcqRel, Ordering::Acquire, more);
+        let more = |now| (now < most).then(|| now + 1);
+        let counted = count.try_update(Ordering::AcqRel, Ordering::Acquire, more);
         counted.is_ok().then_some(Self(count))
     }
 }
@@ -343,7 +343,7 @@ fn respond(request: Request, reply: Reply, seconds: u64, traffic: &Arc<Traffic>)
         )),
         Reply::No(status, why) => request.respond(words(status, PLAIN, why, &[])),
     };
-    self::told(sent);
+    told(sent);
 }
 
 fn header<'a>(request: &'a Request, name: &'static str) -> Option<&'a str> {
