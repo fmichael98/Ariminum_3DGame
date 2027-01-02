@@ -1,6 +1,6 @@
-//! Where the city is painted: a picture as large as the screen, or smaller
-//! when the card cannot keep up, stretched over the window with care. What is
-//! written over it is always as sharp as the screen.
+//! Where the city is painted: a picture with as many pixels as one chose, or
+//! fewer when the card cannot keep up, stretched over the window with care.
+//! What is written over it is always as sharp as the screen.
 
 use bevy::camera::{ImageRenderTarget, RenderTarget};
 use bevy::diagnostic::DiagnosticsStore;
@@ -117,6 +117,7 @@ fn keep_pace(
 /// A new picture when the window, or the part of it, is another.
 fn fit(
     window: Single<&Window, With<PrimaryWindow>>,
+    (choices, config): (Res<Choices>, Res<ClientConfig>),
     camera: Single<Entity, With<scene::Camera>>,
     shown: Single<&MaterialNode<Stretch>>,
     mut stretches: ResMut<Assets<Stretch>>,
@@ -128,7 +129,14 @@ fn fit(
     if whole.min_element() == 0 {
         return;
     }
-    let size = (whole.as_vec2() * canvas.part)
+    // A window has as many pixels as one chose; a whole screen has its own,
+    // and it is the picture that has those. Nothing changes the monitor.
+    let chosen = if choices.0.fullscreen && config.capture.is_none() {
+        choices.0.resolution.part_of(whole.y)
+    } else {
+        1.0
+    };
+    let size = (whole.as_vec2() * canvas.part * chosen)
         .round()
         .as_uvec2()
         .max(UVec2::splat(16));
@@ -145,7 +153,7 @@ fn fit(
         None,
     ));
     if let Some(mut stretch) = stretches.get_mut(&shown.0) {
-        let sharpen = if canvas.part < 1.0 { SHARPEN } else { 0.0 };
+        let sharpen = if size == whole { 0.0 } else { SHARPEN };
         stretch.numbers = Vec4::new(size.x as f32, size.y as f32, sharpen, 0.0);
         stretch.picture = picture.clone();
     }

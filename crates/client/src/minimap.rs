@@ -1,6 +1,6 @@
 //! The map in the corner of the screen: the city from above, turned as one
-//! looks, with one's own and with who has just been heard shooting. With a
-//! key it fills the screen.
+//! looks, with one's own, with who has just been heard shooting, and with
+//! where one is going. The large one is another page: [`worldmap`](crate::worldmap).
 
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageSampler, ImageSamplerDescriptor};
@@ -21,17 +21,16 @@ use crate::config::{Choices, Hour};
 use crate::flow::{Happened, Screen, Seen, Session, Step};
 use crate::hud::Overlay;
 use crate::look::{Fonts, palette, written};
-use crate::pad;
+use crate::marks::Marks;
 use crate::scene::{self, field_of_view};
+use crate::text;
 
-/// How far one sees on it, from the middle to the top, small and large.
-const REACH: [f32; 2] = [75.0, 330.0];
-/// Its height on the screen, small and large.
-const TALL: [f32; 2] = [250.0, 900.0];
-/// Its width over its height.
-const WIDE: [f32; 2] = [1.0, 1.62];
-/// How round its corners are.
-const ROUND: [f32; 2] = [1.0, 0.03];
+/// How far one sees on it, from the middle to the top, in metres.
+const REACH: f32 = 75.0;
+/// How large it is on the screen.
+const TALL: f32 = 250.0;
+/// How far from the corner.
+const ASIDE: f32 = 34.0;
 /// How long a shot is remembered on it, in seconds.
 const HEARD_FOR: f32 = 2.2;
 
@@ -41,6 +40,8 @@ pub struct Numbers {
     view: Vec4,
     sheet: Vec4,
     shape: Vec4,
+    me: Vec4,
+    goal: Vec4,
     people: [Vec4; MOST],
     /// 1 by day, when the paper is light.
     hour: Vec4,
@@ -107,6 +108,15 @@ impl Sheet {
         }
     }
 
+    /// The south-west and the north-east corner of what is drawn.
+    pub fn corners(&self) -> (Vec2, Vec2) {
+        let (west, north) = (self.corner.x, self.corner.y);
+        (
+            Vec2::new(west, north - self.metres.y),
+            Vec2::new(west + self.metres.x, north),
+        )
+    }
+
     /// The city around a point: how far one sees, where up is, how large
     /// (width over height, height in pixels) and how round it is.
     pub fn around(
@@ -121,11 +131,31 @@ impl Sheet {
                 view: middle.extend(reach).extend(up),
                 sheet: self.corner.extend(self.metres.x).extend(self.metres.y),
                 shape: Vec4::new(round, 0.0, wide, tall / 2.0),
+                me: Vec4::ZERO,
+                goal: Vec4::ZERO,
                 people: [Vec4::ZERO; MOST],
                 hour: Vec4::ZERO,
             },
             chart: self.image.clone(),
         }
+    }
+}
+
+impl Paper {
+    /// Shows who plays at a point, looking somewhere, with their eyes so wide
+    /// and drawn so long: 1 is as far as the border.
+    #[must_use]
+    pub fn with_me(mut self, from_middle: Vec2, yaw: f32, (wide, long): (f32, f32)) -> Self {
+        self.numbers.me = from_middle.extend(yaw).extend(long);
+        self.numbers.shape.y = wide;
+        self
+    }
+
+    /// Drawn as on paper, or as on a screen in the dark.
+    #[must_use]
+    pub fn at(mut self, hour: Hour) -> Self {
+        self.numbers.hour.x = f32::from(u8::from(hour == Hour::Day));
+        self
     }
 }
 
@@ -136,6 +166,10 @@ struct Map;
 /// The name of where one is, under it.
 #[derive(Component, Debug)]
 struct Where;
+
+/// How far one still has to go, under that.
+#[derive(Component, Debug)]
+struct HowFar;
 
 /// When each one was last heard shooting, in seconds since then.
 #[derive(Resource, Debug)]
@@ -169,7 +203,7 @@ fn spawn(
     mut heard: ResMut<Heard>,
 ) {
     heard.0 = [f32::INFINITY; MOST];
-    let paper = sheet.around(Vec2::ZERO, (REACH[0], 0.0), (WIDE[0], TALL[0]), ROUND[0]);
+    let paper = sheet.around(Vec2::ZERO, (REACH, 0.0), (1.0, TALL), 1.0);
     commands.spawn((
         DespawnOnExit(Screen::Playing),
         Overlay,
@@ -177,6 +211,10 @@ fn spawn(
         MaterialNode(papers.add(paper)),
         Node {
             position_type: PositionType::Absolute,
+            left: px(ASIDE),
+            top: px(ASIDE),
+            width: px(TALL),
+            height: px(TALL),
             ..default()
         },
         GlobalZIndex(2),
@@ -186,13 +224,17 @@ fn spawn(
         Overlay,
         Node {
             position_type: PositionType::Absolute,
-            left: px(34),
-            top: px(34.0 + TALL[0] + 8.0),
-            width: px(TALL[0]),
-            justify_content: JustifyContent::Center,
+            left: px(ASIDE),
+            top: px(ASIDE + TALL + 8.0),
+            width: px(TALL),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
             ..default()
         },
-        children![(written(&fonts.bold, 22.0, palette::CHALK, ""), Where)],
+        children![
+            (written(&fonts.bold, 22.0, palette::CHALK, ""), Where),
+            (written(&fonts.bold, 20.0, palette::GOAL, ""), HowFar),
+        ],
     ));
 }
 
@@ -234,21 +276,18 @@ fn draw(
     session: Res<Session>,
     seen: Res<Seen>,
     choices: Res<Choices>,
-    heard: Res<Heard>,
-    keys: Res<ButtonInput<KeyCode>>,
-    pads: Query<&Gamepad>,
+    (heard, marks): (Res<Heard>, Res<Marks>),
     sheet: Res<Sheet>,
     eyes: Single<&Transform, With<scene::Camera>>,
     window: Single<&Window>,
     scale: Res<UiScale>,
     time: Res<Time<Fixed>>,
-    map: Single<(&MaterialNode<Paper>, &mut Node), With<Map>>,
+    map: Single<&MaterialNode<Paper>, With<Map>>,
     mut words: Single<&mut Text, With<Where>>,
+    mut left: Single<&mut Text, (With<HowFar>, Without<Where>)>,
     mut papers: ResMut<Assets<Paper>>,
 ) {
     let game = &session.0;
-    let asked = keys.pressed(KeyCode::KeyM) || pad::held(&pads, GamepadButton::Select);
-    let large = usize::from(asked);
     let at = seen.between(time.overstep_fraction()).at;
     let middle = Vec2::new(at.x, -at.z);
     // Turned as the picture is, not as the last step was; in a car, as it
@@ -258,38 +297,28 @@ fn draw(
     let up = pose.map_or_else(|| (-ahead.x).atan2(-ahead.z), |pose| pose.yaw);
     // The faster, the farther one sees.
     let speed = game.drive().map_or(0.0, |drive| drive.car().speed().abs());
-    let reach = REACH[large] + speed * 3.0 * (1 - large) as f32;
-    let tall = TALL[large] * scale.0;
-    let mut fresh = sheet.around(middle, (reach, up), (WIDE[large], tall), ROUND[large]);
-    fresh.numbers.shape.y = field_of_view(&choices) * window.width() / window.height();
-    fresh.numbers.hour.x = f32::from(u8::from(choices.0.hour == Hour::Day));
+    let reach = REACH + speed * 3.0;
+    let wide = field_of_view(&choices) * window.width() / window.height();
+    let mut fresh = sheet
+        .around(middle, (reach, up), (1.0, TALL * scale.0), 1.0)
+        .with_me(Vec2::ZERO, up, (wide, 1.0))
+        .at(choices.0.hour);
     fresh.numbers.people = people(game, &heard, middle);
-    let (paper, mut node) = map.into_inner();
-    if let Some(mut paper) = papers.get_mut(&paper.0) {
+    let goal = marks.0.goal();
+    if let Some(goal) = goal {
+        fresh.numbers.goal = (goal - middle).extend(1.0).extend(0.0);
+    }
+    if let Some(mut paper) = papers.get_mut(&map.0) {
         paper.numbers = fresh.numbers;
     }
-    let width = TALL[large] * WIDE[large];
-    let whole = window.width() / scale.0;
-    let left = if large == 1 {
-        (whole - width) / 2.0
-    } else {
-        34.0
-    };
-    let place = Node {
-        position_type: PositionType::Absolute,
-        left: px(left),
-        top: px(if large == 1 { 90.0 } else { 34.0 }),
-        width: px(width),
-        height: px(TALL[large]),
-        ..default()
-    };
-    node.set_if_neq(place);
-    // The large one covers it.
     let street = game.drive().and_then(|drive| drive.street(game.world()));
-    let name = street.or_else(|| game.nearest_place());
-    let name = name.filter(|_| large == 0);
-    let name = name.unwrap_or_default();
+    let name = street.or_else(|| game.nearest_place()).unwrap_or_default();
     if words.0 != name {
         name.clone_into(&mut words.0);
+    }
+    let far = goal.map(|goal| text::metres(goal.distance(middle)));
+    let far = far.unwrap_or_default();
+    if left.0 != far {
+        left.0 = far;
     }
 }

@@ -98,7 +98,7 @@ impl Atlas {
                         yaw: degrees.to_radians(),
                     };
                     if let Some(berth) = Berth::new(name, stand) {
-                        read.add(berth);
+                        read.add(&berth);
                     }
                 }
                 ("destinazione", Some(&[east, north])) => read.go_to(Vec2::new(east, north)),
@@ -110,19 +110,19 @@ impl Atlas {
 
     /// Lines to keep.
     pub fn write(&self) -> String {
-        let mut text = HEAD.to_owned();
-        for Berth { name, stand } in &self.berths {
+        let berth = |Berth { name, stand }: &Berth| {
             let (at, height) = (stand.at, stand.height);
             let degrees = stand.yaw.to_degrees();
-            text += &format!(
+            format!(
                 "luogo = {:.2}, {:.2}, {height:.2}, {degrees:.1} | {name}\n",
                 at.x, at.y
-            );
-        }
-        if let Some(at) = self.goal {
-            text += &format!("destinazione = {:.1}, {:.1}\n", at.x, at.y);
-        }
-        text
+            )
+        };
+        let goal = |at: Vec2| format!("destinazione = {:.1}, {:.1}\n", at.x, at.y);
+        core::iter::once(HEAD.to_owned())
+            .chain(self.berths.iter().map(berth))
+            .chain(self.goal.map(goal))
+            .collect()
     }
 
     /// The places, the oldest first.
@@ -137,12 +137,13 @@ impl Atlas {
 
     /// Adds a place, with another name if its own is taken: says which, or
     /// `None` when there are too many.
-    pub fn add(&mut self, berth: Berth) -> Option<&str> {
+    pub fn add(&mut self, berth: &Berth) -> Option<&str> {
         if self.berths.len() >= MOST {
             return None;
         }
         let name = self.free_name(&berth.name, None);
-        self.berths.push(Berth { name, ..berth });
+        let stand = berth.stand;
+        self.berths.push(Berth { name, stand });
         self.berths.last().map(Berth::name)
     }
 
@@ -231,15 +232,15 @@ mod tests {
         }
     }
 
-    fn berth(name: &str, east: f32) -> Berth {
+    fn mine(name: &str, east: f32) -> Berth {
         Berth::new(name, stand(east)).expect("a place")
     }
 
     #[test]
     fn what_is_written_is_read_back() {
         let mut atlas = Atlas::default();
-        atlas.add(berth("Casa | mia = bella", 3.0));
-        atlas.add(berth("Sotto l'Arco", -712.25));
+        atlas.add(&mine("Casa | mia = bella", 3.0));
+        atlas.add(&mine("Sotto l'Arco", -712.25));
         atlas.go_to(Vec2::new(-4310.5, 22.0));
         let back = Atlas::read(&atlas.write());
         assert_eq!(back.write(), atlas.write());
@@ -263,9 +264,9 @@ mod tests {
     #[test]
     fn every_place_has_a_name_of_its_own() {
         let mut atlas = Atlas::default();
-        assert_eq!(atlas.add(berth("Casa", 0.0)), Some("Casa"));
-        assert_eq!(atlas.add(berth("  Casa ", 1.0)), Some("Casa 2"));
-        assert_eq!(atlas.add(berth("Casa", 2.0)), Some("Casa 3"));
+        assert_eq!(atlas.add(&mine("Casa", 0.0)), Some("Casa"));
+        assert_eq!(atlas.add(&mine("  Casa ", 1.0)), Some("Casa 2"));
+        assert_eq!(atlas.add(&mine("Casa", 2.0)), Some("Casa 3"));
         assert_eq!(atlas.rename(2, "Casa 2"), Some("Casa 2 2"));
         assert_eq!(atlas.rename(2, "Mare\n d'inverno"), Some("Mare d'inverno"));
         assert_eq!(atlas.rename(2, "Mare d'inverno"), Some("Mare d'inverno"));
@@ -274,12 +275,12 @@ mod tests {
         assert_eq!(atlas.remove(1).map(|one| one.stand.at.x), Some(1.0));
         assert_eq!((atlas.remove(7), atlas.berths().len()), (None, 2));
         let long = "x".repeat(90);
-        assert_eq!(atlas.add(berth(&long, 0.0)).map(str::len), Some(LONGEST));
-        let second = atlas.add(berth(&long, 0.0)).expect("another").to_owned();
+        assert_eq!(atlas.add(&mine(&long, 0.0)).map(str::len), Some(LONGEST));
+        let second = atlas.add(&mine(&long, 0.0)).expect("another").to_owned();
         assert!(second.ends_with("x 2") && second.len() <= LONGEST);
         assert!(Berth::new("Luna", stand(f32::NAN)).is_none());
         for _ in 0..2 * MOST {
-            atlas.add(berth("Tante", 0.0));
+            atlas.add(&mine("Tante", 0.0));
         }
         assert_eq!(atlas.berths().len(), MOST);
     }
@@ -293,7 +294,7 @@ mod tests {
         let road = Vec2::new(3.0, -20.5);
         assert_eq!(name(&atlas, road).as_deref(), Some("Via di prova"));
         assert_eq!(name(&atlas, Vec2::splat(800.0)), None);
-        atlas.add(berth("Casa", 3.0));
+        atlas.add(&mine("Casa", 3.0));
         assert_eq!(name(&atlas, road).as_deref(), Some("Casa"));
     }
 

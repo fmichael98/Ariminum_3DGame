@@ -4,7 +4,7 @@
 
 use game_domain::car::tuning::Tuning;
 use game_domain::mind::Level;
-use game_domain::skirmish::{Field, Format, Rules};
+use game_domain::skirmish::{Format, Rules};
 
 use crate::atlas::Atlas;
 use crate::handling;
@@ -307,6 +307,11 @@ impl Dial {
         self.set(self.value + self.step * steps as f32);
     }
 
+    /// Turns it so far: from 0 to 1.
+    pub fn set_part(&mut self, part: f32) {
+        self.set(self.least + (self.most - self.least) * part.clamp(0.0, 1.0));
+    }
+
     /// How far it is turned: from 0 to 1.
     pub fn part(&self) -> f32 {
         (self.value - self.least) / (self.most - self.least)
@@ -521,19 +526,17 @@ impl Settings {
 
     /// The mode these choices ask for.
     pub fn mode(&self) -> Mode {
-        let field = if self.place == Somewhere::Everywhere {
-            Field::City
-        } else {
-            Field::Square
-        };
         match (self.play, self.foes) {
             (Play::Drive, _) => Mode::Drive,
             (Play::Explore, _) => Mode::Walk,
             (Play::Shooter, Foes::Targets) => Mode::Range,
-            (Play::Shooter, Foes::Fighters(level)) => Mode::Skirmish(Rules {
-                field,
-                ..Rules::usual(self.format, level)
-            }),
+            (Play::Shooter, Foes::Fighters(level)) => {
+                Mode::Skirmish(if self.place == Somewhere::Everywhere {
+                    Rules::across(self.format, level)
+                } else {
+                    Rules::usual(self.format, level)
+                })
+            }
         }
     }
 }
@@ -652,8 +655,7 @@ mod tests {
         let Mode::Skirmish(rules) = settings.mode() else {
             panic!("a match")
         };
-        let asked = (rules.field, rules.format, rules.level);
-        assert_eq!(asked, (Field::City, Format::Sides, Level::Hard));
+        assert_eq!(rules, Rules::across(Format::Sides, Level::Hard));
     }
 
     #[test]
@@ -689,7 +691,7 @@ mod tests {
         };
         let berth = Berth::new("Casa", stand).expect("a place");
         let mut atlas = Atlas::default();
-        atlas.add(berth.clone());
+        atlas.add(&berth);
         let mine = |name: &str| Somewhere::Mine(name.to_owned()).whence(&atlas);
         assert_eq!(mine("Casa"), Whence::Mine(berth));
         assert_eq!(mine("Mare"), Whence::from("Mare"));

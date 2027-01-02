@@ -85,11 +85,12 @@ pub struct Rules {
 }
 
 impl Rules {
-    /// The usual match of a format.
+    /// The usual match of a format, around a place: as many as it takes to
+    /// meet somebody in an arena so large.
     pub const fn usual(format: Format, level: Level) -> Self {
         let (fighters, goal) = match format {
-            Format::Everyone => (8, 25),
-            Format::Sides => (10, 50),
+            Format::Everyone => (10, 25),
+            Format::Sides => (MOST, 50),
         };
         Self {
             format,
@@ -98,6 +99,17 @@ impl Rules {
             level,
             goal,
             length: Ticks::from_centis(30_000),
+        }
+    }
+
+    /// The same in the whole city: there they are always around the player,
+    /// and fewer are enough.
+    pub const fn across(format: Format, level: Level) -> Self {
+        let usual = Self::usual(format, level);
+        Self {
+            field: Field::City,
+            fighters: usual.fighters - 2,
+            ..usual
         }
     }
 }

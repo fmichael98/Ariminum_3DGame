@@ -17,13 +17,14 @@ use game_app::domain::world::{Place, PlaceKind, World};
 use game_app::errands::{self, Arrived, Batch, Errands};
 use game_app::kept::{self, CityLifts, Shelf};
 use game_app::ports::{CitySource, Glimpse, Larder, Origin};
-use game_app::session;
-use game_app::settings::EVERYWHERE;
+use game_app::session::{self, Whence};
+use game_app::settings::Somewhere;
 
 use crate::city::{Cloth, Fitting, Parcel, Wardrobe};
 use crate::config::{Choices, ClientConfig};
 use crate::flow::{Arenas, MapOrigin, Screen, Session, Town};
 use crate::look::{Fonts, palette, written};
+use crate::marks::Marks;
 use crate::menu::Page;
 use crate::minimap::Sheet;
 use crate::night::{self, PaintedSky};
@@ -94,7 +95,7 @@ impl Loader {
 
 /// The places of the map, as soon as they are known.
 #[derive(Resource, Debug)]
-struct Places(Vec<Place>);
+pub struct Places(pub Vec<Place>);
 
 /// What is being done for the city, in words; empty when it is all there.
 #[derive(Resource, Debug, Default)]
@@ -139,8 +140,9 @@ fn locked<T>(what: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 struct Work {
     source: Box<dyn CitySource>,
     larder: Box<dyn Larder>,
-    /// The place of the last time.
-    place: String,
+    /// Around which point one begins, when it is a place of one's own; the
+    /// name of the place, when it is one of the map.
+    place: Result<Vec2, String>,
     focus: Arc<Mutex<Vec2>>,
     notes: Sender<Note>,
 }
@@ -161,15 +163,20 @@ impl Work {
         } = told;
         let shelf = Shelf::of(&*self.larder, &mark);
         let arenas = shelf.take::<kept::Arenas>().map(|kept| kept.0);
-        let chosen = places.iter().find(|place| place.name == self.place);
-        *locked(&self.focus) = chosen.map_or(start, |place| place.seen_from);
+        *locked(&self.focus) = match &self.place {
+            Ok(at) => *at,
+            Err(name) => {
+                let chosen = places.iter().find(|place| place.name == *name);
+                chosen.map_or(start, |place| place.seen_from)
+            }
+        };
         // Until somebody has looked, every place may have room.
         let maybe = || {
             let named = places.iter().filter(|one| one.kind != PlaceKind::Other);
             named.map(|place| place.name.clone()).collect()
         };
         let known = arenas.clone().unwrap_or_else(maybe);
-        self.say(Note::Glimpse(origin, places.clone(), and_everywhere(known)));
+        self.say(Note::Glimpse(origin, places.clone(), known));
         let (city, sky) = std::thread::scope(|scope| {
             let sky = scope.spawn(night::paint_sky);
             let city = self
@@ -206,7 +213,7 @@ impl Work {
         if !arenas_known {
             let arenas = kept::Arenas(session::arenas(world));
             keep(shelf, &arenas);
-            self.say(Note::Arenas(and_everywhere(arenas.0)));
+            self.say(Note::Arenas(arenas.0));
         }
     }
 
@@ -273,14 +280,9 @@ fn keep<T: kept::Keep>(shelf: Shelf<'_>, what: &T) {
     }
 }
 
-fn and_everywhere(mut arenas: Vec<String>) -> Vec<String> {
-    arenas.push(EVERYWHERE.to_owned());
-    arenas
-}
-
 fn begin(
     loader: Res<Loader>,
-    config: Res<ClientConfig>,
+    (config, marks): (Res<ClientConfig>, Res<Marks>),
     mut start: ResMut<Start>,
     mut commands: Commands,
     mut screen: ResMut<NextState<Screen>>,
@@ -295,7 +297,11 @@ fn begin(
     let work = Work {
         source,
         larder,
-        place: config.settings.place.clone(),
+        place: match config.settings.place.whence(&marks.0) {
+            Whence::Mine(berth) => Ok(berth.stand().at),
+            Whence::Place(name) => Err(name),
+            Whence::Everywhere => Err(String::new()),
+        },
         focus: Arc::clone(&loader.focus),
         notes,
     };
@@ -502,16 +508,20 @@ fn hand_over(
 /// about to; around the chosen place otherwise.
 fn look_where(
     loader: Res<Loader>,
-    places: Res<Places>,
+    (places, marks): (Res<Places>, Res<Marks>),
     choices: Res<Choices>,
     start: Res<Start>,
     session: Option<Res<Session>>,
     screen: Res<State<Screen>>,
 ) {
-    let chosen = || {
-        let mut all = places.0.iter();
-        all.find(|place| place.name == choices.0.place)
-            .map(|place| place.seen_from)
+    let chosen = || match &choices.0.place {
+        Somewhere::Place(name) => {
+            let mut all = places.0.iter();
+            let place = all.find(|place| place.name == *name);
+            place.map(|place| place.seen_from)
+        }
+        Somewhere::Mine(name) => marks.0.berth(name).map(|berth| berth.stand().at),
+        Somewhere::Everywhere => None,
     };
     let at = match (&*start, session) {
         (Start::Laid(game), _) => Some(game.body().at()),

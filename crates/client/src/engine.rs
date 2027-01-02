@@ -9,7 +9,7 @@ use bevy::audio::{AudioSource, Volume};
 use bevy::prelude::*;
 use game_app::domain::matter::Matter;
 use game_app::domain::rng::DetRng;
-use game_app::settings::{Motor, next_of};
+use game_app::settings::{Motor, Sound, next_of};
 
 use crate::car::is_driving;
 use crate::config::Choices;
@@ -221,7 +221,7 @@ fn bend(
     session: Res<Session>,
     paused: Res<Paused>,
     time: Res<Time>,
-    global: Res<GlobalVolume>,
+    (global, choices): (Res<GlobalVolume>, Res<Choices>),
     mut heard: ResMut<Heard>,
     mut loops: Query<(&Loop, &mut AudioSink)>,
 ) {
@@ -241,6 +241,7 @@ fn bend(
     let now = time.elapsed_secs();
     let uneven = 1.0 + 0.004 * (now * 5.3).sin() + 0.003 * (now * 12.7 + 1.0).sin();
     let fast = (car.velocity().length() / 40.0).min(1.0);
+    let knob = choices.0.loudness(Sound::Engine);
     let dry = car.wheels()[0].matter() != Some(Matter::Water);
     for (of, mut sink) in &mut loops {
         let (loud, pitch) = match of {
@@ -257,7 +258,7 @@ fn bend(
             Loop::Leaves if car.is_in_leaves() => (0.5 * (fast * 4.0).min(1.0), 0.8 + 0.4 * fast),
             Loop::Skid | Loop::Leaves => (0.0, 1.0),
         };
-        sink.set_volume(Volume::Linear(loud) * global.volume);
+        sink.set_volume(Volume::Linear(loud * knob) * global.volume);
         sink.set_speed(pitch.clamp(0.3, 3.0));
     }
 }

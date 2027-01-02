@@ -13,20 +13,25 @@ use game_app::domain::range::{Phase, Range};
 use game_app::domain::units::Axis;
 use game_app::domain::weapon::Gun;
 
-use crate::config::{Capture, ClientConfig, Script};
+use crate::config::{Capture, ClientConfig, Leaf, Script};
 use crate::costs;
 use crate::flow::{Asked, Screen, Seen, Session, Step};
+use crate::marks::Marks;
+use crate::menu::{self, MenuSet, Page, Tab};
+use crate::naming::Naming;
 use crate::start::Coming;
 use crate::tape::Keep;
 use crate::tuner::Panel;
+use crate::worldmap::Opening;
 
 /// Frames to wait after the last picture so that it is written.
 const FRAMES_AFTER_LAST: u32 = 30;
 
 #[derive(Resource, Debug, Default)]
 struct Progress {
-    /// When the city appeared, in seconds of game time.
-    appeared: Option<f32>,
+    /// Frames drawn since the city appeared: the time of the game stands
+    /// still while a page is open.
+    frames: u32,
     taken: usize,
     frames_since_last: u32,
 }
@@ -48,6 +53,13 @@ impl Plugin for CapturePlugin {
                 .init_resource::<Progress>()
                 .add_systems(
                     Update,
+                    turn_the_page
+                        .in_set(Step::Input)
+                        .before(MenuSet)
+                        .run_if(in_state(Screen::Playing).or_else(in_state(Screen::Menu))),
+                )
+                .add_systems(
+                    Update,
                     act.in_set(Step::Input).run_if(in_state(Screen::Playing)),
                 )
                 .add_systems(
@@ -63,6 +75,43 @@ impl Plugin for CapturePlugin {
                 );
         }
     }
+}
+
+/// Opens the page a picture is asked of, once there is a city behind it.
+fn turn_the_page(
+    config: Res<ClientConfig>,
+    coming: Option<Res<Coming>>,
+    session: Option<Res<Session>>,
+    screen: Res<State<Screen>>,
+    marks: Res<Marks>,
+    (mut page, mut map, mut naming): (ResMut<Page>, ResMut<Opening>, ResMut<Naming>),
+    mut done: Local<bool>,
+) {
+    let wanted = config.capture.as_ref().and_then(|plan| plan.page);
+    let whole = coming.is_some_and(|coming| coming.arrived.is_whole());
+    let Some(wanted) = wanted.filter(|_| whole && !*done) else {
+        return;
+    };
+    *done = true;
+    *page = menu::home(*screen.get());
+    *page = match wanted {
+        Leaf::First => *page,
+        Leaf::Sound => Page::Settings(Tab::Sound),
+        Leaf::Picture => Page::Settings(Tab::Picture),
+        Leaf::Hands => Page::Settings(Tab::Hands),
+        Leaf::Places => Page::Places,
+        Leaf::Credits => Page::Credits,
+        Leaf::Map | Leaf::WholeMap => {
+            map.open(&mut page);
+            return;
+        }
+        Leaf::Name => {
+            if let Some(session) = &session {
+                naming.keep(session, &marks, &mut page);
+            }
+            return;
+        }
+    };
 }
 
 /// Where a script with more than one part is.
@@ -122,6 +171,19 @@ fn act(
         }
         Script::Crash => asked.held.pedals = Pedals::foot(1.0),
         Script::Walk => asked.held.moves.forward = Axis::clamped(1.0),
+        Script::Fly => {
+            let moves = &mut asked.held.moves;
+            moves.forward = Axis::clamped(1.0);
+            if phases.time == 0.0 {
+                asked.pressed.moves.ghost = true;
+                asked.pressed.moves.tilt = 0.25;
+            }
+            asked.pressed.moves.faster = i32::from(phases.begun.is_none() && phases.time > 0.3);
+            if phases.time > 0.3 {
+                phases.begun = Some(phases.time);
+            }
+            phases.time += frame.delta_secs();
+        }
         Script::Climb => {
             phases.time += frame.delta_secs();
             let moves = &mut asked.held.moves;
@@ -232,7 +294,6 @@ fn drive_along(session: &Session, asked: &mut Asked) {
 
 fn capture(
     config: Res<ClientConfig>,
-    time: Res<Time<Virtual>>,
     writing: Query<(), With<Capturing>>,
     diagnostics: Res<DiagnosticsStore>,
     coming: Option<Res<Coming>>,
@@ -245,8 +306,8 @@ fn capture(
     if !coming.is_some_and(|coming| coming.arrived.is_whole()) {
         return;
     }
-    let now = time.elapsed_secs();
-    let appeared = *progress.appeared.get_or_insert(now);
+    let now = progress.frames as f32 / plan.frames_per_second.max(1) as f32;
+    progress.frames += 1;
     let Some(&at) = plan.at_seconds.get(progress.taken) else {
         progress.frames_since_last += 1;
         if progress.frames_since_last >= FRAMES_AFTER_LAST && writing.is_empty() {
@@ -260,7 +321,7 @@ fn capture(
         }
         return;
     };
-    if now - appeared < at {
+    if now < at {
         return;
     }
     if let Err(problem) = std::fs::create_dir_all(&plan.folder) {

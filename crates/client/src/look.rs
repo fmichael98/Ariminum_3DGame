@@ -26,6 +26,10 @@ pub mod palette {
     pub const FOE: Color = Color::srgb(1.0, 0.36, 0.1);
     /// Who does not.
     pub const MATE: Color = Color::srgb(0.18, 0.86, 0.9);
+    /// Where one is going.
+    pub const GOAL: Color = Color::srgb(0.94, 0.31, 0.81);
+    /// Text on light paper.
+    pub const INK: Color = Color::srgb(0.10, 0.09, 0.08);
     /// The sky when there is no atmosphere to draw it.
     pub const SKY: Color = Color::srgb(0.47, 0.66, 0.9);
 }
@@ -64,6 +68,21 @@ pub fn written(font: &Handle<Font>, size: f32, color: Color, content: &str) -> i
             offset: Vec2::splat((size * 0.05).max(1.0)),
             color: Color::srgba(0.0, 0.0, 0.0, 0.7),
         },
+    )
+}
+
+/// A diamond of some size, with a light edge: the sign of where one goes.
+pub fn diamond(size: f32) -> impl Bundle {
+    (
+        Node {
+            width: px(size),
+            height: px(size),
+            border: UiRect::all(px((size * 0.14).max(2.0))),
+            ..default()
+        },
+        BackgroundColor(palette::GOAL),
+        BorderColor::all(palette::CHALK),
+        UiTransform::from_rotation(Rot2::radians(core::f32::consts::FRAC_PI_4)),
     )
 }
 

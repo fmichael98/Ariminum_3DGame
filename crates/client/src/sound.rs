@@ -20,8 +20,9 @@ use game_app::domain::solid::Ray;
 use game_app::domain::target::Part;
 use game_app::domain::weapon::{Gun, Report};
 use game_app::session::{Event, Struck, ThingEvent};
+use game_app::settings::Sound as Group;
 
-use crate::config::ClientConfig;
+use crate::config::{Choices, ClientConfig};
 use crate::flow::{Happened, Screen, Session, Step};
 
 /// Samples per second.
@@ -448,7 +449,21 @@ struct Voice<'a, 'w, 's> {
     session: &'a Session,
     /// The ear of the player.
     ear: Vec3,
+    /// How loud this group of sounds is.
+    knob: f32,
     rng: DetRng,
+}
+
+/// Which knob a sound obeys.
+fn group(event: &Event) -> Group {
+    match event {
+        Event::Shot { .. } | Event::Gun(..) => Group::Guns,
+        // What a shot of one's own did is heard with the shot.
+        Event::Range(RangeEvent::TargetHit { .. })
+        | Event::Match(MatchEvent::Hurt { .. } | MatchEvent::Down { .. })
+        | Event::Thing(ThingEvent::Pierced(_)) => Group::Guns,
+        _ => Group::Around,
+    }
 }
 
 impl Voice<'_, '_, '_> {
@@ -465,7 +480,7 @@ impl Voice<'_, '_, '_> {
         };
         let settings = PlaybackSettings {
             mode: PlaybackMode::Despawn,
-            volume: Volume::Linear(loud),
+            volume: Volume::Linear(loud * self.knob),
             // Never twice exactly the same.
             speed: self.rng.between(0.94, 1.06),
             spatial: at.is_some(),
@@ -667,7 +682,7 @@ impl Voice<'_, '_, '_> {
 fn play(
     mut commands: Commands,
     sounds: Option<Res<Sounds>>,
-    session: Res<Session>,
+    (session, choices): (Res<Session>, Res<Choices>),
     mut happened: MessageReader<Happened>,
     mut chance: Local<u64>,
 ) {
@@ -678,6 +693,7 @@ fn play(
             commands: &mut commands,
             ear: session.0.body().eye(),
             session: &session,
+            knob: choices.0.loudness(group(event)),
             rng: DetRng::new(*chance),
         };
         match event {

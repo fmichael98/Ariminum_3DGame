@@ -7,7 +7,7 @@ use game_app::domain::range::{Phase, Score};
 use game_app::domain::skirmish::{Format, Rules};
 use game_app::domain::weapon::Gun;
 use game_app::ports::Stage;
-use game_app::settings::{EVERYWHERE, Hour, Motor, Pixels, Play, Quality};
+use game_app::settings::{Foes, Hour, Motor, Pixels, Play, Quality, Resolution, Somewhere};
 
 /// The name of the game: the city as the Romans called it.
 pub const TITLE: &str = "ARIMINUM";
@@ -31,23 +31,29 @@ pub const PAUSED: &str = "PAUSA";
 pub const CREDITS: &str = "CREDITI";
 /// What is not of the map and not ours.
 pub const OUR_CREDITS: &str = "Figure e animazioni: Quaternius, Universal Animation Library (CC0)\nAuto: «Toyota RAV4 5door 2000» di Nieve5677, sketchfab.com/iori308408 (CC BY 4.0), alleggerita e modificata\nPassi e colpi: Kenney, Impact Sounds (CC0)\nCaratteri: Barlow, The Barlow Project Authors (SIL Open Font License)\nMotore: Bevy (MIT / Apache 2.0) · contatti dell'auto: Rapier, di Dimforge (Apache 2.0)\nSuoni del motore: Stunt Rally, di CryHam (CC BY 4.0); Iwan «qubodup» Gabovitch (GPL); scarichi di engine-sim, di Ange Yaghi (MIT); rielaborati\nArmi, spari, luci e regole sono fatti per questo gioco. Fatti e persone sono inventati.";
-/// The keys everybody has, shown at the start: the key, and what it does.
-pub const KEYS: [(&str, &str); 14] = [
+/// The keys of who is on foot, shown at the start: the key, and what it does.
+pub const KEYS: [(&str, &str); 10] = [
     ("W A S D", "muovi"),
     ("Maiusc", "corri"),
     ("Spazio", "salta, tenuto: balzo"),
     ("Ctrl", "giù; di corsa scivola, in salto scavalca"),
-    ("Mouse", "spara e mira"),
-    ("R", "ricarica"),
-    ("1 2", "armi"),
     ("F", "torcia"),
     ("C", "cannocchiale e rotella"),
-    ("M", "mappa (tieni premuto)"),
-    ("V", "volo"),
-    ("Tab", "classifica"),
+    ("V", "volo (rotella: velocità)"),
+    ("M", "mappa"),
     ("F3", "numeri"),
     ("Esc", "pausa"),
 ];
+/// Those of who has guns.
+pub const GUN_KEYS: [(&str, &str); 3] = [
+    ("Mouse", "spara e mira"),
+    ("R", "ricarica"),
+    ("1  2  Q", "armi"),
+];
+/// That of a match.
+pub const MATCH_KEYS: [(&str, &str); 1] = [("Tab", "classifica")];
+/// That of who only walks around.
+pub const WALK_KEYS: [(&str, &str); 1] = [("T", "torna alla partenza")];
 /// Those of the car, on the keyboard and on an Xbox pad.
 pub const DRIVE_KEYS: [(&str, &str); 17] = [
     ("W  ·  RT", "gas"),
@@ -62,7 +68,7 @@ pub const DRIVE_KEYS: [(&str, &str); 17] = [
     ("F  ·  X", "fari"),
     ("N  ·  croce su", "suono del motore"),
     ("R  ·  B", "rimetti in strada"),
-    ("M  ·  View", "mappa (tieni premuto)"),
+    ("M  ·  View", "mappa"),
     ("F4", "regola la guida"),
     ("F8  ·  LB + View", "qui c'è un problema"),
     ("F3", "numeri"),
@@ -73,7 +79,8 @@ pub const NO_CAR: &str = "la registrazione non ha un'auto da guidare";
 /// The car lies on a side or on its roof.
 pub const OVER: &str = "R  ·  B  rimetti in strada, o dondola con lo sterzo";
 /// Those of the range.
-pub const RANGE_KEYS: [(&str, &str); 2] = [("E", "inizia la prova"), ("T", "torna al poligono")];
+pub const RANGE_KEYS: [(&str, &str); 2] =
+    [("E", "inizia la prova"), ("T", "torna al posto di tiro")];
 /// Going down.
 pub const DOWN: &str = "A TERRA";
 /// Out of the arena.
@@ -87,11 +94,15 @@ pub const SIDES: [&str; 2] = ["BORGO", "MARINA"];
 pub mod menu {
     /// How one moves in a page.
     pub const KEYS: [(&str, &str); 4] = [
-        ("W S", "scegli"),
-        ("A D", "cambia"),
+        ("W S  ·  croce", "scegli"),
+        ("A D  ·  croce", "cambia"),
         ("Invio  ·  A", "conferma"),
         ("Esc  ·  B", "indietro"),
     ];
+    /// One more, where there are more pages side by side.
+    pub const TABS_KEY: (&str, &str) = ("Tab  ·  LB RB", "altra pagina");
+    /// The pages of the settings.
+    pub const TABS: [&str; 3] = ["Audio", "Video", "Comandi"];
     /// Starts a game.
     pub const GO: &str = "GIOCA";
     /// What is played.
@@ -99,7 +110,29 @@ pub mod menu {
     /// Where.
     pub const PLACE: &str = "Luogo";
     /// Against whom.
-    pub const LEVEL: &str = "Avversari";
+    pub const FOES: &str = "Avversari";
+    /// Who fights whom.
+    pub const FORMAT: &str = "Scontro";
+    /// How many places of one's own there are, when they are not all seen.
+    pub fn so_many(many: usize) -> String {
+        format!("{many} luoghi: scorri per vedere gli altri")
+    }
+
+    /// Opens the large map.
+    pub const MAP: &str = "Mappa";
+    /// The same, to choose where one begins.
+    pub const ON_THE_MAP: &str = "Scegli sulla mappa";
+    /// The places of one's own.
+    pub const PLACES: &str = "I miei luoghi";
+    /// Makes one of them of where one is.
+    pub const KEEP_HERE: &str = "Salva dove sono";
+    /// What is done with one of them.
+    pub const BERTH: [&str; 3] = ["Parti da qui", "Rinomina", "Togli"];
+    /// Asked before it is thrown away.
+    pub const SURE: &str = "Sicuro?";
+    /// When there is none.
+    pub const NO_PLACES: &str =
+        "Non ce n'è ancora. Mentre giochi: Esc, poi «Salva dove sono».\nOppure L sulla mappa.";
     /// When.
     pub const HOUR: &str = "Ora";
     /// How it feels.
@@ -116,8 +149,14 @@ pub mod menu {
     pub const MOUSE: &str = "Velocità mouse";
     /// Field of view.
     pub const VIEW: &str = "Campo visivo";
-    /// Loudness.
-    pub const VOLUME: &str = "Volume";
+    /// How loud everything is.
+    pub const VOLUME: &str = "Volume generale";
+    /// Engine, tyres, road.
+    pub const ENGINE: &str = "Motore";
+    /// Shots and what they hit.
+    pub const GUNS: &str = "Armi";
+    /// All the rest.
+    pub const AROUND: &str = "Ambiente";
     /// The voice of the engine.
     pub const MOTOR: &str = "Suono del motore";
     /// How the tyres of the car hold in a bend.
@@ -126,14 +165,115 @@ pub mod menu {
     pub const TUNE: &str = "Regola la guida";
     /// Rendering quality.
     pub const QUALITY: &str = "Grafica";
-    /// How many pixels are drawn.
-    pub const PIXELS: &str = "Risoluzione";
+    /// How many pixels the picture has.
+    pub const RESOLUTION: &str = "Risoluzione";
+    /// How many of them are drawn.
+    pub const PIXELS: &str = "Scala interna";
     /// Full screen.
     pub const FULLSCREEN: &str = "Schermo intero";
     /// Waiting for the screen.
     pub const VSYNC: &str = "Sincronia schermo";
     /// Goes back.
     pub const BACK: &str = "Indietro";
+}
+
+/// The words of the large map.
+pub mod map {
+    /// Its title.
+    pub const TITLE: &str = "MAPPA";
+    /// What is done there while one plays.
+    pub const KEYS: [(&str, &str); 7] = [
+        ("Trascina, W A S D  ·  levette", "sposta"),
+        ("Rotella, + −  ·  RT LT", "ingrandisci"),
+        ("Clic, Invio  ·  A", "destinazione"),
+        ("Canc  ·  X", "togli la destinazione"),
+        ("R  ·  Y", "riparti da un luogo"),
+        ("L  ·  LB", "salva dove sono"),
+        ("M, Esc  ·  B", "chiudi"),
+    ];
+    /// What is done there to choose where one begins.
+    pub const CHOOSING: [(&str, &str); 4] = [
+        ("Trascina, W A S D  ·  levette", "sposta"),
+        ("Rotella, + −  ·  RT LT", "ingrandisci"),
+        ("Clic su un luogo, Invio  ·  A", "parti da lì"),
+        ("Esc  ·  B", "indietro"),
+    ];
+    /// Until it is drawn.
+    pub const WAITING: &str = "La mappa è quasi pronta…";
+    /// Where there is no name.
+    pub const GROUND: &str = "Un punto della mappa";
+    /// Nobody has said where they go.
+    pub const NO_GOAL: &str = "Nessuna destinazione: clicca dove vuoi andare";
+    /// What one does in the menu.
+    pub const CHOOSE: &str = "Scegli il luogo da cui partire";
+
+    /// Where one goes, and how far it is.
+    pub fn goal(name: &str, metres: f32) -> String {
+        format!("Destinazione: {name}  ·  {}", super::metres(metres))
+    }
+
+    /// What is under the pointer, and how far it is.
+    pub fn under(name: &str, metres: Option<f32>) -> String {
+        let far = metres.map_or_else(String::new, |far| format!("  ·  {}", super::metres(far)));
+        format!("{name}{far}")
+    }
+
+    /// One is there.
+    pub fn arrived(name: Option<&str>) -> String {
+        name.map_or_else(
+            || "Sei arrivato".to_owned(),
+            |name| format!("Sei arrivato: {name}"),
+        )
+    }
+}
+
+/// The words of who gives a name to a place.
+pub mod name {
+    /// For a new one.
+    pub const NEW: &str = "NUOVO LUOGO";
+    /// For one that has a name already.
+    pub const AGAIN: &str = "RINOMINA";
+    /// What one has to do.
+    pub const HINT: &str = "Scrivi il nome, oppure sceglilo lettera per lettera";
+    /// When nobody knows a better one.
+    pub const USUAL: &str = "Il mio luogo";
+    /// Below the letters.
+    pub const ACTIONS: [&str; 4] = ["Spazio", "Cancella", "Annulla", "Fatto"];
+    /// The keys.
+    pub const KEYS: [(&str, &str); 4] = [
+        ("Frecce  ·  croce", "scegli"),
+        ("A", "scrivi"),
+        ("Backspace  ·  X", "cancella"),
+        ("Invio  ·  Menu", "fatto"),
+    ];
+
+    /// It is kept.
+    pub fn kept(name: &str) -> String {
+        format!("Salvato: {name}")
+    }
+
+    /// There are too many.
+    pub const FULL: &str = "Ci sono già troppi luoghi: togline qualcuno";
+
+    /// The file cannot be written.
+    pub fn not_kept(problem: &str) -> String {
+        format!("I tuoi luoghi non si possono salvare: {problem}")
+    }
+}
+
+/// So far, as one says it.
+pub fn metres(far: f32) -> String {
+    if far < 995.0 {
+        format!("{:.0} m", (far / 10.0).round() * 10.0)
+    } else {
+        format!("{:.1} km", far / 1000.0).replace('.', ",")
+    }
+}
+
+/// How fast one flies.
+pub fn flight(metres_a_second: f32, hurries: bool) -> String {
+    let pace = metres_a_second * if hurries { 2.0 } else { 1.0 };
+    format!("VOLO  ·  {:.0} km/h  ·  rotella: velocità", pace * 3.6)
 }
 
 /// How the fighters are called; the first is the player. Names of ours, from
@@ -159,30 +299,56 @@ pub fn fighter(who: Who) -> &'static str {
 }
 
 /// A place as the menu calls it.
-pub fn place(name: &str) -> &str {
-    if name == EVERYWHERE {
-        "Tutta la città"
-    } else {
-        name
+pub fn place(place: &Somewhere) -> String {
+    match place {
+        Somewhere::Place(name) => name.clone(),
+        Somewhere::Everywhere => "Tutta la città".to_owned(),
+        Somewhere::Mine(name) => format!("{name} (mio)"),
     }
 }
 
 /// The name of what is played.
 pub fn play(play: Play) -> &'static str {
     match play {
-        Play::Everyone => "Tutti contro tutti",
-        Play::Sides => "A squadre",
-        Play::Range => "Poligono",
         Play::Drive => "Guida libera",
+        Play::Shooter => "Sparatutto",
+        Play::Explore => "Esplora",
     }
 }
 
-/// How good the opponents are.
-pub fn level(level: Level) -> &'static str {
-    match level {
-        Level::Easy => "Facili",
-        Level::Normal => "Normali",
-        Level::Hard => "Difficili",
+/// What one does there, in a line.
+pub fn about(play: Play) -> &'static str {
+    match play {
+        Play::Drive => "In auto per tutta la città, senza niente da vincere.",
+        Play::Shooter => "Con le armi, contro sagome ferme o avversari.",
+        Play::Explore => "A piedi e in volo, senza armi e senza avversari.",
+    }
+}
+
+/// Against whom one shoots.
+pub fn foes(foes: Foes) -> &'static str {
+    match foes {
+        Foes::Targets => "Bersagli",
+        Foes::Fighters(Level::Easy) => "Facili",
+        Foes::Fighters(Level::Normal) => "Normali",
+        Foes::Fighters(Level::Hard) => "Difficili",
+    }
+}
+
+/// Who fights whom.
+pub fn format(format: Format) -> &'static str {
+    match format {
+        Format::Everyone => "Tutti contro tutti",
+        Format::Sides => "A squadre",
+    }
+}
+
+/// How many pixels the picture has; those of the screen, if they are known.
+pub fn resolution(resolution: Resolution, screen: (u32, u32)) -> String {
+    match resolution {
+        Resolution::Of(wide, tall) => format!("{wide} × {tall}"),
+        Resolution::Screen if screen.0 == 0 => "Quella dello schermo".to_owned(),
+        Resolution::Screen => format!("{} × {} (schermo)", screen.0, screen.1),
     }
 }
 
@@ -263,7 +429,7 @@ pub fn down_by(by: Who, seconds: f32) -> String {
 /// Before the match: what is to be done.
 pub fn goal(rules: &Rules) -> String {
     let who = match rules.format {
-        Format::Everyone => "Tutti contro tutti",
+        Format::Everyone => self::format(rules.format),
         Format::Sides => "Borgo contro Marina",
     };
     format!("{who} · vince chi arriva a {}", rules.goal)
@@ -529,6 +695,24 @@ mod tests {
             (deaths(0), deaths(1)),
             ("0 deaths".into(), "1 death".into())
         );
+    }
+
+    #[test]
+    fn a_distance_is_said_as_one_says_it() {
+        assert_eq!(metres(3.0), "0 m");
+        assert_eq!(metres(643.0), "640 m");
+        assert_eq!(metres(996.0), "1,0 km");
+        assert_eq!(metres(8230.0), "8,2 km");
+        assert_eq!(map::under("Arco", None), "Arco");
+        assert!(flight(12.0, true).contains("86 km/h"));
+    }
+
+    #[test]
+    fn a_resolution_is_in_pixels() {
+        let screen = (2560, 1440);
+        let of = |one| resolution(one, screen);
+        assert_eq!(of(Resolution::Of(1920, 1080)), "1920 × 1080");
+        assert_eq!(of(Resolution::Screen), "2560 × 1440 (schermo)");
     }
 
     #[test]

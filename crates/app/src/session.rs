@@ -743,7 +743,7 @@ mod tests {
         let world = Arc::new(fixtures::world());
         let mode = Mode::Skirmish(rules);
         let mut game = Session::begin(world, "Piazza di prova", mode, 4).expect("a match");
-        assert!(game.range().is_none() && game.fighters().len() == 8);
+        assert!(game.range().is_none() && game.fighters().len() == 10);
         let phase = |game: &Session| game.skirmish().expect("a match").phase();
         while phase(&game) != skirmish::Phase::Over {
             game.step(&Input::default());
@@ -760,10 +760,7 @@ mod tests {
 
     #[test]
     fn a_match_in_the_whole_city_needs_no_place() {
-        let rules = Rules {
-            field: Field::City,
-            ..Rules::usual(Format::Sides, Level::Easy)
-        };
+        let rules = Rules::across(Format::Sides, Level::Easy);
         let world = Arc::new(fixtures::world());
         let mode = Mode::Skirmish(rules);
         let game =

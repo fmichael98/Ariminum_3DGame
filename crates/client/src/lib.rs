@@ -10,6 +10,8 @@
 //!   behind the menu; [`start`] — when one can begin to play;
 //! * [`city`] — meshes, materials and trees handed to the renderer;
 //! * [`menu`] — the pages one chooses from;
+//!   [`naming`] — where one writes the name of a place; [`worldmap`] — the
+//!   large map; [`marks`] — what who plays has marked on it;
 //! * [`canvas`] — how many pixels are drawn; [`costs`] — what they cost;
 //! * [`scene`] — the camera; [`night`] — sky, sun or moon, lamps: the hour;
 //! * [`input`] — keys and mouse;
@@ -54,9 +56,11 @@ pub mod impact;
 pub mod input;
 pub mod loading;
 pub mod look;
+pub mod marks;
 pub mod menu;
 pub mod minimap;
 pub mod models;
+pub mod naming;
 pub mod night;
 pub mod pad;
 pub mod people;
@@ -69,6 +73,7 @@ pub mod tape;
 pub mod targets;
 pub mod text;
 pub mod tuner;
+pub mod worldmap;
 
 use bevy::asset::AssetPlugin;
 use bevy::prelude::*;
@@ -126,6 +131,7 @@ pub fn run(
         .insert_resource(Choices(config.settings.clone()))
         .insert_resource(config)
         .insert_resource(menu::Kept(drawer))
+        .insert_resource(marks::Marks::from(&*folder))
         .insert_resource(tuner::Shelves(folder))
         .insert_resource(loading::Loader::new(source, larder))
         .init_resource::<costs::Work>()
@@ -138,9 +144,11 @@ pub fn run(
             (night::NightPlugin, street::StreetPlugin),
             (loading::LoadingPlugin, start::StartPlugin),
             (
-                menu::MenuPlugin,
+                (menu::MenuPlugin, naming::NamingPlugin),
                 spyglass::SpyglassPlugin,
                 minimap::MinimapPlugin,
+                worldmap::WorldMapPlugin,
+                marks::MarksPlugin,
             ),
             input::InputPlugin,
             gun::GunPlugin,
