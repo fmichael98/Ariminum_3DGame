@@ -18,22 +18,22 @@ Cambiato un numero, `cargo test --release -p game-domain loose -- --nocapture` d
 
 | Che cosa | Cede a | Resta (a km/h) | A piedi | Proiettili |
 |---|---|---|---|---|
-| Sedia, tavolino, lavagnetta, cono | subito, vola | 0,97–0,98 (40) | si sposta camminandoci contro | passano; il colpo lo sposta |
+| Sedia, tavolino, lavagnetta, cono | subito, vola | 0,98 (40) | si sposta camminandoci contro | passano; il colpo lo sposta |
 | Bicicletta, transenna | subito | 0,95 (40) | si spinge | passano |
 | Cestino | 9 | 0,94 (40) | fermo | li ferma |
-| Vaso | subito; oltre 15 va in pezzi | 0,89 (40) | quasi fermo | li ferma; tre colpi, uno se è piccolo |
+| Vaso | subito; oltre 15 va in pezzi | 0,90 (40) | quasi fermo | li ferma; tre colpi, uno se è piccolo |
 | Fioriera | subito | 0,75 (40) | ferma | li ferma |
 | Cassonetto | subito, rotola | 0,81 (40) | si spinge piano | li ferma |
 | Scooter | subito | 0,82 (40) | si spinge piano | li ferma |
-| Panchina | 14 | 0,81 (40) | ferma; ci si sale | passano |
+| Panchina | 14 | 0,83 (40) | ferma; ci si sale | passano |
 | Cartello | 15 | 0,95 (40) | fermo | il palo li ferma |
-| Ombrellone | 15 | 0,92 (40) | sotto si passa, sopra si cammina | passano il telo |
+| Ombrellone | 15 | 0,93 (40) | sotto si passa, sopra si cammina | passano il telo |
 | Catena | 20, o con il suo paletto | — | ferma | passano |
 | Rastrelliera, totem | 21 (totem alti 25) | — | fermi | passano, li ferma |
 | Paletto di ferro | 22 | — | fermo | li ferma |
 | Parcometro, cassetta della posta | 23 | — | fermi | li fermano |
-| Lampione | 30 | 0,71 (50) | fermo | un colpo alla lampada la spegne |
-| Lampione di ghisa (oltre 200 kg) e palo alto (oltre 7,4 m) | 45 | 0,59 (70) | fermo | come sopra |
+| Lampione | 30 | 0,73 (50) | fermo | un colpo alla lampada la spegne |
+| Lampione di ghisa (oltre 200 kg) e palo alto (oltre 7,4 m) | 45 | 0,61 (70) | fermo | come sopra |
 | Paracarro, sfera, panchina di pietra | mai | si ferma | fermi | li fermano |
 | Siepe, cespuglio | ci si passa | rallenta | rallenta a poco più di metà | passano |
 | Parapetto di vetro | 7, va in pezzi | — | fermo | due colpi |
@@ -42,6 +42,8 @@ Cambiato un numero, `cargo test --release -p game-domain loose -- --nocapture` d
 
 - **Poco sotto la soglia** (dal 65%) si piega e resta storto: l'auto ci sbatte come contro un muro.
 - **Di striscio** conta solo la velocità contro l'oggetto: un lampione strusciato a 45 km/h resta in piedi.
+- **Attraverso un altro oggetto** l'urto passa: se l'auto spinge una rastrelliera contro un cestino, cede anche il
+  cestino. Contro una pietra invece ci si ferma.
 - Se la mappa dice che una sedia è fissata, cede a 15; se dice che un cestino è solo appoggiato, parte subito.
 
 ## L'ombrellone
