@@ -26,6 +26,10 @@ use crate::world::World;
 mod springs;
 mod tyres;
 
+pub use tyres::Tyres;
+
+#[cfg(test)]
+mod measures;
 #[cfg(test)]
 mod tests;
 
@@ -44,9 +48,10 @@ pub const WHEELBASE: f32 = 2.44;
 pub const TRACK: f32 = 1.48;
 /// Of a wheel with its tyre.
 pub const WHEEL_RADIUS: f32 = 0.331;
-/// How high the weight is: lower than in the real one, or it would lie down
-/// in every bend.
-pub const WEIGHT_AT: f32 = 0.52;
+/// How high the weight is: lower than in the real one (0.61), as much as
+/// these tyres hold better than real ones. On its side it falls back on its
+/// wheels from as far as 61 degrees: half the track over this.
+pub const WEIGHT_AT: f32 = 0.40;
 /// Where the wheels are, from the middle: ahead and to the right; front
 /// left, front right, rear left, rear right.
 pub const WHEELS: [Vec2; 4] = [
@@ -62,8 +67,6 @@ pub const INERTIA: Vec3 = Vec3::new(1.5, 1.75, 0.46);
 /// What pulls it down, in m/s²: with the real gravity a car of a game floats
 /// over every hump, because one drives it twice as fast.
 pub const HEAVY: f32 = 14.0;
-/// The real one: what grips are measured with.
-const GRAVITY: f32 = 9.81;
 /// The highest thing a wheel gets on, in metres: kerbs, steps, edges of
 /// flower beds. Higher, it is a wall.
 pub const CLIMB: f32 = 0.4;
@@ -76,21 +79,29 @@ const LEAVES: f32 = 0.55;
 
 /// In the air the hands still do something: how quickly they make it nod and
 /// roll, in rad/s², and up to which pace, in rad/s.
-const FLIES: Vec2 = Vec2::new(3.2, 2.6);
-const FLIES_UP_TO: f32 = 1.6;
+const FLIES: Vec2 = Vec2::new(2.0, 1.2);
+const FLIES_UP_TO: f32 = 1.2;
 /// Nearly upright in the air it comes level by itself, this eagerly.
 const LEVELS: f32 = 2.4;
 /// What the air takes off its turning, per second.
 const AIR_STILLS: f32 = 0.35;
-/// Lying on a side or on the roof: how hard the hands rock it, in rad/s².
+/// Lying on a side or on the roof, how hard the hands rock it, in rad/s²; only
+/// once it has nearly stopped, slower than this moving and turning: while it
+/// tumbles nobody has a say in where it goes.
 const ROCKS: Vec2 = Vec2::new(9.0, 24.0);
-/// Its roof looks up less than this: it lies. At fifty-five degrees its weight
+const ROCKS_BELOW: (f32, f32) = (1.5, 1.2);
+/// What bending metal takes off its turning while it scrapes along, per
+/// second.
+const CRUMPLES: f32 = 0.9;
+/// Its roof looks up less than this: it lies. At sixty-one degrees its weight
 /// is over the wheels of one side, and it does not come back by itself.
-pub const LIES: f32 = 0.57;
+pub const LIES: f32 = 0.48;
 /// Slower than this, moving and turning, it is still.
 const STILL: (f32, f32) = (0.3, 0.3);
-/// Having lain still for so many steps it sleeps, until a hand moves it.
+/// Having lain still for so many steps it sleeps, until a hand moves it. Much
+/// stiller: leaning on an edge it takes its time before it falls.
 const SLEEPS: u32 = TICK_RATE / 2;
+const STILLER: f32 = 0.05;
 /// How long it lies still before somebody puts it back on its wheels.
 pub const PUT_BACK_AFTER: u32 = 3 * TICK_RATE;
 
@@ -144,6 +155,8 @@ pub struct Wheel {
     turn: f32,
     /// What it carries, over its share at rest: 0 in the air.
     load: f32,
+    /// The same as its tyre feels it, a little later.
+    carries: f32,
     /// How much its spring is pressed, from where it rests.
     pressed: f32,
     /// Whether the tyre pushes on the ground, or is about to.
@@ -210,9 +223,14 @@ pub struct Car {
     /// How much the tyres slide, from 0 to 1.
     sliding: f32,
     gas: f32,
-    /// How far the brake is down, from 0 to 1.
+    /// How much of the push the engine has come to give, from 0 to 1.
+    answers: f32,
+    /// The pressure in the brakes, from 0 to 1.
     brake: f32,
     braking: bool,
+    /// Where in one of its pulses the pressure is, when the wheels would lock.
+    pulse: f32,
+    tyres: Tyres,
     /// The front wheels are held and the rear ones spin: how much, from 0 to 1.
     burning: f32,
     /// Some of it is in a hedge.
@@ -258,8 +276,11 @@ impl Car {
             wheels: [Wheel::default(); 4],
             sliding: 0.0,
             gas: 0.0,
+            answers: 0.0,
             brake: 0.0,
             braking: false,
+            pulse: 0.0,
+            tyres: Tyres::default(),
             burning: 0.0,
             in_leaves: false,
             scrapes: false,
@@ -271,11 +292,17 @@ impl Car {
                 ground: springs::Ground::under(world, at, under.height),
                 matter: Some(under.matter),
                 load: 1.0,
+                carries: 1.0,
                 grips: true,
                 ..Wheel::default()
             };
         }
         car
+    }
+
+    /// Puts other tyres on.
+    pub fn fit(&mut self, tyres: Tyres) {
+        self.tyres = tyres;
     }
 
     /// Turned on its roof, a little over the ground.
@@ -396,6 +423,12 @@ impl Car {
         self.braking
     }
 
+    /// Whether the pressure of the brakes is being let out and back, for the
+    /// wheels not to lock.
+    pub fn is_pulsing(&self) -> bool {
+        self.pulse > 0.0
+    }
+
     /// Whether it goes backwards, or is about to.
     pub fn is_reversing(&self) -> bool {
         self.speed() < -0.2 && self.burning < 0.1
@@ -467,7 +500,8 @@ impl Car {
             wheel.slips *= 0.8;
         }
         self.change_gear();
-        if self.lying > SLEEPS && *pedals == Pedals::default() {
+        let moves = self.mass.velocity.length().max(self.mass.spin.length());
+        if self.lying > SLEEPS && moves < STILLER && *pedals == Pedals::default() {
             // Nobody touches it: no trembling, and nothing to work out.
             (self.mass.velocity, self.mass.spin) = (Vec3::ZERO, Vec3::ZERO);
             self.lying += 1;
@@ -516,7 +550,12 @@ impl Car {
         if self.wheels.iter().any(Wheel::is_down) {
             return;
         }
-        let Mass { turn, spin, .. } = self.mass;
+        let Mass {
+            turn,
+            spin,
+            velocity,
+            ..
+        } = self.mass;
         let hands = Vec2::new(-pedals.lean.get(), pedals.steer.get());
         let (right, ahead) = (turn.right(), turn.ahead());
         if self.scrapes || self.is_over() {
@@ -524,8 +563,13 @@ impl Car {
             let rock = ahead * hands.y * ROCKS.y * INERTIA.z
                 + right * (hands.x - foot).clamp(-1.0, 1.0) * ROCKS.x * INERTIA.x;
             // Who already turns that way is not pushed on for ever.
-            if spin.length() < 1.2 || spin.dot(rock) < 0.0 {
+            let slow = velocity.length() < ROCKS_BELOW.0;
+            if slow && (spin.length() < ROCKS_BELOW.1 || spin.dot(rock) < 0.0) {
                 push.torque += rock;
+            }
+            if self.scrapes {
+                let bent = turn.back(spin) * INERTIA;
+                push.torque -= turn.out(bent) * CRUMPLES;
             }
             return;
         }

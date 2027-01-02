@@ -5,11 +5,11 @@ use core::time::Duration;
 
 use bevy::input::gamepad::{GamepadRumbleIntensity, GamepadRumbleRequest};
 use bevy::prelude::*;
-use game_app::domain::car::Bump;
-use game_app::domain::drive::DriveEvent;
+use game_app::domain::car::{Bump, Car};
+use game_app::domain::drive::{Drive, DriveEvent};
 use game_app::session::Event;
 
-use crate::flow::{Happened, Screen, Step};
+use crate::flow::{Happened, Paused, Screen, Session, Step};
 
 /// How far a stick is moved before it counts in a page.
 const FLICK: f32 = 0.6;
@@ -114,7 +114,9 @@ impl Plugin for PadPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            shake.in_set(Step::View).run_if(in_state(Screen::Playing)),
+            (shake, pulse)
+                .in_set(Step::View)
+                .run_if(in_state(Screen::Playing)),
         );
     }
 }
@@ -143,6 +145,33 @@ fn shake(
                 gamepad,
             });
         }
+    }
+}
+
+/// The foot feels the brakes that let go and take again.
+fn pulse(
+    pads: Query<Entity, With<Gamepad>>,
+    session: Res<Session>,
+    paused: Res<Paused>,
+    time: Res<Time>,
+    mut wait: Local<f32>,
+    mut rumble: MessageWriter<GamepadRumbleRequest>,
+) {
+    *wait -= time.delta_secs();
+    let car = session.0.drive().map(Drive::car);
+    if paused.0 || *wait > 0.0 || !car.is_some_and(Car::is_pulsing) {
+        return;
+    }
+    *wait = 0.11;
+    for gamepad in &pads {
+        rumble.write(GamepadRumbleRequest::Add {
+            duration: Duration::from_millis(50),
+            intensity: GamepadRumbleIntensity {
+                strong_motor: 0.0,
+                weak_motor: 0.3,
+            },
+            gamepad,
+        });
     }
 }
 

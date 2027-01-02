@@ -5,7 +5,7 @@ use glam::{Vec2, Vec3};
 use thiserror::Error;
 
 use crate::around::Around;
-use crate::car::{Bump, Car, PUT_BACK_AFTER, Pedals};
+use crate::car::{Bump, Car, PUT_BACK_AFTER, Pedals, Tyres};
 use crate::math::{TAU, facing, to_world, wrap_angle, yaw_towards};
 use crate::matter::Matter;
 use crate::solid::Ray;
@@ -56,6 +56,8 @@ pub struct Drive {
     afloat: Option<Ticks>,
     /// Metres driven.
     driven: f32,
+    /// What it stands on, whichever way it is put back on the road.
+    tyres: Tyres,
 }
 
 impl Drive {
@@ -69,7 +71,14 @@ impl Drive {
             around: Around::default(),
             afloat: None,
             driven: 0.0,
+            tyres: Tyres::default(),
         })
+    }
+
+    /// Puts other tyres on, for good.
+    pub fn fit(&mut self, tyres: Tyres) {
+        self.tyres = tyres;
+        self.car.fit(tyres);
     }
 
     /// The nearest place in a street where a car stands on flat ground under
@@ -152,7 +161,8 @@ impl Drive {
             .flat_map(ring)
             .map(|at| Car::parked(world, at, yaw))
             .find(|car| level(car) && car.has_room(world));
-        found.is_some_and(|car| {
+        found.is_some_and(|mut car| {
+            car.fit(self.tyres);
             self.car = car;
             true
         })
@@ -223,7 +233,8 @@ impl Drive {
                 return;
             }
         }
-        if lost && let Some(car) = Self::on_the_road(world, self.car.at(), self.car.yaw()) {
+        if lost && let Some(mut car) = Self::on_the_road(world, self.car.at(), self.car.yaw()) {
+            car.fit(self.tyres);
             self.car = car;
             self.afloat = None;
             events.push(DriveEvent::Back);

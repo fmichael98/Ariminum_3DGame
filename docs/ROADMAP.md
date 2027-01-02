@@ -70,3 +70,4 @@ La memoria del lavoro. **Ciò che resta sta nelle
 - [x] L'auto è un corpo vero: cade, si ribalta, rotola e torna sulle ruote (`around`, ADR 0007); una rampa è un salto solo, 40 cm si salgono, 100–0 in meno di 30 m
 - [x] Sgommata sul posto con freno e gas, perno sull'asse davanti; fumo dalle gomme
 - [x] Camera dell'auto morbida con levetta e mouse; R3, o X, guarda dietro (`chase`)
+- [x] Secondo giro sulla guida: freni a pressione, motore con coppia e marce vere, curve legate alla presa, peso basso; «Tenuta in curva» nelle impostazioni (`docs/GUIDA.md`)

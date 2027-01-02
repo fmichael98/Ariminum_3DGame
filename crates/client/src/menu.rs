@@ -13,7 +13,7 @@ use bevy::window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode};
 use game_app::domain::body::{RADIUS, TALL};
 use game_app::domain::math::to_world;
 use game_app::ports::Drawer;
-use game_app::settings::{Hour, LEVELS, Motor, Pixels, Play, Quality, next_of};
+use game_app::settings::{HOLDS, Hour, LEVELS, Motor, Pixels, Play, Quality, next_of};
 
 use crate::config::{Choices, ClientConfig};
 use crate::flow::{Arenas, MapOrigin, Paused, Screen, Session, Step, Town};
@@ -58,6 +58,7 @@ enum Item {
     View,
     Volume,
     Motor,
+    Tyres,
     Quality,
     Pixels,
     Fullscreen,
@@ -96,6 +97,7 @@ impl Item {
             Self::View => text::menu::VIEW,
             Self::Volume => text::menu::VOLUME,
             Self::Motor => text::menu::MOTOR,
+            Self::Tyres => text::menu::TYRES,
             Self::Quality => text::menu::QUALITY,
             Self::Pixels => text::menu::PIXELS,
             Self::Fullscreen => text::menu::FULLSCREEN,
@@ -115,6 +117,7 @@ impl Item {
             Self::View => format!("{:.0}°", chosen.view.get()),
             Self::Volume => format!("{:.0}%", chosen.volume.get() * 100.0),
             Self::Motor => text::motor(chosen.motor).to_owned(),
+            Self::Tyres => text::tyres(chosen.tyres).to_owned(),
             Self::Quality => text::quality(chosen.quality).to_owned(),
             Self::Pixels => text::pixels(chosen.pixels),
             Self::Fullscreen => text::yes(chosen.fullscreen).to_owned(),
@@ -131,6 +134,7 @@ impl Item {
             Self::Level => chosen.level = next_of(&LEVELS, chosen.level, steps),
             Self::Hour => chosen.hour = next_of(&Hour::ALL, chosen.hour, steps),
             Self::Motor => chosen.motor = next_of(&Motor::ALL, chosen.motor, steps),
+            Self::Tyres => chosen.tyres = next_of(&HOLDS, chosen.tyres, steps),
             Self::Quality => chosen.quality = next_of(&Quality::ALL, chosen.quality, steps),
             Self::Pixels => chosen.pixels = next_of(&Pixels::ALL, chosen.pixels, steps),
             Self::Mouse => chosen.mouse.turn(steps),
@@ -179,6 +183,7 @@ impl Page {
                 Item::View,
                 Item::Volume,
                 Item::Motor,
+                Item::Tyres,
                 Item::Quality,
                 Item::Pixels,
                 Item::Fullscreen,
