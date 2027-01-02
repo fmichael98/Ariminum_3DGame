@@ -762,6 +762,50 @@ mod tests {
         assert_eq!(game.points(0), 0);
     }
 
+    /// Among tables, bins and signs they fight as they do in an empty square:
+    /// nobody is held by a chair.
+    #[test]
+    fn they_fight_among_the_things_of_the_street() {
+        let mut samples = fixtures::bar(Vec2::new(-16.0, -10.0), 7, 6);
+        for at in 0..12 {
+            let kind = ["cassonetto", "cartello", "lampione", "vaso"][at % 4];
+            let around = facing(at as f32 * TAU / 12.0) * 21.0;
+            samples.push(fixtures::sample(kind, around + Vec2::new(2.0, 1.0)));
+        }
+        let held = |samples: &[fixtures::Sample]| {
+            let mut world = fixtures::furnished(fixtures::world(), samples);
+            let place = world.places()[0].clone();
+            let rules = Rules::usual(Format::Everyone, Level::Normal);
+            let mut game = Skirmish::around(&world, &place, rules, 5).expect("a match");
+            let (mut events, mut things) = (Vec::new(), Vec::new());
+            // For how long each has wanted to go and has not gone anywhere.
+            let mut still = [(Vec2::ZERO, 0_u32); MOST];
+            let mut longest = 0;
+            for _ in 0..3 * 60 * TICK_RATE {
+                game.step(&world, &Moves::default(), Hands::default(), &mut events);
+                game.settle(&mut world, &mut things);
+                for (one, still) in game.fighters.iter().zip(&mut still).skip(1) {
+                    let body = one.body();
+                    let leans = body.lean().length() > 1.0;
+                    if !one.is_up() || body.at().distance(still.0) > 1.0 {
+                        *still = (body.at(), 0);
+                    } else {
+                        still.1 += u32::from(leans);
+                    }
+                    longest = longest.max(still.1);
+                }
+            }
+            (longest, downs(&events), world.things().away().len())
+        };
+        let (longest, fallen, moved) = held(&samples);
+        let (alone, others, _) = held(&[]);
+        println!(
+            "held {longest} steps against {alone}, {fallen} downs against {others}, {moved} things moved"
+        );
+        assert!(fallen >= 5 && moved > 3, "{fallen} {moved}");
+        assert!(longest < 3 * TICK_RATE, "held for {longest} steps");
+    }
+
     #[test]
     fn in_the_city_the_match_is_around_the_player() {
         let world = fixtures::world();

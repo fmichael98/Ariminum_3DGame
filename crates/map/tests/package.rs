@@ -775,7 +775,8 @@ fn the_real_squares_are_arenas() {
         "Arco d'Augusto",
         "Tempio Malatestiano",
     ] {
-        let place = world.place(name).expect("a place");
+        let mut world = world.as_built();
+        let place = &world.place(name).expect("a place").clone();
         let started = std::time::Instant::now();
         let mut game = match Skirmish::around(&world, place, rules, 7) {
             Ok(game) => game,
@@ -787,10 +788,11 @@ fn the_real_squares_are_arenas() {
         let ready = started.elapsed().as_secs_f32();
         let started = std::time::Instant::now();
         let (mut events, mut still) = (Vec::new(), vec![0u32; 8]);
-        let mut slowest = 0.0_f32;
+        let (mut slowest, mut things) = (0.0_f32, Vec::new());
         for _ in 0..60 * 120 {
             let step = std::time::Instant::now();
             game.step(&world, &Moves::default(), Hands::default(), &mut events);
+            game.settle(&mut world, &mut things);
             slowest = slowest.max(step.elapsed().as_secs_f32());
             for (one, still) in game.fighters().iter().zip(&mut still).skip(1) {
                 *still += u32::from(one.is_up() && one.body().speed() < 0.2);
@@ -800,8 +802,9 @@ fn the_real_squares_are_arenas() {
         let downs: Vec<_> = game.tallies().iter().map(|tally| tally.downs).collect();
         let still: Vec<_> = still.iter().map(|steps| steps / 72).collect();
         println!(
-            "{name}: ready in {ready:.2} s, {took:.3} ms a step (slowest {:.1}), downs {downs:?}, still {still:?} %",
-            slowest * 1000.0
+            "{name}: ready in {ready:.2} s, {took:.3} ms a step (slowest {:.1}), downs {downs:?}, still {still:?} %, {} things touched",
+            slowest * 1000.0,
+            world.things().away().len()
         );
         assert!(
             downs.iter().sum::<u32>() > 4,

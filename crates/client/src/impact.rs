@@ -445,7 +445,7 @@ fn knocked(
                 at, matter, size, ..
             } => {
                 puff(*at, *matter, rng);
-                let ground = session.0.world().top_support(to_plan(*at)).height();
+                let ground = session.0.world().footing(to_plan(*at), at.y).height;
                 shatter(commands, &stock, (*at, *matter, *size, ground), rng);
             }
             ThingEvent::Torn { at, .. } => {
