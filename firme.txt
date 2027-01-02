@@ -1,0 +1,422 @@
+use crate::{
+    gpu_readback,
+    render_asset::RenderAssets,
+    render_resource::{
+        BindGroup, BindGroupEntries, Buffer, BufferUsages, PipelineCache,
+        SpecializedRenderPipeline, SpecializedRenderPipelines, Texture, TextureUsages, TextureView,
+    },
+    renderer::RenderDevice,
+    sync_world::MainEntity,
+    texture::{GpuImage, ManualTextureViews, OutputColorAttachment},
+    view::{
+        prepare_view_attachments, prepare_view_targets, ExtractedWindow, SurfaceData,
+        ViewTargetAttachments,
+    },
+    ExtractSchedule, GpuResourceAppExt, MainWorld, Render, RenderApp, RenderStartup, RenderSystems,
+};
+use alloc::{borrow::Cow, sync::Arc};
+use bevy_app::{First, Plugin, Update};
+use bevy_asset::{embedded_asset, load_embedded_asset, AssetServer, Handle, RenderAssetUsages};
+use bevy_camera::{ManualTextureViewHandle, NormalizedRenderTarget, RenderTarget};
+use bevy_color::{ColorToPacked, LinearRgba, Srgba};
+use bevy_derive::{Deref, DerefMut};
+use bevy_ecs::{
+    entity::EntityHashMap, message::message_update_system, prelude::*, system::SystemState,
+};
+use bevy_image::{Image, TextureFormatPixelInfo, ToExtents};
+use bevy_log::{error, info, warn};
+use bevy_material::{
+    bind_group_layout_entries::{binding_types::texture_2d, BindGroupLayoutEntries},
+    descriptor::{
+        BindGroupLayoutDescriptor, CachedRenderPipelineId, FragmentState, RenderPipelineDescriptor,
+        VertexState,
+    },
+};
+use bevy_platform::collections::HashSet;
+use bevy_reflect::Reflect;
+use bevy_shader::Shader;
+use bevy_tasks::AsyncComputeTaskPool;
+use bevy_utils::default;
+use bevy_window::{PrimaryWindow, WindowRef};
+use core::ops::Deref;
+use std::{
+    path::Path,
+    sync::{
+        mpsc::{Receiver, Sender},
+        Mutex,
+    },
+};
+use wgpu::{CommandEncoder, Extent3d, TextureFormat};
+
+#[derive(EntityEvent, Reflect, Deref, DerefMut, Debug)]
+#[reflect(Debug, Event)]
+pub struct ScreenshotCaptured {
+    pub entity: Entity,
+    #[deref]
+    pub image: Image,
+}
+
+/// A component that signals to the renderer to capture a screenshot this frame.
+///
+/// This component should be spawned on a new entity with an observer that will trigger
+/// with [`ScreenshotCaptured`] when the screenshot is ready.
+///
+/// Screenshots are captured asynchronously and may not be available immediately after the frame
+/// that the component is spawned on. The observer should be used to handle the screenshot when it
+/// is ready.
+///
+/// Note that the screenshot entity will be despawned after the screenshot is captured and the
+/// observer is triggered.
+///
+/// # Usage
+///
+/// ```
+/// # use bevy_ecs::prelude::*;
+/// # use bevy_render::view::screenshot::{save_to_disk, Screenshot};
+///
+/// fn take_screenshot(mut commands: Commands) {
+///    commands.spawn(Screenshot::primary_window())
+///       .observe(save_to_disk("screenshot.png"));
+/// }
+/// ```
+#[derive(Component, Deref, DerefMut, Reflect, Debug)]
+#[reflect(Component, Debug)]
+pub struct Screenshot(pub RenderTarget);
+
+/// A marker component that indicates that a screenshot is currently being captured.
+#[derive(Component, Default)]
+pub struct Capturing;
+
+/// A marker component that indicates that a screenshot has been captured, the image is ready, and
+/// the screenshot entity can be despawned.
+#[derive(Component, Default)]
+pub struct Captured;
+
+impl Screenshot {
+    /// Capture a screenshot of the provided window entity.
+    pub fn window(window: Entity) -> Self {
+        Self(RenderTarget::Window(WindowRef::Entity(window)))
+    }
+
+    /// Capture a screenshot of the primary window, if one exists.
+    pub fn primary_window() -> Self {
+        Self(RenderTarget::Window(WindowRef::Primary))
+    }
+
+    /// Capture a screenshot of the provided render target image.
+    pub fn image(image: Handle<Image>) -> Self {
+        Self(RenderTarget::Image(image.into()))
+    }
+
+    /// Capture a screenshot of the provided manual texture view.
+    pub fn texture_view(texture_view: ManualTextureViewHandle) -> Self {
+        Self(RenderTarget::TextureView(texture_view))
+    }
+}
+
+struct ScreenshotPreparedState {
+    pub texture: Texture,
+    pub buffer: Buffer,
+    pub bind_group: BindGroup,
+    pub pipeline_id: CachedRenderPipelineId,
+    pub size: Extent3d,
+}
+
+#[derive(Resource, Deref, DerefMut)]
+pub struct CapturedScreenshots(pub Arc<Mutex<Receiver<(Entity, Image)>>>);
+
+#[derive(Resource, Deref, DerefMut, Default)]
+struct RenderScreenshotTargets(EntityHashMap<NormalizedRenderTarget>);
+
+#[derive(Resource, Deref, DerefMut, Default)]
+struct RenderScreenshotsPrepared(EntityHashMap<ScreenshotPreparedState>);
+
+#[derive(Resource, Deref, DerefMut)]
+struct RenderScreenshotsSender(Sender<(Entity, Image)>);
+
+/// Saves the captured screenshot to disk at the provided path.
+///
+/// A screenshot of an 8-bit render target saves to any format `image`
+/// supports. A screenshot of an `Rgba16Float` or `Rgba32Float` render target,
+/// for example an `Hdr` camera rendering to an `Image`, holds values outside
+/// `0..=1`. Those are kept in `.exr` and `.hdr`. Any other format clips to
+/// `0..=1` and converts to 8-bit sRGB, with a warning. `.exr` needs the `exr`
+/// cargo feature.
+pub fn save_to_disk(path: impl AsRef<Path>) -> impl FnMut(On<ScreenshotCaptured>) {
+    let path = path.as_ref().to_owned();
+    move |screenshot_captured| {
+        use image::{DynamicImage, ImageFormat};
+
+        let img = screenshot_captured.image.clone();
+        match img.try_into_dynamic() {
+            Ok(dyn_img) => match ImageFormat::from_path(&path) {
+                Ok(format) => {
+                    let is_float = matches!(
+                        dyn_img,
+                        DynamicImage::ImageRgb32F(_) | DynamicImage::ImageRgba32F(_)
+                    );
+                    let img = if is_float {
+                        match format {
+                            ImageFormat::OpenExr => dyn_img,
+                            ImageFormat::Hdr => {
+                                let mut rgb = dyn_img.into_rgb32f();
+                                // `image`'s Radiance encoder stores one shared exponent byte per
+                                // pixel, computed as `floor(log2(max)) + 1` in `i32` and stored as
+                                // `(exp + 128) as u8`, with no range checks. An infinite channel
+                                // overflows the `i32` add, and a channel at or above 2^127 or below
+                                // 2^-128 wraps the exponent byte. Clamp to `0.0..=2^126`, and
+                                // replace NaN and values below `f32::MIN_POSITIVE` with zero, so
+                                // the encoder accepts every value.
+                                let max = bevy_math::ops::exp2(126.0);
+                                for value in rgb.iter_mut() {
+                                    *value = value.clamp(0.0, max);
+                                    if !value.is_normal() {
+                                        *value = 0.0;
+                                    }
+                                }
+                                DynamicImage::ImageRgb32F(rgb)
+                            }
+                            _ => {
+                                warn!(
+                                    "Saving a floating point screenshot as 8-bit RGB. \
+                                    Values above 1.0 are clipped. \
+                                    Save to an .exr or .hdr path to keep them."
+                                );
+                                let rgb = dyn_img.into_rgb32f();
+                                let encoded =
+                                    image::RgbImage::from_fn(rgb.width(), rgb.height(), |x, y| {
+                                        let [r, g, b] = rgb.get_pixel(x, y).0;
+                                        image::Rgb(
+                                            Srgba::from(LinearRgba::rgb(r, g, b))
+                                                .to_u8_array_no_alpha(),
+                                        )
+                                    });
+                                DynamicImage::ImageRgb8(encoded)
+                            }
+                        }
+                    } else {
+                        // discard the alpha channel which stores brightness values when HDR is enabled to make sure
+                        // the screenshot looks right
+                        DynamicImage::ImageRgb8(dyn_img.to_rgb8())
+                    };
+                    #[cfg(not(target_arch = "wasm32"))]
+                    match img.save_with_format(&path, format) {
+                        Ok(_) => info!("Screenshot saved to {}", path.display()),
+                        Err(e) => error!("Cannot save screenshot, IO error: {e}"),
+                    }
+
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        let save_screenshot = || {
+                            use image::EncodableLayout;
+                            use wasm_bindgen::{JsCast, JsValue};
+
+                            let mut image_buffer = std::io::Cursor::new(Vec::new());
+                            img.write_to(&mut image_buffer, format)
+                                .map_err(|e| JsValue::from_str(&format!("{e}")))?;
+
+                            let parts = js_sys::Array::of1(
+                                &js_sys::Uint8Array::new_from_slice(
+                                    image_buffer.into_inner().as_bytes(),
+                                )
+                                .into(),
+                            );
+                            let blob = web_sys::Blob::new_with_u8_array_sequence(&parts)?;
+                            let url = web_sys::Url::create_object_url_with_blob(&blob)?;
+                            let window = web_sys::window().unwrap();
+                            let document = window.document().unwrap();
+                            let link = document.create_element("a")?;
+                            link.set_attribute("href", &url)?;
+                            link.set_attribute(
+282:pub struct PluginGroupBuilder {
+283-    group_name: String,
+284-    plugins: TypeIdHashMap<PluginEntry>,
+285-    order: Vec<TypeId>,
+//! This example illustrates how to make a headless renderer.
+//! Derived from: <https://sotrh.github.io/learn-wgpu/showcase/windowless/#a-triangle-without-a-window>
+//! It follows these steps:
+//!
+//! 1. Render from camera to gpu-image render target
+//! 2. Copy from gpu image to buffer using `ImageCopyDriver` node in `RenderGraph`
+//! 3. Copy from buffer to channel using `receive_image_from_buffer` after `RenderSystems::Render`
+//! 4. Save from channel to random named file using `scene::update` at `PostUpdate` in `MainWorld`
+//! 5. Exit if `single_image` setting is set
+//!
+//! If your goal is to capture a single “screenshot” as opposed to every single rendered frame
+//! without gaps, it is simpler to use [`bevy::render::view::window::screenshot::Screenshot`]
+//! than this approach.
+
+use bevy::{
+    app::{AppExit, ScheduleRunnerPlugin},
+    camera::RenderTarget,
+    core_pipeline::tonemapping::Tonemapping,
+    image::TextureFormatPixelInfo,
+    prelude::*,
+    render::{
+        render_asset::RenderAssets,
+        render_resource::{
+            Buffer, BufferDescriptor, BufferUsages, CommandEncoderDescriptor, Extent3d, MapMode,
+            PollType, TexelCopyBufferInfo, TexelCopyBufferLayout, TextureFormat, TextureUsages,
+        },
+        renderer::{RenderContext, RenderDevice, RenderGraph, RenderGraphSystems, RenderQueue},
+        Extract, Render, RenderApp, RenderSystems,
+    },
+    window::ExitCondition,
+    winit::WinitPlugin,
+};
+use crossbeam_channel::{Receiver, Sender};
+use std::{
+    ops::{Deref, DerefMut},
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
+// To communicate between the main world and the render world we need a channel.
+// Since the main world and render world run in parallel, there will always be a frame of latency
+// between the data sent from the render world and the data received in the main world
+//
+// frame n => render world sends data through the channel at the end of the frame
+// frame n + 1 => main world receives the data
+//
+// Receiver and Sender are kept in resources because there is single camera and single target
+// That's why there is single images role, if you want to differentiate images
+// from different cameras, you should keep Receiver in ImageCopier and Sender in ImageToSave
+// or send some id with data
+
+/// This will receive asynchronously any data sent from the render world
+#[derive(Resource, Deref)]
+struct MainWorldReceiver(Receiver<Vec<u8>>);
+
+/// This will send asynchronously any data to the main world
+#[derive(Resource, Deref)]
+struct RenderWorldSender(Sender<Vec<u8>>);
+
+// Parameters of resulting image
+struct AppConfig {
+    width: u32,
+    height: u32,
+    single_image: bool,
+}
+
+fn main() {
+    let config = AppConfig {
+        width: 1920,
+        height: 1080,
+        single_image: true,
+    };
+
+    // setup frame capture
+    App::new()
+        .insert_resource(SceneController::new(
+            config.width,
+            config.height,
+            config.single_image,
+        ))
+        .insert_resource(ClearColor(Color::srgb_u8(0, 0, 0)))
+        .add_plugins(
+            DefaultPlugins
+                .set(ImagePlugin::default_nearest())
+                // Not strictly necessary, as the inclusion of ScheduleRunnerPlugin below
+                // replaces the bevy_winit app runner and so a window is never created.
+                .set(WindowPlugin {
+                    primary_window: None,
+                    // Don’t automatically exit due to having no windows.
+                    // Instead, the code in `update()` will explicitly produce an `AppExit` event.
+                    exit_condition: ExitCondition::DontExit,
+                    ..default()
+                })
+                // WinitPlugin will panic in environments without a display server.
+                .disable::<WinitPlugin>(),
+        )
+        .add_plugins(ImageCopyPlugin)
+        // headless frame capture
+        .add_plugins(CaptureFramePlugin)
+        // ScheduleRunnerPlugin provides an alternative to the default bevy_winit app runner, which
+        // manages the loop without creating a window.
+        .add_plugins(ScheduleRunnerPlugin::run_loop(
+            // Run 60 times per second.
+            Duration::from_secs_f64(1.0 / 60.0),
+        ))
+        .init_resource::<SceneController>()
+        .add_systems(Startup, setup)
+        .run();
+}
+
+/// Capture image settings and state
+#[derive(Debug, Default, Resource)]
+struct SceneController {
+    state: SceneState,
+    name: String,
+    width: u32,
+    height: u32,
+    single_image: bool,
+}
+
+impl SceneController {
+    pub fn new(width: u32, height: u32, single_image: bool) -> SceneController {
+        SceneController {
+            state: SceneState::BuildScene,
+            name: String::from(""),
+            width,
+            height,
+            single_image,
+        }
+    }
+}
+
+/// Capture image state
+#[derive(Debug, Default)]
+enum SceneState {
+    #[default]
+    // State before any rendering
+523:pub enum ScalingMode {
+524-    /// Match the viewport size.
+525-    ///
+526-    /// With a scale of 1, lengths in world units will map 1:1 with the number of pixels used to render it.
+527-    /// For example, if we have a 64x64 sprite with a [`Transform::scale`](bevy_transform::prelude::Transform) of 1.0,
+528-    /// no custom size and no inherited scale, the sprite will be 64 world units wide and 64 world units tall.
+529-    /// When rendered with [`OrthographicProjection::scaling_mode`] set to `WindowSize` when the window scale factor is 1
+530-    /// the sprite will be rendered at 64 pixels wide and 64 pixels tall.
+531-    ///
+532-    /// Changing any of these properties will multiplicatively affect the final size.
+533-    #[default]
+534-    WindowSize,
+535-    /// Manually specify the projection's size, ignoring window resizing. The image will stretch.
+536-    ///
+537-    /// Arguments describe the area of the world that is shown (in world units).
+538-    Fixed { width: f32, height: f32 },
+539-    /// Keeping the aspect ratio while the axes can't be smaller than given minimum.
+540-    ///
+541-    /// Arguments are in world units.
+542-    AutoMin { min_width: f32, min_height: f32 },
+543-    /// Keeping the aspect ratio while the axes can't be bigger than given maximum.
+544-    ///
+545-    /// Arguments are in world units.
+546-    AutoMax { max_width: f32, max_height: f32 },
+547-    /// Keep the projection's height constant; width will be adjusted to match aspect ratio.
+548-    ///
+549-    /// The argument is the desired height of the projection in world units.
+550-    FixedVertical { viewport_height: f32 },
+551-    /// Keep the projection's width constant; height will be adjusted to match aspect ratio.
+552-    ///
+553-    /// The argument is the desired width of the projection in world units.
+554-    FixedHorizontal { viewport_width: f32 },
+555-}
+556-
+557-/// Project a 3D space onto a 2D surface using parallel lines, i.e., unlike [`PerspectiveProjection`],
+558-/// the size of objects remains the same regardless of their distance to the camera.
+559-///
+560-/// The volume contained in the projection is called the *view frustum*. Since the viewport is rectangular
+561-/// and projection lines are parallel, the view frustum takes the shape of a cuboid.
+562-///
+563-/// Note that the scale of the projection and the apparent size of objects are inversely proportional.
+580:pub struct OrthographicProjection {
+586-    pub near: f32,
+592-    pub far: f32,
+605-    pub viewport_origin: Vec2,
+613-    pub scaling_mode: ScalingMode,
+625-    pub scale: f32,
+633-    pub area: Rect,
