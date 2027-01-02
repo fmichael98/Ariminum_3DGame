@@ -1,0 +1,4 @@
+menu-impostazioni-video esce 0 in 43 s
+pausa-impostazioni-audio esce 0 in 26 s
+gioco-esplora esce 0 in 24 s
+gioco-a-squadre esce 0 in 52 s
