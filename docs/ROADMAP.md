@@ -55,6 +55,9 @@ La memoria del lavoro. **Ciò che resta sta nelle
 
 - [x] Superfici alla stessa quota: chi rifinisce si alza di un pelo dove coincide (`layers`), senza spinte di profondità
 - [x] Dettagli piccoli (persiane, ringhiere) disegnati solo da vicino
+- [x] Le superfici non si ripetono: la regola della mappa nello shader, misurata sull'immagine (ADR 0011)
+- [x] Il porfido ad archi: una tinta per cubetto, con la regola della mappa; con un pacchetto più vecchio solo niente strisce
+- [x] Versione di mappa e gioco nel menu, in pausa e con F3
 - [x] Avvio veloce: il menu subito, prima la zona di partenza, il resto mentre si gioca, ciò che si calcola si tiene (ADR 0008)
 
 ## 4. Giocare contro qualcuno

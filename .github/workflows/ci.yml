@@ -42,7 +42,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+            libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev \
+            mesa-vulkan-drivers
       - name: Toolchain (da rust-toolchain.toml)
         run: rustup toolchain install
       - name: Profilo di build veloce
@@ -50,7 +51,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: client
+      # Come nell'eseguibile per Windows: il gioco scrive di quale versione è.
+      - name: Segna ramo, commit e data
+        run: |
+          echo "ARIMINUM_RAMO=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          echo "ARIMINUM_COMMIT=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          echo "ARIMINUM_DATA=$(date -u +%F)" >> "$GITHUB_ENV"
       - name: Lint
         run: cargo clippy -p game-client -p game --all-targets -- -D warnings
+      # Una scheda video finta (Mesa) basta per misurare se le superfici si
+      # ripetono (tests/ripetizione.rs): qui deve esserci.
       - name: Test
+        env:
+          ARIMINUM_SCHEDA: "si"
         run: cargo test -p game-client -p game

@@ -61,6 +61,9 @@ struct Extras {
     /// It is in `oggetti.glb` too, one thing at a time.
     #[serde(default)]
     oggetti: bool,
+    /// Of a material: how many metres its picture covers.
+    #[serde(default)]
+    lato_metri: f32,
 }
 
 fn extras(of: &gltf::json::Extras) -> Extras {
@@ -117,7 +120,8 @@ impl<'a> Glb<'a> {
         })
     }
 
-    /// The surfaces: one for each material, in the order of the file.
+    /// The surfaces: one for each material, in the order of the file. How
+    /// each is kept from repeating is not written here.
     pub fn surfaces(&self) -> Vec<Surface> {
         let index = |texture: Option<gltf::texture::Info<'_>>| {
             texture.map(|info| info.texture().source().index())
@@ -126,8 +130,12 @@ impl<'a> Glb<'a> {
             .materials()
             .map(|material| {
                 let look = material.pbr_metallic_roughness();
+                let side = extras(material.extras()).lato_metri;
                 Surface {
                     name: material.name().unwrap_or_default().to_owned(),
+                    cubes: None,
+                    side: if side > 0.0 { side } else { 1.0 },
+                    weave: None,
                     base: look.base_color_factor(),
                     roughness: look.roughness_factor(),
                     colour: index(look.base_color_texture()),
@@ -281,6 +289,14 @@ pub struct Pictures(Vec<(Vec<u8>, Content)>);
 impl core::fmt::Debug for Pictures {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_tuple("Pictures").field(&self.0.len()).finish()
+    }
+}
+
+impl Pictures {
+    /// One more, that is a file of its own; gives its place.
+    pub fn add(&mut self, bytes: Vec<u8>, content: Content) -> usize {
+        self.0.push((bytes, content));
+        self.0.len() - 1
     }
 }
 

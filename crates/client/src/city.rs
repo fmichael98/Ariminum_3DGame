@@ -25,11 +25,12 @@ use game_app::kept::CityLifts;
 use game_app::layers::{self, Layers, Lifts};
 use game_app::ports::{Gallery, SourceError};
 use game_app::scenery::{self, Content, Cover, Lamp, Picture, Placed, Scenery, Surface, Tree};
-use game_app::{parallel, tangents};
+use game_app::{parallel, tangents, whole};
 
-use crate::config::Hour;
+use crate::config::{Hour, Quality};
 use crate::night::{self, HourlyLooks, Lamps, PaintedSky};
 use crate::street::{Leaves, PieceOf};
+use crate::weave::{Look, Weaving, Woven, is_light};
 
 /// The leaves of a tree.
 #[derive(Component, Debug)]
@@ -194,6 +195,17 @@ pub(crate) fn dress(from: scenery::Mesh) -> Mesh {
     }
 }
 
+/// A mesh as it is, or with its repetitions counted, if its surface is taken
+/// apart by counting them.
+pub(crate) fn counted(mesh: &scenery::Mesh, surface: Option<&Surface>) -> scenery::Mesh {
+    let mut mesh = mesh.clone();
+    let weave = surface.and_then(|surface| surface.weave.as_ref());
+    if weave.is_some_and(|weave| weave.way.counts()) {
+        whole::count(&mut mesh);
+    }
+    mesh
+}
+
 fn is_flat_ground(piece: &scenery::Piece) -> bool {
     matches!(
         piece.matter,
@@ -201,7 +213,7 @@ fn is_flat_ground(piece: &scenery::Piece) -> bool {
     ) && piece.mesh.normals.iter().all(|normal| normal[1] > 0.5)
 }
 
-fn image_of(picture: Picture) -> Image {
+pub(crate) fn image_of(picture: Picture) -> Image {
     let format = match picture.content {
         Content::Colour | Content::CutOut | Content::Film => TextureFormat::Rgba8UnormSrgb,
         Content::Data => TextureFormat::Rgba8Unorm,
@@ -439,7 +451,7 @@ impl<'a> Wardrobe<'a> {
             "glass" => OPEN,
             _ => 0.0,
         };
-        let mut mesh = piece.mesh.clone();
+        let mut mesh = counted(&piece.mesh, surface);
         layers::raise(&mut mesh, lifts);
         if film {
             farther_out(&mut mesh);
@@ -526,7 +538,7 @@ fn wear(shape: &scenery::Shape, surfaces: &[Surface]) -> Vec<Worn> {
         .map(|(piece, one)| Worn {
             piece,
             surface: one.surface,
-            mesh: dress(one.mesh.clone()),
+            mesh: dress(counted(&one.mesh, surfaces.get(one.surface))),
             size,
             casts_shadow: surfaces
                 .get(one.surface)
@@ -604,6 +616,25 @@ fn material_of(surface: &Surface, pictures: &[Handle<Image>]) -> StandardMateria
     }
 }
 
+/// The same, for what is laid, built or spread: the pictures are read by our
+/// own shader, and the engine is only told the rest.
+pub(crate) fn look_of(
+    surface: &Surface,
+    pictures: &[Handle<Image>],
+    light: bool,
+    plain: &mut Assets<StandardMaterial>,
+    woven: &mut Assets<Woven>,
+) -> Look {
+    let weave = surface.weave.as_ref();
+    let Some(weave) = weave.filter(|_| surface.cover == Cover::Whole) else {
+        return Look::Plain(plain.add(material_of(surface, pictures)));
+    };
+    Look::Woven(woven.add(Woven {
+        base: material_of(surface, &[]),
+        extension: Weaving::of(surface, weave, pictures, light),
+    }))
+}
+
 /// The looks of the city, ready for its pieces, and the parcels that wait
 /// to be handed to the renderer.
 #[derive(Resource, Debug)]
@@ -611,12 +642,12 @@ pub struct Fitting {
     pictures: Vec<Handle<Image>>,
     /// For each picture of a window, what shines of it.
     shining: Vec<(usize, Handle<Image>)>,
-    looks: Vec<Handle<StandardMaterial>>,
+    looks: Vec<Look>,
     /// For each surface with panes, a look for each way a room shines.
     rooms: Vec<(usize, [Handle<StandardMaterial>; SHINES.len()])>,
     crowns: Vec<[Handle<Mesh>; 2]>,
     shapes: Vec<Vec<Worn<Handle<Mesh>>>>,
-    leaves: Option<Handle<StandardMaterial>>,
+    leaves: Option<Look>,
     far_from: f32,
     waiting: VecDeque<Parcel>,
 }
@@ -634,15 +665,17 @@ impl Fitting {
         sky: PaintedSky,
         meshes: &mut Assets<Mesh>,
         images: &mut Assets<Image>,
-        materials: &mut Assets<StandardMaterial>,
+        (materials, woven): (&mut Assets<StandardMaterial>, &mut Assets<Woven>),
+        quality: Quality,
     ) -> Self {
         let pictures: Vec<Handle<Image>> = (0..cloth.pictures)
             .map(|_| images.reserve_handle())
             .collect();
-        let looks: Vec<Handle<StandardMaterial>> = cloth
+        let light = is_light(quality);
+        let looks: Vec<Look> = cloth
             .surfaces
             .iter()
-            .map(|surface| materials.add(material_of(surface, &pictures)))
+            .map(|surface| look_of(surface, &pictures, light, materials, woven))
             .collect();
         let mut hourly = HourlyLooks::default();
         let (mut rooms, mut shining) = (Vec::new(), Vec::<(usize, Handle<Image>)>::new());
@@ -779,17 +812,17 @@ impl Fitting {
         let shining = piece.shine.and_then(|shine| {
             let mut rooms = self.rooms.iter();
             let (_, looks) = rooms.find(|(surface, _)| *surface == piece.surface)?;
-            looks.get(shine)
+            looks.get(shine).cloned().map(Look::Plain)
         });
-        let Some(look) = shining.or(self.looks.get(piece.surface)) else {
+        let Some(look) = shining.or_else(|| self.looks.get(piece.surface).cloned()) else {
             return;
         };
         let mut spawned = commands.spawn((
             Mesh3d(meshes.add(piece.mesh)),
-            MeshMaterial3d(look.clone()),
             piece.size,
             piece.size.seen(hour),
         ));
+        look.dress(&mut spawned);
         if !piece.casts_shadow {
             spawned.insert(NotShadowCaster);
         }
@@ -804,7 +837,6 @@ impl Fitting {
             };
             let mut spawned = commands.spawn((
                 Mesh3d(one.mesh.clone()),
-                MeshMaterial3d(look.clone()),
                 Transform {
                     translation: placed.at,
                     rotation: placed.turn,
@@ -818,6 +850,7 @@ impl Fitting {
                     piece: one.piece,
                 },
             ));
+            look.dress(&mut spawned);
             if !one.casts_shadow {
                 spawned.insert(NotShadowCaster);
             }
@@ -831,10 +864,9 @@ impl Fitting {
         // At once and not little by little: crowns full of holes fade to ghosts.
         let ranges = [(0.0, self.far_from), (self.far_from, NO_CROWNS)];
         for (mesh, (from, to)) in crown.iter().zip(ranges) {
-            commands.spawn((
+            let mut spawned = commands.spawn((
                 Crown,
                 Mesh3d(mesh.clone()),
-                MeshMaterial3d(leaves.clone()),
                 Transform {
                     translation: tree.at,
                     rotation: tree.turn,
@@ -842,6 +874,7 @@ impl Fitting {
                 },
                 VisibilityRange::abrupt(from, to),
             ));
+            leaves.dress(&mut spawned);
         }
     }
 }
@@ -856,6 +889,8 @@ fn bytes_in(image: &Image) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use game_app::weave::Weave;
+
     use super::*;
 
     fn square(side: f32, tint: bool) -> scenery::Mesh {
@@ -960,6 +995,9 @@ mod tests {
             relief: None,
             occlusion_roughness: None,
             cover: Cover::Whole,
+            cubes: None,
+            side: 4.0,
+            weave: (name != "window").then(Weave::unknown),
         };
         let scenery = Scenery {
             // The marble lies at the very height of the slabs.
@@ -1000,6 +1038,7 @@ mod tests {
         let mut world = World::new();
         let (mut meshes, mut images) = (Assets::<Mesh>::default(), Assets::<Image>::default());
         let mut materials = Assets::<StandardMaterial>::default();
+        let mut woven = Assets::<Woven>::default();
         let mut queue = bevy::ecs::world::CommandQueue::default();
         let mut commands = Commands::new(&mut queue, &world);
         let cloth = Cloth::of(&scenery, &Wall);
@@ -1010,8 +1049,10 @@ mod tests {
             sky,
             &mut meshes,
             &mut images,
-            &mut materials,
+            (&mut materials, &mut woven),
+            Quality::High,
         );
+        assert_eq!(woven.iter().count(), 2, "the window is one, and whole");
         fitting.take(picture);
         fitting.take(batch);
         let (mut done, mut turns) = (Vec::new(), 0);
@@ -1036,6 +1077,9 @@ mod tests {
             relief: Some(9),
             occlusion_roughness: None,
             cover,
+            cubes: None,
+            side: 4.0,
+            weave: None,
         };
         let pictures = [Handle::default()];
         let leaves = material_of(&surface("fronds", Cover::CutOut), &pictures);

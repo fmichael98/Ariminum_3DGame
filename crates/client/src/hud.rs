@@ -14,7 +14,7 @@ use game_app::session::{Event, Session as Game};
 use crate::canvas::Canvas;
 use crate::config::{Choices, ClientConfig};
 use crate::costs::{self, Work};
-use crate::flow::{Asked, Happened, Paused, Screen, Session, Step};
+use crate::flow::{Asked, Happened, MapOrigin, Paused, Screen, Session, Step};
 use crate::input::Numbers;
 use crate::look::{Fonts, key_cap, palette, written};
 use crate::scene::field_of_view;
@@ -544,6 +544,7 @@ fn write(
     diagnostics: Res<DiagnosticsStore>,
     work: Res<Work>,
     canvas: Res<Canvas>,
+    (origin, config): (Option<Res<MapOrigin>>, Res<ClientConfig>),
     mut lines: Query<(&Line, &mut Text, &mut TextColor)>,
     mut bed: Query<(&Line, &mut BackgroundColor)>,
 ) {
@@ -628,11 +629,13 @@ fn write(
                     let passes: Vec<_> = passes
                         .map(|(name, time)| format!("{name} {time:.1} ms"))
                         .collect();
+                    let map = origin.as_ref().map(|origin| &origin.0.version);
                     format!(
-                        "{told}{}\nest {:.1} · nord {:.1} · quota {feet:.2}",
+                        "{told}{}\nest {:.1} · nord {:.1} · quota {feet:.2}\n{}",
                         passes.join("\n"),
                         at.x,
-                        at.y
+                        at.y,
+                        text::versions(map, &config.version)
                     )
                 } else {
                     String::new()

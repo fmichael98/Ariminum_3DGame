@@ -3,12 +3,14 @@
 
 use std::time::Duration;
 
+use bevy::camera::visibility::VisibilitySystems;
 use bevy::diagnostic::DiagnosticsStore;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Capturing, Screenshot, save_to_disk};
 use bevy::time::TimeUpdateStrategy;
+use bevy::transform::TransformSystems;
 use game_app::domain::car::Pedals;
-use game_app::domain::math::{atan2, to_plan, wrap_angle, yaw_towards};
+use game_app::domain::math::{atan2, to_plan, wrap_angle, yaw_of_bearing, yaw_towards};
 use game_app::domain::range::{Phase, Range};
 use game_app::domain::units::Axis;
 use game_app::domain::weapon::Gun;
@@ -16,6 +18,7 @@ use game_app::domain::weapon::Gun;
 use crate::config::{Capture, ClientConfig, Leaf, Script};
 use crate::costs;
 use crate::flow::{Asked, Screen, Seen, Session, Step};
+use crate::hud::Overlay;
 use crate::marks::Marks;
 use crate::menu::{self, MenuSet, Page, Tab};
 use crate::naming::Naming;
@@ -67,6 +70,13 @@ impl Plugin for CapturePlugin {
                     watch
                         .in_set(Step::View)
                         .after(crate::scene::look)
+                        .run_if(in_state(Screen::Playing)),
+                )
+                .add_systems(
+                    PostUpdate,
+                    hover
+                        .before(TransformSystems::Propagate)
+                        .before(VisibilitySystems::VisibilityPropagate)
                         .run_if(in_state(Screen::Playing)),
                 )
                 .add_systems(
@@ -243,6 +253,33 @@ fn watch(
     let from = stand.feet + turn * Vec3::new(0.0, 1.55, -2.7);
     let mut camera = camera.into_inner();
     *camera = Transform::from_translation(from).looking_at(stand.feet + Vec3::Y * 1.05, Vec3::Y);
+}
+
+/// Keeps the eyes over the ground, as high as they were asked to be. From
+/// there one sees the city alone: no gun, no writing.
+fn hover(
+    config: Res<ClientConfig>,
+    session: Res<Session>,
+    camera: Single<(&mut Transform, &Children), With<crate::scene::Camera>>,
+    overlays: Query<Entity, With<Overlay>>,
+    mut seen: Query<&mut Visibility>,
+) {
+    let Some(view) = config.viewpoint else { return };
+    let Some(above) = view.above else { return };
+    let at = Vec2::new(view.east, view.north);
+    let ground = session.0.world().walkable().terrain().height_at(at);
+    let (mut place, held) = camera.into_inner();
+    *place = Transform {
+        translation: Vec3::new(at.x, ground + above, -at.y),
+        rotation: Quat::from_rotation_y(yaw_of_bearing(view.bearing))
+            * Quat::from_rotation_x(view.pitch.to_radians()),
+        scale: Vec3::ONE,
+    };
+    for entity in held.iter().chain(&overlays) {
+        if let Ok(mut visibility) = seen.get_mut(entity) {
+            visibility.set_if_neq(Visibility::Hidden);
+        }
+    }
 }
 
 /// Turns to the nearest one in sight, and shoots; goes ahead otherwise.

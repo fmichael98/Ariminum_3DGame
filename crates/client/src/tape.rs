@@ -157,8 +157,8 @@ fn keep(
     asked.0 = None;
     let Some(tape) = session.0.tape() else { return };
     let facts = Facts {
-        game: config.commit.clone(),
-        map: origin.map_or_else(String::new, |origin| origin.0.commit.clone()),
+        game: config.version.commit.clone(),
+        map: origin.map_or_else(String::new, |origin| origin.0.version.commit.clone()),
     };
     let frames: Vec<Glance> = film.frames.iter().copied().collect();
     let text = tape.write(&facts, session.0.now(), &frames);

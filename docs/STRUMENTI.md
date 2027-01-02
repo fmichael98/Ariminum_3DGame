@@ -27,7 +27,9 @@ intorno al primo avversario: per guardare figure e animazioni), `drive` (con
 avanti, contro ciò che c'è) e `climb` (un balzo lungo in avanti, per salire su
 un ombrellone) e, a piedi, `fly` (in volo). `--mode`,
 `--place`, `--hour` e `--level` scelgono la partita; senza `--now` si vede il
-menu. `--start EST,NORD,DIREZIONE,SU` sceglie il punto, a piedi e in auto.
+menu. `--start EST,NORD,DIREZIONE,SU` sceglie il punto, a piedi e in auto; con un quinto
+numero, `…,ALTO`, gli occhi stanno fermi a tanti metri da terra, senza arma e senza
+scritte: per guardare dall'alto, o due versioni dallo stesso punto.
 
 `--page prima|audio|video|comandi|luoghi|nome|mappa|mappa-intera|crediti` apre una
 pagina: del menu, o con `--now` della pausa. I luoghi propri e la destinazione si
@@ -52,6 +54,18 @@ Ogni fotogramma dura da mezzo secondo a due: `--capture-fps 6` basta quasi
 sempre. I tempi non dicono niente sulle prestazioni: quelle si misurano
 su un PC vero, con F3. Le schermate si guardano **prima** di dire che una cosa
 grafica funziona.
+
+## Misurare se una superficie si ripete
+
+```sh
+cargo test --release -p game --test ripetizione -- --nocapture                       # immagini inventate
+ARIMINUM_MAPPA=/…/rimini-mappa ARIMINUM_CAMPIONI=/tmp cargo test --release …          # quelle vere
+```
+
+Dipinge sei superfici viste dall'alto, prima e dopo, e dice quanto ognuna somiglia a
+sé stessa una ripetizione più in là (1 = identica). Con `ARIMINUM_CAMPIONI` lascia lì
+`prima.pgm` e `dopo.pgm`. Serve una scheda video, anche finta: dove non c'è non misura
+niente, a meno che `ARIMINUM_SCHEDA` dica che deve esserci (nella CI lo dice).
 
 ## Rifare le armi
 

@@ -30,6 +30,7 @@ use crate::config::{Choices, Hour, Quality};
 use crate::flow::{Session, Step, Town};
 use crate::scene::{self, Sun};
 use crate::street::HangsOn;
+use crate::weave::{Look, Woven};
 
 /// The exposure of a street at night.
 const NIGHT_EXPOSURE: f32 = 3.7;
@@ -69,7 +70,7 @@ pub struct HourlyLooks {
     /// Panes with somebody behind them, and how they shine.
     pub lit: Vec<(Handle<StandardMaterial>, LinearRgba)>,
     /// Pavings, and how rough they are when dry.
-    pub paved: Vec<(Handle<StandardMaterial>, f32)>,
+    pub paved: Vec<(Look, f32)>,
 }
 
 /// The lamps of the city, until they are hung.
@@ -466,7 +467,7 @@ fn light_the_sky(
 fn dress_the_city(
     choices: Res<Choices>,
     looks: Res<HourlyLooks>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    (mut materials, mut woven): (ResMut<Assets<StandardMaterial>>, ResMut<Assets<Woven>>),
     mut pieces: Query<(&CityPiece, &mut VisibilityRange)>,
     mut bulbs: Query<&mut Visibility, With<Bulb>>,
 ) {
@@ -477,11 +478,11 @@ fn dress_the_city(
         }
     }
     for (look, dry) in &looks.paved {
-        if let Some(mut look) = materials.get_mut(look) {
+        look.change(&mut materials, &mut woven, |look| {
             // As after rain: water fills the grain and mirrors the lamps.
             look.perceptual_roughness = if night { dry * 0.5 } else { *dry };
             look.reflectance = if night { 0.62 } else { 0.5 };
-        }
+        });
     }
     for (piece, mut range) in &mut pieces {
         *range = piece.seen(choices.0.hour);
