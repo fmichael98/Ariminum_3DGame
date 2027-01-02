@@ -5,21 +5,26 @@
 //! manoeuvre step by step. `guida strade PACCHETTO EST,NORD,GRADI,METRI…`:
 //! somebody with keys and somebody with a stick along real streets.
 //! `guida rileggi REGISTRAZIONE PACCHETTO USCITA.csv`: what a player sent.
+//! `guida nastro PACCHETTO EST,NORD,GRADI,METRI FILE|gta|… KMH COSA USCITA`:
+//! the same kind of file, made by nobody: `tasti` and `leva` follow the
+//! street, the names of `traccia` do that once they are fast enough.
 
 use std::error::Error;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
 use game_app::ports::CitySource;
-use game_app::reel::Tape;
-use game_app::session::Session;
-use game_app::trial::{Feel, Moment, Route, Trick, film, follow, looks, on_screen, slides};
+use game_app::reel::{Facts, Tape};
+use game_app::session::{Input, Mode, Session};
+use game_app::settings::EVERYWHERE;
+use game_app::trial::{Driver, Feel, Moment, Route, Trick, film, follow, looks, on_screen, slides};
 use game_app::{chase, handling};
 use game_domain::car::tuning::{Preset, Tuning};
 use game_domain::car::{By, Car, Pedals};
+use game_domain::drive::Drive;
 use game_domain::fixtures;
 use game_domain::math::{to_world, yaw_of_bearing};
-use game_domain::units::{Axis, DT};
+use game_domain::units::{Axis, DT, TICK_RATE};
 use game_domain::world::World;
 use game_map::Package;
 use glam::Vec2;
@@ -34,6 +39,9 @@ fn main() -> Done {
         ["traccia", what, kmh, how, out] => trace(what, kmh.parse()?, how, out),
         ["strade", package, places @ ..] => streets(package, places),
         ["rileggi", tape, package, out] => replay(tape, package, out),
+        ["nastro", package, place, how, kmh, what, out] => {
+            make(package, place, &tuning(how)?, kmh.parse()?, what, out)
+        }
         _ => Err("misure | traccia | strade | rileggi".into()),
     }
 }
@@ -259,7 +267,14 @@ fn write(film: &[Moment], out: &str) -> Done {
 }
 
 fn trace(what: &str, kmh: f32, how: &str, out: &str) -> Done {
-    let trick = match what {
+    write(
+        &trick(what)?.film(&fixtures::plain(), &tuning(how)?, kmh),
+        out,
+    )
+}
+
+fn trick(what: &str) -> Result<Trick, Box<dyn Error>> {
+    Ok(match what {
         "tocco" => Trick::Touch,
         "tasto" => Trick::Hold,
         "slalom" => Trick::Slalom,
@@ -268,22 +283,78 @@ fn trace(what: &str, kmh: f32, how: &str, out: &str) -> Done {
         "frenata" => Trick::Stop,
         "retromarcia" => Trick::Back,
         _ => return Err(format!("{what}: tocco, tasto, slalom, derapata, testacoda…").into()),
+    })
+}
+
+/// A way along the streets, from where its four numbers say.
+fn way(world: &World, place: &str) -> Result<Route, Box<dyn Error>> {
+    let numbers: Result<Vec<f32>, _> = place.split(',').map(str::parse).collect();
+    let [east, north, bearing, metres] = numbers?.try_into().map_err(|_| "EST,NORD,GRADI,METRI")?;
+    // Where the game itself would put a car.
+    let at = Vec2::new(east, north);
+    let drive = Drive::from(world, place, at, yaw_of_bearing(bearing))?;
+    let (at, yaw) = (drive.car().at(), drive.car().yaw());
+    Ok(Route::along(world, at, yaw, metres as usize))
+}
+
+/// Somebody drives, and it is written down as if a player had sent it.
+fn make(package: &str, place: &str, how: &Tuning, kmh: f32, what: &str, out: &str) -> Done {
+    let world = city(package)?;
+    let route = way(&world, place)?;
+    let does = match what {
+        "tasti" | "leva" => None,
+        _ => Some(trick(what)?),
     };
-    write(&trick.film(&fixtures::plain(), &tuning(how)?, kmh), out)
+    let by = if what == "leva" { By::Stick } else { By::Keys };
+    let (at, yaw) = route.start();
+    let mut game = Session::begin(world, EVERYWHERE, Mode::Drive, 1)?;
+    game.stand_at(at, yaw, 0.0);
+    game.fit(*how);
+    let mut driver = Driver::new(by, kmh / 3.6);
+    let mut since = None;
+    for step in 0..23 * TICK_RATE {
+        let Some(car) = game.drive().map(|drive| drive.car().clone()) else {
+            break;
+        };
+        // A moment still, to see how it leaves.
+        let mut pedals = if step < TICK_RATE / 2 {
+            Some(Pedals::default())
+        } else {
+            (!driver.is_there(&route)).then(|| driver.drive(&car, &route))
+        };
+        if let Some(does) = does {
+            if since.is_none() && (car.speed() * 3.6 > kmh - 2.0 || does == Trick::Back) {
+                since = Some(step);
+            }
+            if let Some(since) = since {
+                pedals = does.pedals((step - since) as f32 * DT, &car);
+            }
+        }
+        let Some(pedals) = pedals else { break };
+        game.step(&Input {
+            pedals,
+            ..Input::default()
+        });
+    }
+    let tape = game.tape().ok_or("nobody drove")?;
+    let facts = Facts {
+        game: "prova".to_owned(),
+        map: package.to_owned(),
+    };
+    std::fs::write(out, tape.write(&facts, game.now(), &[]))?;
+    println!("{} passi, {} m di strada", tape.steps(), route.long());
+    Ok(())
 }
 
 fn streets(package: &str, places: &[&str]) -> Done {
     let world = city(package)?;
     for place in places {
-        let numbers: Result<Vec<f32>, _> = place.split(',').map(str::parse).collect();
-        let [east, north, bearing, metres] =
-            numbers?.try_into().map_err(|_| "EST,NORD,GRADI,METRI")?;
-        let at = Vec2::new(east, north);
+        let route = way(&world, place)?;
+        let at = route.start().0;
         let name = world
             .streets()
             .near(at, 30.0, true)
             .and_then(|one| one.name);
-        let route = Route::along(&world, at, yaw_of_bearing(bearing), metres as usize);
         println!("== {} da {place}: {} m", name.unwrap_or("?"), route.long());
         for preset in [Preset::Before, Preset::City] {
             for by in [By::Keys, By::Stick] {

@@ -13,6 +13,8 @@
 //! * [`canvas`] — how many pixels are drawn; [`costs`] — what they cost;
 //! * [`scene`] — the camera; [`night`] — sky, sun or moon, lamps: the hour;
 //! * [`input`] — keys and mouse;
+//! * [`tuner`] — how the car drives, changed while one drives; [`tape`] — the
+//!   last moments of a drive, kept to be sent;
 //! * [`gun`] — the gun in the hands; [`models`] — its shapes;
 //! * [`car`] — the car one drives; [`chase`] — the eyes of who drives it;
 //!   [`dash`] — its instruments; [`engine`] — its voice; [`pad`] — the game
@@ -63,26 +65,29 @@ pub mod sound;
 pub mod spyglass;
 pub mod start;
 pub mod street;
+pub mod tape;
 pub mod targets;
 pub mod text;
+pub mod tuner;
 
 use bevy::asset::AssetPlugin;
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::diagnostic::RenderDiagnosticsPlugin;
 use bevy::window::{MonitorSelection, WindowMode, WindowResolution};
-use game_app::ports::{CitySource, Drawer, Larder};
+use game_app::ports::{CitySource, Drawer, Folder, Larder};
 
 use config::Choices;
 pub use config::{Capture, ClientConfig, Viewpoint, WindowChoice};
 
 /// Opens the window, reads the city from `source` and starts the game; what
 /// the player chooses goes in `drawer`, what need not be worked out again in
-/// `larder`. Returns when the window is closed.
+/// `larder`, what is meant to be found and sent in `folder`. Returns when the window is closed.
 pub fn run(
     source: Box<dyn CitySource>,
     drawer: Box<dyn Drawer>,
     larder: Box<dyn Larder>,
+    folder: Box<dyn Folder>,
     config: ClientConfig,
 ) -> AppExit {
     let window = Window {
@@ -121,6 +126,7 @@ pub fn run(
         .insert_resource(Choices(config.settings.clone()))
         .insert_resource(config)
         .insert_resource(menu::Kept(drawer))
+        .insert_resource(tuner::Shelves(folder))
         .insert_resource(loading::Loader::new(source, larder))
         .init_resource::<costs::Work>()
         .add_systems(PreStartup, look::load_fonts)
@@ -143,6 +149,7 @@ pub fn run(
             impact::ImpactPlugin,
             sound::SoundPlugin,
             (hud::HudPlugin, board::BoardPlugin),
+            (tuner::TunerPlugin, tape::TapePlugin),
             (
                 pad::PadPlugin,
                 car::CarPlugin,

@@ -22,6 +22,8 @@ const REST: f32 = 0.20;
 pub struct Driving {
     /// To the right (+) or to the left (−).
     pub steer: f32,
+    /// It is the cross that steers: all or nothing, as keys do.
+    pub by_cross: bool,
     /// The accelerator, and the brake: one can press both.
     pub gas: f32,
     /// See `gas`.
@@ -57,15 +59,18 @@ fn steady(stick: Vec2) -> Vec2 {
     }
 }
 
-/// Reads every pad there is.
-pub fn driving(pads: &Query<&Gamepad>) -> Driving {
+/// Reads every pad there is; while a page is open beside the road, the cross
+/// is for that.
+pub fn driving(pads: &Query<&Gamepad>, page: bool) -> Driving {
     let mut asked = Driving::default();
     for pad in pads {
         let trigger = |button: GamepadButton, axis: GamepadAxis| {
             let pulled = pad.get(button).unwrap_or(0.0);
             pulled.max(pad.get(axis).unwrap_or(0.0)).clamp(0.0, 1.0)
         };
-        asked.steer += fine(pad.left_stick().x) + pad.dpad().x;
+        let cross = if page { 0.0 } else { pad.dpad().x };
+        asked.steer += fine(pad.left_stick().x) + cross;
+        asked.by_cross |= cross != 0.0;
         asked.gas += trigger(GamepadButton::RightTrigger2, GamepadAxis::RightZ);
         asked.brake += trigger(GamepadButton::LeftTrigger2, GamepadAxis::LeftZ);
         asked.lean += steady(pad.left_stick()).y;

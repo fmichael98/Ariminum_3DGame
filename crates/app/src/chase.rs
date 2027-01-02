@@ -13,6 +13,7 @@ use game_domain::car::tuning::{Knob, Tuning};
 use game_domain::car::{Car, NOSE, Pose, TAIL, TALL, WEIGHT_AT, WHEELBASE};
 use game_domain::math::{PI, atan2, lerp, sin_cos, to_plan, to_world, wrap_angle, yaw_towards};
 use game_domain::solid::Ray;
+use game_domain::turn::Turn;
 use game_domain::world::World;
 use glam::{Vec2, Vec3};
 
@@ -73,7 +74,7 @@ const FARTHER: f32 = 0.012;
 /// left behind, and come nearer, for it at the most, in metres.
 const FEELS_AT_ONCE: f32 = 4.0;
 const LEFT_BEHIND: f32 = 0.8;
-const COME_NEARER: f32 = 0.5;
+const COME_NEARER: f32 = 0.3;
 /// A blow shakes the eyes: how many radians for every metre per second of it,
 /// up to so many, and how quickly to and fro.
 const SHAKEN: f32 = 0.0021;
@@ -291,8 +292,8 @@ struct Trail {
     pace: f32,
     /// How fast one goes now, as it is felt at once.
     quick: f32,
-    /// For how long one has been looking, in seconds: for what trembles.
-    time: f32,
+    /// How hard the last blow was, and how long ago, in seconds.
+    blow: (f32, f32),
     /// How high the car is: they do not shake with its springs.
     height: f32,
     /// How much the car turns round its front wheels: then those are the
@@ -411,10 +412,13 @@ impl Chase {
             let (down, level) = sin_cos(self.aside.now.y);
             Vec3::new(-left * level, -down, -along * level)
         };
+        // Who sits in it leans with its body.
+        let leans = Turn::looking(0.0, pose.lean.y, pose.lean.x);
+        let turn = pose.turn.then(leans);
         Shot {
-            eyes: foot + pose.turn.out(Vec3::new(aside, up, -ahead)),
-            ahead: pose.turn.out(look),
-            up: pose.turn.up(),
+            eyes: foot + turn.out(Vec3::new(aside, up, -ahead)),
+            ahead: turn.out(look),
+            up: turn.up(),
             wide: 1.0,
         }
     }
@@ -439,7 +443,7 @@ impl Trail {
             slope: 0.0,
             pace: car.velocity().length(),
             quick: car.velocity().length(),
-            time: 0.0,
+            blow: (0.0, 0.0),
             height: middle_of(pose, 0.0).y,
             pivot: 0.0,
             near: 1.0,
@@ -454,7 +458,9 @@ impl Trail {
         self.at = pose.at;
         self.pace += (speed - self.pace) * soft(FEELS, seconds);
         self.quick += (speed - self.quick) * soft(FEELS_AT_ONCE, seconds);
-        self.time += seconds;
+        // A new blow is harder than what is left of the last one.
+        let new = car.shock() > self.blow.0 + 0.5;
+        self.blow = (car.shock(), if new { 0.0 } else { self.blow.1 + seconds });
         self.pivot += (car.burning() - self.pivot) * soft(5.0, seconds);
 
         let wanted = heading(car, pose).unwrap_or(self.yaw);
@@ -507,8 +513,8 @@ impl Trail {
         if far < 1e-4 {
             return ahead;
         }
-        let (aside, _) = sin_cos(self.time * TREMBLES.0);
-        let (up, _) = sin_cos(self.time * TREMBLES.1);
+        let (aside, _) = sin_cos(self.blow.1 * TREMBLES.0);
+        let (up, _) = sin_cos(self.blow.1 * TREMBLES.1);
         let right = ahead.cross(Vec3::Y).normalize_or_zero();
         (ahead + (right * aside + Vec3::Y * up) * far).normalize_or(ahead)
     }

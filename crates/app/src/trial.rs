@@ -74,7 +74,7 @@ impl Route {
     /// Straight on along the streets of a city.
     pub fn along(world: &World, at: Vec2, yaw: f32, metres: usize) -> Self {
         let (mut points, mut at, mut way) = (Vec::new(), at, facing(yaw));
-        while points.len() < metres {
+        while points.len() * 4 < metres {
             let Some(spot) = world.streets().near(at + way * 4.0, 12.0, true) else {
                 break;
             };
@@ -301,9 +301,13 @@ pub fn follow(
     car.fit(*tuning);
     let mut driver = Driver::new(by, kmh / 3.6);
     let longest = 30 * TICK_RATE + (route.long() as f32 / (kmh / 3.6) * 3.0) as u32 * TICK_RATE;
-    let mut film = film(world, car, longest, |_, car| {
+    let mut still = 0;
+    let mut film = film(world, car, longest, |step, car| {
         let pedals = driver.drive(car, route);
-        (!driver.is_there(route)).then_some(pedals)
+        // Against a wall for that long, one has lost the road.
+        let stuck = step > 2 * TICK_RATE && car.velocity().length() < 1.0;
+        still = if stuck { still + 1 } else { 0 };
+        (!driver.is_there(route) && still < 2 * TICK_RATE).then_some(pedals)
     });
     let mut gone = 0;
     for moment in &mut film {
@@ -458,7 +462,7 @@ impl Trick {
 
     /// What hands and feet do, so many seconds after it began; `None` when it
     /// is over.
-    fn pedals(self, time: f32, car: &Car) -> Option<Pedals> {
+    pub fn pedals(self, time: f32, car: &Car) -> Option<Pedals> {
         let keys = |steer: f32, foot: f32, hand_brake: bool| {
             Some(Pedals {
                 steer: Axis::clamped(steer),

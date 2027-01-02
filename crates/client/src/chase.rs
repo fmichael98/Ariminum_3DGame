@@ -11,6 +11,8 @@ use crate::config::{Choices, ClientConfig, Script};
 use crate::flow::{Paused, Screen, Seen, Session, Step};
 use crate::pad;
 use crate::scene::{self, field_of_view};
+use crate::tape::Film;
+use crate::tuner::Panel;
 
 /// Radians for a pixel of the mouse.
 const MOUSE: f32 = 0.0026;
@@ -57,11 +59,11 @@ fn look_around(
     pads: Query<&Gamepad>,
     motion: Res<AccumulatedMouseMotion>,
     (choices, config): (Res<Choices>, Res<ClientConfig>),
-    paused: Res<Paused>,
+    (paused, panel): (Res<Paused>, Res<Panel>),
     mut eyes: ResMut<Eyes>,
 ) {
     eyes.hands = Hands::default();
-    if paused.0 {
+    if paused.0 || panel.is_typing() {
         return;
     }
     if keys.just_pressed(KeyCode::KeyC) || pad::pressed(&pads, GamepadButton::North) {
@@ -70,8 +72,13 @@ fn look_around(
     }
     let plan = config.capture.as_ref();
     eyes.hands = Hands {
-        stick: pad::driving(&pads).look,
-        mouse: motion.delta * MOUSE * choices.0.mouse.get(),
+        stick: pad::driving(&pads, panel.is_open()).look,
+        // With the panel open the mouse is for that.
+        mouse: if panel.is_open() {
+            Vec2::ZERO
+        } else {
+            motion.delta * MOUSE * choices.0.mouse.get()
+        },
         behind: keys.pressed(KeyCode::KeyX)
             || pad::held(&pads, GamepadButton::RightThumb)
             || plan.is_some_and(|plan| plan.script == Script::Behind),
@@ -83,8 +90,8 @@ fn follow(
     seen: Res<Seen>,
     choices: Res<Choices>,
     fixed: Res<Time<Fixed>>,
-    time: Res<Time>,
-    mut eyes: ResMut<Eyes>,
+    (time, real): (Res<Time>, Res<Time<Real>>),
+    (mut eyes, mut film): (ResMut<Eyes>, ResMut<Film>),
     camera: Single<(&mut Transform, &mut Projection), With<scene::Camera>>,
 ) {
     let (Some(drive), Some(pose)) = (session.0.drive(), seen.car(fixed.overstep_fraction())) else {
@@ -98,6 +105,7 @@ fn follow(
         &hands,
         time.delta_secs(),
     );
+    film.saw(session.0.now(), real.delta(), &shot);
     let (mut place, mut lens) = camera.into_inner();
     *place = Transform::from_translation(shot.eyes).looking_to(shot.ahead, shot.up);
     if let Projection::Perspective(lens) = &mut *lens {

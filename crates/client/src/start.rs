@@ -190,6 +190,10 @@ fn lay(
 ) -> Result<session::Session, String> {
     let (world, chosen) = (Arc::clone(&town.0), &choices.0);
     let straight = config.straight_in && games == 0;
+    if let Some(tape) = config.replay.as_ref().filter(|_| straight) {
+        let game = session::Session::of_a_tape(world, tape);
+        return game.ok_or_else(|| crate::text::NO_CAR.to_owned());
+    }
     let seed = if straight {
         config.seed
     } else {

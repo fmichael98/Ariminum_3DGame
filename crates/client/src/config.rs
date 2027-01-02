@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use bevy::prelude::Resource;
+use game_app::reel::Tape;
 pub use game_app::settings::{Hour, Play, Quality, Settings};
 
 /// Where the game is shown.
@@ -115,4 +116,8 @@ pub struct ClientConfig {
     pub viewpoint: Option<Viewpoint>,
     /// Automated pictures.
     pub capture: Option<Capture>,
+    /// A drive to be made again, instead of playing.
+    pub replay: Option<Tape>,
+    /// The commit of this program, for who reads what a player sends.
+    pub commit: String,
 }

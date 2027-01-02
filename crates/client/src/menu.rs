@@ -11,9 +11,10 @@ use bevy::ui::{BackgroundGradient, ColorStop, LinearGradient, Pressed};
 use bevy::ui_widgets::Button;
 use bevy::window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode};
 use game_app::domain::body::{RADIUS, TALL};
+use game_app::domain::car::tuning::{Preset, Tuning};
 use game_app::domain::math::to_world;
 use game_app::ports::Drawer;
-use game_app::settings::{HOLDS, Hour, LEVELS, Motor, Pixels, Play, Quality, next_of};
+use game_app::settings::{Hour, LEVELS, Motor, Pixels, Play, Quality, next_of};
 
 use crate::config::{Choices, ClientConfig};
 use crate::flow::{Arenas, MapOrigin, Paused, Screen, Session, Step, Town};
@@ -24,6 +25,7 @@ use crate::pad;
 use crate::scene;
 use crate::start::Start;
 use crate::text;
+use crate::tuner::Panel;
 
 /// The page that is open.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -53,6 +55,7 @@ enum Item {
     Credits,
     Quit,
     Resume,
+    Tune,
     Leave,
     Mouse,
     View,
@@ -76,6 +79,7 @@ impl Item {
                 | Self::Credits
                 | Self::Quit
                 | Self::Resume
+                | Self::Tune
                 | Self::Leave
                 | Self::Back
         )
@@ -92,6 +96,7 @@ impl Item {
             Self::Credits => text::menu::CREDITS,
             Self::Quit => text::menu::QUIT,
             Self::Resume => text::menu::RESUME,
+            Self::Tune => text::menu::TUNE,
             Self::Leave => text::menu::LEAVE,
             Self::Mouse => text::menu::MOUSE,
             Self::View => text::menu::VIEW,
@@ -117,7 +122,7 @@ impl Item {
             Self::View => format!("{:.0}°", chosen.view.get()),
             Self::Volume => format!("{:.0}%", chosen.volume.get() * 100.0),
             Self::Motor => text::motor(chosen.motor).to_owned(),
-            Self::Tyres => text::tyres(chosen.tyres).to_owned(),
+            Self::Tyres => text::tuner::preset(chosen.tuning.preset()).to_owned(),
             Self::Quality => text::quality(chosen.quality).to_owned(),
             Self::Pixels => text::pixels(chosen.pixels),
             Self::Fullscreen => text::yes(chosen.fullscreen).to_owned(),
@@ -134,7 +139,10 @@ impl Item {
             Self::Level => chosen.level = next_of(&LEVELS, chosen.level, steps),
             Self::Hour => chosen.hour = next_of(&Hour::ALL, chosen.hour, steps),
             Self::Motor => chosen.motor = next_of(&Motor::ALL, chosen.motor, steps),
-            Self::Tyres => chosen.tyres = next_of(&HOLDS, chosen.tyres, steps),
+            Self::Tyres => {
+                let now = chosen.tuning.preset().unwrap_or_default();
+                chosen.tuning = Tuning::of(next_of(&Preset::ALL, now, steps));
+            }
             Self::Quality => chosen.quality = next_of(&Quality::ALL, chosen.quality, steps),
             Self::Pixels => chosen.pixels = next_of(&Pixels::ALL, chosen.pixels, steps),
             Self::Mouse => chosen.mouse.turn(steps),
@@ -173,6 +181,7 @@ impl Page {
             Self::Pause => &[
                 Item::Resume,
                 Item::Settings,
+                Item::Tune,
                 Item::Hour,
                 Item::Credits,
                 Item::Leave,
@@ -374,7 +383,7 @@ fn choose(
     mut chosen: ResMut<Chosen>,
     mut choices: ResMut<Choices>,
     mut next: ResMut<NextState<Screen>>,
-    mut exit: MessageWriter<AppExit>,
+    (mut exit, mut panel): (MessageWriter<AppExit>, ResMut<Panel>),
     mut stick: Local<IVec2>,
 ) {
     let items = page.items();
@@ -442,6 +451,10 @@ fn choose(
             match item {
                 Item::Go => *start = Start::Asked,
                 Item::Resume => turn_to(Page::None),
+                Item::Tune => {
+                    turn_to(Page::None);
+                    panel.open();
+                }
                 Item::Settings => turn_to(Page::Settings),
                 Item::Credits => turn_to(Page::Credits),
                 Item::Back => turn_to(home),

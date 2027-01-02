@@ -260,7 +260,7 @@ fn capture(
     }
     let path = plan
         .folder
-        .join(format!("{:02}-{at:05.2}s.png", progress.taken + 1));
+        .join(format!("{:04}-{at:05.2}s.png", progress.taken + 1));
     info!("picture {}", path.display());
     commands
         .spawn(Screenshot::primary_window())
