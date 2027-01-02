@@ -49,7 +49,7 @@ prove che girano a ogni controllo (`trial/tests.rs`).
 | Con i tasti si resta in una strada di 6 m a 60 km/h, curve comprese | 2,1 m dalla linea | sì, ma vedi sotto | sì |
 | Un tocco di un decimo di secondo è una correzione | fra 0,3° e 5° | 6,1° a 60, 4,0° a 100 | 2,1° · 1,4° |
 | Dopo il freno a mano la coda è fuori e si va ancora | più di 20°, più di 42 km/h partendo da 60 | 46°, 29 km/h | 47°, 47 km/h |
-| La derapata dura finché si dà gas e si sterza | più di 2 s, e non si gira | 0,6 s | 3,7 s, intorno a 45° |
+| La derapata dura finché si dà gas e si sterza | più di 2 s, e non si gira | 0,6 s | 3,7 s, fra 20° e 35° |
 | Tasti premuti in 10 s, piazza Tre Martiri a 60 | — | 53 | 7 |
 | Volte in cui l'auto cambia lato in 10 s, lì | — | 39 | 4 |
 | Lo stesso in piazza Mazzini | — | 53 · 45 | 17 · 13 |

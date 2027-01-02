@@ -54,7 +54,14 @@ impl Film {
 
 /// How long until the file is written, once one has asked.
 #[derive(Resource, Debug, Default)]
-struct Asked(Option<f32>);
+pub struct Keep(Option<f32>);
+
+impl Keep {
+    /// Keeps the last moments, and a few seconds more.
+    pub fn ask(&mut self) {
+        self.0.get_or_insert(AFTER);
+    }
+}
 
 /// A line that says something for a while: how long it still does.
 #[derive(Component, Debug)]
@@ -67,7 +74,7 @@ pub struct TapePlugin;
 impl Plugin for TapePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Film>()
-            .init_resource::<Asked>()
+            .init_resource::<Keep>()
             .add_systems(OnEnter(Screen::Playing), begin)
             .add_systems(
                 Update,
@@ -81,9 +88,9 @@ impl Plugin for TapePlugin {
     }
 }
 
-fn begin(mut film: ResMut<Film>, mut asked: ResMut<Asked>) {
+fn begin(mut film: ResMut<Film>, mut asked: ResMut<Keep>) {
     *film = Film::default();
-    *asked = Asked::default();
+    *asked = Keep::default();
 }
 
 fn say(commands: &mut Commands, lines: &Query<Entity, With<Says>>, fonts: &Fonts, words: &str) {
@@ -121,13 +128,13 @@ fn ask(
     pads: Query<&Gamepad>,
     fonts: Res<Fonts>,
     lines: Query<Entity, With<Says>>,
-    mut asked: ResMut<Asked>,
+    mut asked: ResMut<Keep>,
     mut commands: Commands,
 ) {
     let by_pad =
         pad::held(&pads, GamepadButton::LeftTrigger) && pad::pressed(&pads, GamepadButton::Select);
     if (keys.just_pressed(KeyCode::F8) || by_pad) && asked.0.is_none() {
-        asked.0 = Some(AFTER);
+        asked.ask();
         say(&mut commands, &lines, &fonts, text::tape::MARKED);
     }
 }
@@ -139,7 +146,7 @@ fn keep(
     (config, origin, shelves): (Res<ClientConfig>, Option<Res<MapOrigin>>, Res<Shelves>),
     fonts: Res<Fonts>,
     lines: Query<Entity, With<Says>>,
-    mut asked: ResMut<Asked>,
+    mut asked: ResMut<Keep>,
     mut commands: Commands,
 ) {
     let Some(left) = &mut asked.0 else { return };

@@ -87,6 +87,9 @@ pub enum Script {
     Behind,
     /// Thrown over at the start: how it rolls and lies there.
     Over,
+    /// Drives along the streets with the panel of the tuning open, and then
+    /// keeps the last moments.
+    Tune,
     /// On foot straight ahead, whatever there is.
     Walk,
     /// A long jump ahead, on what is there, and a few steps on it.

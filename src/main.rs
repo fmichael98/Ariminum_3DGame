@@ -157,6 +157,7 @@ enum ScriptArg {
     Over,
     Slide,
     Back,
+    Tune,
     Walk,
     Climb,
 }
@@ -329,6 +330,7 @@ fn main() -> ExitCode {
                 ScriptArg::Over => Script::Over,
                 ScriptArg::Slide => Script::Slide,
                 ScriptArg::Back => Script::Back,
+                ScriptArg::Tune => Script::Tune,
                 ScriptArg::Walk => Script::Walk,
                 ScriptArg::Climb => Script::Climb,
             },

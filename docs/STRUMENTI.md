@@ -23,7 +23,7 @@ quanto sia lenta la macchina, salva le schermate nei momenti chiesti ed esce.
 intorno al primo avversario: per guardare figure e animazioni), `drive` (con
 `--mode guida`: l'auto segue le strade da sola). Sempre in auto: `burn`
 (sgommata), `crash` (a tutto gas), `bend` (in curva), `behind` (guarda dietro),
-`over` (ribaltata in partenza). A piedi, con `--mode poligono`: `walk` (sempre
+`over` (ribaltata in partenza), `tune` (con il pannello di F4 aperto, e poi salva come F8). A piedi, con `--mode poligono`: `walk` (sempre
 avanti, contro ciò che c'è) e `climb` (un balzo lungo in avanti, per salire su
 un ombrellone). `--mode`,
 `--place`, `--hour` e `--level` scelgono la partita; senza `--now` si vede il
