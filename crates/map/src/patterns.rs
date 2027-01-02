@@ -32,6 +32,7 @@ struct File {
 struct Rule {
     tono: f32,
     chiazze: f32,
+    pareggia: bool,
     vissuto: Option<Lived>,
     libera: Option<f32>,
     gira: bool,
@@ -96,6 +97,7 @@ impl Rule {
         Ok(Weave {
             tone: self.tono,
             patches: self.chiazze,
+            levelled: self.pareggia,
             worn: self.vissuto.as_ref().map(|lived| Worn {
                 strength: lived.forza,
                 runs: lived.cola,

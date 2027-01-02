@@ -1,5 +1,5 @@
 {
-"fonte": "Regola e misure della mappa: docs/PACCHETTO.md, «Non far vedere che si ripete», e web/app.js (TRAME, VISSUTO), rami foto/centro-cavour 7077657 e foto/corso-nord-prova 1fdba5f, 2 gennaio 2027. Del gioco: «chiazze» e lo sporco del porfido, provvisori finché la mappa non scrive la regola degli archi.",
+"fonte": "Regola e misure della mappa: docs/PACCHETTO.md, «Non far vedere che si ripete», e web/app.js (TRAME, VISSUTO), rami foto/centro-cavour 7077657 e foto/corso-nord-prova 1fdba5f, 2 gennaio 2027. Del gioco: «chiazze», «pareggia» e lo sporco del porfido, provvisori finché la mappa non scrive la regola degli archi.",
 "interi": ["window","door","shutter","glass","pane","fronds","stains","lettering","lit_lettering","board","lit_board","mural"],
 "superfici": {
 "plaster": {"libera":0.55,"tono":0.07,"vissuto":{"forza":0.2,"cola":true}},
@@ -33,9 +33,9 @@
 "sawn_slabs": {"linee":[0.001,0.1211,0.251,0.373,0.498,0.623,0.7559,0.873],"salta":true,"tratto":1,"tono":0.05,"giunti":[[0.047,0.228,0.358,0.557,0.726,0.875],[0.057,0.204,0.431,0.575,0.74,0.881],[0.121,0.327,0.447,0.599,0.808,0.954],[0.023,0.23,0.387,0.516,0.718,0.884],[0.146,0.286,0.439,0.597,0.773,0.989],[0.056,0.285,0.402,0.637,0.751,0.934],[0.079,0.291,0.445,0.633,0.744,0.93],[0.056,0.238,0.379,0.58,0.74,0.937]],"vissuto":{"forza":0.22}},
 "granite": {"dritti":true,"righe":5,"fase":0,"salta":true,"tratto":1,"tono":0.06,"giunti":[[0.153,0.401,0.65,0.994],[0.211,0.498,0.688,0.938],[0.142,0.358,0.684,0.898],[0.196,0.434,0.653,0.972],[0.022,0.288,0.619,0.893]],"vissuto":{"forza":0.24}},
 "kerb": {"righe":1,"solo":true,"fase":0,"tratto":1,"tono":0.07,"giunti":[[0.298,0.498,0.701,0.998]],"vissuto":{"forza":0.36}},
-"porphyry": {"tono":0.07,"chiazze":0.1,"vissuto":{"forza":0.34}},
-"porphyry_pointed": {"tono":0.07,"chiazze":0.1,"vissuto":{"forza":0.34}},
-"porphyry_mossy": {"tono":0.07,"chiazze":0.1},
+"porphyry": {"tono":0.07,"chiazze":0.1,"pareggia":true,"vissuto":{"forza":0.34}},
+"porphyry_pointed": {"tono":0.07,"chiazze":0.1,"pareggia":true,"vissuto":{"forza":0.34}},
+"porphyry_mossy": {"tono":0.07,"chiazze":0.1,"pareggia":true},
 "washed_concrete": {"tono":0.05},
 "flagstone": {"tono":0.06,"vissuto":{"forza":0.26}},
 "chevron": {"tono":0.08,"vissuto":{"forza":0.24}},
@@ -45,7 +45,7 @@
 "carving": {"tono":0.05,"vissuto":{"forza":0.24,"cola":true}},
 "corten": {"tono":0.06},
 "jointed_brick": {"righe":48,"fase":0,"tratto":0.25,"salta":true,"fermi":true,"tono":0.07,"giunti":[[-0.0037,0.2463,0.4963,0.7463],[0.0408,0.2908,0.5408,0.7908],[-0.0054,0.2446,0.4946,0.7446],[0.0369,0.2869,0.5369,0.7869],[-0.0013,0.2487,0.4987,0.7487],[0.0359,0.2859,0.5359,0.7859],[-0.0015,0.2485,0.4985,0.7485],[0.0437,0.2937,0.5437,0.7937],[0.0059,0.2559,0.5059,0.7559],[0.0381,0.2881,0.5381,0.7881],[-0.0008,0.2492,0.4992,0.7492],[0.0454,0.2954,0.5454,0.7954],[-0.0044,0.2456,0.4956,0.7456],[0.042,0.292,0.542,0.792],[-0.0064,0.2436,0.4936,0.7436],[0.042,0.292,0.542,0.792],[-0.0052,0.2448,0.4948,0.7448],[0.0388,0.2888,0.5388,0.7888],[0.0054,0.2554,0.5054,0.7554],[0.0447,0.2947,0.5447,0.7947],[-0.0047,0.2453,0.4953,0.7453],[0.0415,0.2915,0.5415,0.7915],[0.0034,0.2534,0.5034,0.7534],[0.0435,0.2935,0.5435,0.7935],[-0.0015,0.2485,0.4985,0.7485],[0.0427,0.2927,0.5427,0.7927],[0.0054,0.2554,0.5054,0.7554],[0.0469,0.2969,0.5469,0.7969],[0.0029,0.2529,0.5029,0.7529],[0.0408,0.2908,0.5408,0.7908],[-0.0003,0.2497,0.4997,0.7497],[0.0408,0.2908,0.5408,0.7908],[0.0044,0.2544,0.5044,0.7544],[0.0388,0.2888,0.5388,0.7888],[-0.0003,0.2497,0.4997,0.7497],[0.0444,0.2944,0.5444,0.7944],[-0.0052,0.2448,0.4948,0.7448],[0.0427,0.2927,0.5427,0.7927],[0.0037,0.2537,0.5037,0.7537],[0.0435,0.2935,0.5435,0.7935],[0.0034,0.2534,0.5034,0.7534],[0.0427,0.2927,0.5427,0.7927],[0.0046,0.2546,0.5046,0.7546],[0.0388,0.2888,0.5388,0.7888],[0.0015,0.2515,0.5015,0.7515],[0.0371,0.2871,0.5371,0.7871],[0.002,0.252,0.502,0.752],[0.0398,0.2898,0.5398,0.7898]],"vissuto":{"forza":0.24,"cola":true}},
-"porphyry_painted": {"tono":0.07,"chiazze":0.1,"vissuto":{"forza":0.34}},
+"porphyry_painted": {"tono":0.07,"chiazze":0.1,"pareggia":true,"vissuto":{"forza":0.34}},
 "limestone": {"tono":0.06,"vissuto":{"forza":0.22}}
 }
 }

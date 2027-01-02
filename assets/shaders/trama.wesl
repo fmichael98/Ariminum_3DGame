@@ -28,9 +28,10 @@ import bevy_pbr::{
 //
 // Every point takes its piece of picture from a place that only depends on
 // where it is: the city is always the same. How, says the rule of the map for
-// each surface (crates/map/data/ripetizioni.json). The places jump from a
-// point to the next, so the pictures are always read with the slopes of the
-// coordinates as they were: otherwise blurred lines appear along the cuts.
+// each surface (crates/map/data/ripetizioni.json). Where the place jumps from a
+// point to the next the pictures are read with the slopes of the coordinates
+// as they were, or blurred lines would appear along the cuts; everywhere else
+// in the usual way, which costs less and is crisper on what is seen askew.
 //
 // What is counted (courses, tiles) is counted on the coordinates of the
 // picture; what is only strewn (tones, dirt, patches) is strewn in metres
@@ -59,7 +60,8 @@ const FIXED = 4u;
 const SHUFFLED = 8u;
 const UPRIGHT = 16u;
 const TURNS = 32u;
-const RELIEF = 64u;
+const LEVELLED = 64u;
+const RELIEF = 128u;
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> rule: Rule;
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var colours: texture_2d<f32>;
@@ -281,26 +283,54 @@ fn choose(uv: vec2<f32>, place: vec3<f32>) -> Look {
     return look;
 }
 
-// How the coordinates change from a point to the next, before any jump.
+// How the coordinates change from a point to the next, before any jump; and
+// whether there is a jump here.
 struct Slopes {
     x: vec2<f32>,
     y: vec2<f32>,
+    jumps: bool,
 }
 
-fn slopes_of(uv: vec2<f32>) -> Slopes {
+fn slopes_of(uv: vec2<f32>, look: Look) -> Slopes {
     let bias = exp2(view.mip_bias);
-    return Slopes(dpdx(uv) * bias, dpdy(uv) * bias);
+    var slopes = Slopes(dpdx(uv) * bias, dpdy(uv) * bias, false);
+    @if(WEAVE_COURSES || WEAVE_TILES) {
+        let moved = look.here - uv;
+        let leap = abs(dpdx(moved)) + abs(dpdy(moved));
+        let usual = 0.001 + 0.25 * max(length(slopes.x), length(slopes.y));
+        var seen = step(usual, max(leap.x, leap.y));
+        // The card works on squares of four points: if one sees the jump, the
+        // other three must know it.
+        seen += fwidth(seen);
+        seen += fwidth(seen);
+        slopes.jumps = seen > 0.0;
+    }
+    return slopes;
+}
+
+fn look_here(picture: texture_2d<f32>, look: Look, slopes: Slopes) -> vec4<f32> {
+    if slopes.jumps {
+        return textureSampleGrad(picture, pictures, look.here, slopes.x, slopes.y);
+    }
+    return textureSampleBias(picture, pictures, look.here, view.mip_bias);
+}
+
+// The second place is another one at every cut, but where a copy fades into
+// the next: there it changes only while it is not seen.
+fn look_there(picture: texture_2d<f32>, look: Look, slopes: Slopes) -> vec4<f32> {
+    @if(WEAVE_FREE)
+    return textureSampleBias(picture, pictures, look.there, view.mip_bias);
+    @else
+    return textureSampleGrad(picture, pictures, look.there, slopes.x, slopes.y);
 }
 
 fn look_up(picture: texture_2d<f32>, look: Look, slopes: Slopes) -> vec4<f32> {
     var seen = vec4(0.0);
     if look.part < 1.0 {
-        seen = textureSampleGrad(picture, pictures, look.here,
-            turn(slopes.x, look.turned.xy), turn(slopes.y, look.turned.xy));
+        seen = look_here(picture, look, slopes);
     }
     if look.part > 0.0 {
-        let other = textureSampleGrad(picture, pictures, look.there,
-            turn(slopes.x, look.turned.zw), turn(slopes.y, look.turned.zw));
+        let other = look_there(picture, look, slopes);
         seen = select(other, mix(seen, other, look.part), look.part < 1.0);
     }
     return seen;
@@ -315,14 +345,10 @@ fn lean(seen: vec3<f32>, by: vec2<f32>) -> vec3<f32> {
 fn look_up_relief(look: Look, slopes: Slopes) -> vec3<f32> {
     var seen = vec3(0.0);
     if look.part < 1.0 {
-        let here = textureSampleGrad(relief, pictures, look.here,
-            turn(slopes.x, look.turned.xy), turn(slopes.y, look.turned.xy)).xyz;
-        seen = lean(here, look.turned.xy);
+        seen = lean(look_here(relief, look, slopes).xyz, look.turned.xy);
     }
     if look.part > 0.0 {
-        let there = textureSampleGrad(relief, pictures, look.there,
-            turn(slopes.x, look.turned.zw), turn(slopes.y, look.turned.zw)).xyz;
-        let other = lean(there, look.turned.zw);
+        let other = lean(look_there(relief, look, slopes).xyz, look.turned.zw);
         seen = select(other, mix(seen, other, look.part), look.part < 1.0);
     }
     return seen * 0.5 + 0.5;
@@ -397,6 +423,28 @@ fn strewn(place: vec3<f32>) -> vec3<f32> {
     return tone * mix(vec3(1.07), rule.dirt.rgb, rule.tone.z * min(dirt, 1.15));
 }
 
+// Of an arc of stones the sides, where the joints are thicker, are darker than
+// the middle: from afar, when the stones are smaller than a point, only that
+// is left, and a street is all stripes. So the colour of each column is
+// brought to that of the whole as one goes away, and then the whole is all
+// one sees. `wide`: a point of the screen in metres, on its shorter side.
+fn levelled(seen: vec4<f32>, picture: texture_2d<f32>, uv: vec2<f32>, wide: f32) -> vec4<f32> {
+    let away = smoothstep(0.012, 0.04, wide);
+    if away <= 0.0 {
+        return seen;
+    }
+    let last = f32(textureNumLevels(picture)) - 1.0;
+    let all = textureSampleLevel(picture, pictures, vec2(0.5), last);
+    // Sixteen points for a side: each column is the mean of its height.
+    var column = vec4(0.0);
+    for (var i = 0u; i < 4u; i++) {
+        column += 0.25 * textureSampleLevel(
+            picture, pictures, vec2(uv.x, 0.125 + 0.25 * f32(i)), max(last - 4.0, 0.0));
+    }
+    let even = seen * mix(vec4(1.0), all / max(column, vec4(0.01)), away);
+    return mix(even, all, smoothstep(0.04, 0.12, wide));
+}
+
 @if(!PREPASS_PIPELINE)
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
@@ -406,15 +454,20 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // The pictures are ours, and the engine does not see them: it says all
     // the rest.
     var surface = pbr_input_from_standard_material(in, is_front);
-    let slopes = slopes_of(in.uv);
     let place = place_of(in.world_position.xyz, in.instance_index);
     let look = choose(in.uv, place);
+    let slopes = slopes_of(in.uv, look);
 
-    let colour = surface.material.base_color.rgb
-        * look_up(colours, look, slopes).rgb * strewn(place) * look.own;
-    surface.material.base_color = vec4(colour, 1.0);
+    var picture = look_up(colours, look, slopes);
     // Red: occlusion; green: roughness.
-    let grain = look_up(matter, look, slopes).rgb;
+    var grain = look_up(matter, look, slopes);
+    if has(LEVELLED) {
+        let wide = min(length(dpdx(place)), length(dpdy(place)));
+        picture = levelled(picture, colours, in.uv, wide);
+        grain = levelled(grain, matter, in.uv, wide);
+    }
+    let colour = surface.material.base_color.rgb * picture.rgb * strewn(place) * look.own;
+    surface.material.base_color = vec4(colour, 1.0);
     surface.material.perceptual_roughness *= grain.g;
     surface.diffuse_occlusion = vec3(grain.r);
     @if(SCREEN_SPACE_AMBIENT_OCCLUSION) {
@@ -448,7 +501,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     out.normal = vec4(normalize(in.world_normal) * 0.5 + 0.5, 1.0);
     @if(NORMAL_PREPASS && VERTEX_TANGENTS) {
         let look = choose(in.uv, place_of(in.world_position.xyz, in.instance_index));
-        out.normal = vec4(normal_of(in, look, slopes_of(in.uv)) * 0.5 + 0.5, 1.0);
+        out.normal = vec4(normal_of(in, look, slopes_of(in.uv, look)) * 0.5 + 0.5, 1.0);
     }
     @if(MOTION_VECTOR_PREPASS)
     out.motion_vector = pbr_prepass_functions::calculate_motion_vector(in.world_position, in.previous_world_position);

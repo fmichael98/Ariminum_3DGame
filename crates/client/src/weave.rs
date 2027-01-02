@@ -23,7 +23,7 @@ use crate::config::{Choices, Quality};
 const SHADER: &str = "shaders/trama.wesl";
 
 /// One bit more than those of the [`Card`](game_app::weave::Card): there is a relief.
-const RELIEF: u32 = 64;
+const RELIEF: u32 = 128;
 
 /// The numbers of a surface, as the shader reads them.
 #[derive(Debug, Clone, Copy, PartialEq, ShaderType)]

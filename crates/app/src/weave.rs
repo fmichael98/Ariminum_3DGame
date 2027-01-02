@@ -16,6 +16,10 @@ pub struct Weave {
     pub tone: f32,
     /// How far it strays over wide stretches, from five to thirty metres.
     pub patches: f32,
+    /// From afar it is as dark everywhere: what is drawn on it has sides
+    /// darker than others (arcs: the joints are thicker where two meet), and
+    /// without this they would be seen as stripes.
+    pub levelled: bool,
     /// What the years have left on it.
     pub worn: Option<Worn>,
 }
@@ -70,6 +74,7 @@ impl Weave {
             way: Way::Still,
             tone: 0.06,
             patches: 0.0,
+            levelled: false,
             worn: None,
         }
     }
@@ -350,6 +355,8 @@ pub mod bit {
     pub const UPRIGHT: u32 = 16;
     /// The copies may be turned.
     pub const TURNS: u32 = 32;
+    /// From afar it is as dark everywhere.
+    pub const LEVELLED: u32 = 64;
 }
 
 /// A [`Weave`] as plain numbers, for a shader: the same for every engine.
@@ -419,6 +426,8 @@ impl Weave {
                 tiles.numbers(),
             ),
         };
+        let [alike, joints, bits] = list;
+        let bits = bits | if self.levelled { bit::LEVELLED } else { 0 };
         let (strength, dirt) = self.worn.map_or((0.0, [1.0, 1.0, 1.0, 0.0]), |worn| {
             let [red, green, blue] = worn.dirt;
             (
@@ -431,7 +440,7 @@ impl Weave {
             tone: [self.tone, self.patches, strength, side.max(0.01)],
             dirt,
             way,
-            list,
+            list: [alike, joints, bits],
             numbers,
         }
     }
@@ -457,6 +466,7 @@ mod tests {
             way: Way::Courses(way.expect("courses")),
             tone: 0.08,
             patches: 0.0,
+            levelled: false,
             worn: Some(Worn {
                 strength: 0.28,
                 runs: true,
