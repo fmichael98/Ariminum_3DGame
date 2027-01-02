@@ -1,0 +1,182 @@
+name: Prove 34 (provvisorio)
+
+# Provvisorio: si toglie prima di chiedere lo sguardo. Controlla, misura e
+# fotografa il ramo; i risultati vanno nei rami `34-prove-*`.
+on:
+  push:
+    branches: [34-prove-lavoro]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prove-34-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  controlli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: contains(github.event.head_commit.message, '[controlli]')
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - run: rustup toolchain install
+      - run: cat .github/ci-cargo-config.toml >> "$HOME/.cargo/config.toml"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: prove-controlli
+          cache-on-failure: true
+      - name: Controlli
+        run: |
+          mkdir -p uscita; set +e; male=0
+          cargo metadata --format-version 1 > /dev/null 2> uscita/lock.txt; cp Cargo.lock uscita/
+          cargo fmt --all --check > uscita/fmt.txt 2>&1 || male=1
+          cargo clippy --workspace --all-targets --all-features --keep-going -- -D warnings > uscita/clippy.txt 2>&1 || male=1
+          cargo test --workspace --all-features --no-fail-fast -- --nocapture > uscita/test.txt 2>&1 || male=1
+          cargo xtask arch > uscita/arch.txt 2>&1 || male=1
+          echo "esito $male ${GITHUB_SHA::7}" > uscita/esito.txt
+          .prove/consegna.sh uscita 34-prove-controlli
+          exit $male
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  nucleo:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    if: contains(github.event.head_commit.message, '[nucleo]')
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: prove-nucleo
+          cache-on-failure: true
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p uscita; set +e; male=0
+          cargo test --release -p game-domain --all-features --no-fail-fast -- --nocapture > uscita/test.txt 2>&1 || male=1
+          cargo test --release -p game-domain --all-features -- --ignored --nocapture the_curves > uscita/curve.txt 2>&1
+          [ "${{ matrix.os }}" = ubuntu-latest ] && { cargo clippy -p game-domain -p game-app -p game-map --all-targets --all-features --keep-going -- -D warnings > uscita/clippy.txt 2>&1 || male=1; }
+          echo "esito $male ${GITHUB_SHA::7}" > uscita/esito.txt
+          .prove/consegna.sh uscita 34-prove-nucleo-${{ matrix.os }}
+          exit $male
+
+  mappe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    if: contains(github.event.head_commit.message, '[prima]') || contains(github.event.head_commit.message, '[catture]') || contains(github.event.head_commit.message, '[citta]')
+    steps:
+      - uses: actions/checkout@v5
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: mappe
+          key: mappe-857032a-${{ hashFiles('.prove/finta_larga.py') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          git clone -q https://github.com/fmichael98/Rimini3D "$RUNNER_TEMP/mappa"
+          cd "$RUNNER_TEMP/mappa" && git checkout -q 857032a && rustup toolchain install
+          scripts/pacchetto_mappa.sh "$RUNNER_TEMP/centro"
+          mkdir -p "$GITHUB_WORKSPACE/mappe" && mv "$RUNNER_TEMP/centro/rimini-mappa" "$GITHUB_WORKSPACE/mappe/centro"
+          pip install -q numpy
+          python3 "$GITHUB_WORKSPACE/.prove/finta_larga.py" "$GITHUB_WORKSPACE/mappe/centro" "$GITHUB_WORKSPACE/mappe/larga"
+          ls -la "$GITHUB_WORKSPACE"/mappe/*
+
+  citta:
+    needs: mappe
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: contains(github.event.head_commit.message, '[citta]')
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: mappe
+          key: mappe-857032a-${{ hashFiles('.prove/finta_larga.py') }}
+          fail-on-cache-miss: true
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: prove-nucleo
+          cache-on-failure: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p uscita; set +e
+          GAME_MAP="$PWD/mappe/centro" cargo test --release -p game-map --test package --all-features -- --ignored --nocapture --test-threads 1 cars_ the_eyes > uscita/citta.txt 2>&1; male=$?
+          GAME_MAP="$PWD/mappe/larga" cargo test --release -p game-map --test package --all-features -- --ignored --nocapture a_car_holds > uscita/larga.txt 2>&1 || male=1
+          .prove/consegna.sh uscita 34-prove-citta; exit $male
+
+  prima:
+    needs: mappe
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    if: contains(github.event.head_commit.message, '[prima]')
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/cache/restore@v4
+        with:
+          path: mappe
+          key: mappe-857032a-${{ hashFiles('.prove/finta_larga.py') }}
+          fail-on-cache-miss: true
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev mesa-vulkan-drivers xvfb libxkbcommon-x11-0 imagemagick moreutils
+      - run: |
+          cp -r .prove "$RUNNER_TEMP/prove"
+          git checkout -q origin/main && git apply "$RUNNER_TEMP/prove/misure-prima.patch" && rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: prove-release
+          cache-on-failure: true
+      - run: cargo build --release --locked
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e; mkdir -p uscita; lscpu | head -20 > uscita/macchina.txt
+          for mappa in centro larga; do
+            sync; echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null
+            /usr/bin/time -f "%es, %M KB" timeout 1500 xvfb-run -a target/release/game --map "$PWD/mappe/$mappa" --capture "uscita/$mappa" --capture-at 0.1 --capture-fps 6 --size 1280x720 --quality low 2>&1 | ts -s '%.s' > "uscita/$mappa.txt"
+          done
+          "$RUNNER_TEMP/prove/consegna.sh" uscita 34-prove-prima
+
+  catture:
+    needs: mappe
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    if: contains(github.event.head_commit.message, '[catture]')
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: mappe
+          key: mappe-857032a-${{ hashFiles('.prove/finta_larga.py') }}
+          fail-on-cache-miss: true
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev mesa-vulkan-drivers xvfb libxkbcommon-x11-0 imagemagick moreutils xdotool
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: prove-release
+          cache-on-failure: true
+      - name: Compila
+        run: |
+          mkdir -p uscita
+          cargo build --release --locked > uscita/compila.txt 2>&1 || { .prove/consegna.sh uscita 34-prove-catture; exit 1; }
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Cattura
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e; .prove/catture.sh; .prove/consegna.sh uscita 34-prove-catture

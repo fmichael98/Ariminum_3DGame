@@ -1,0 +1,144 @@
+diff --git a/crates/client/src/capture.rs b/crates/client/src/capture.rs
+index c4ef7fe..7565b0b 100644
+--- a/crates/client/src/capture.rs
++++ b/crates/client/src/capture.rs
+@@ -167,6 +167,9 @@ fn capture(
+ ) {
+     let Some(plan) = &config.capture else { return };
+     let now = time.elapsed_secs();
++    if progress.appeared.is_none() {
++        eprintln!("TEMPO primo fotogramma");
++    }
+     let appeared = *progress.appeared.get_or_insert(now);
+     let Some(&at) = plan.at_seconds.get(progress.taken) else {
+         progress.frames_since_last += 1;
+diff --git a/crates/client/src/city.rs b/crates/client/src/city.rs
+index 4f8f07a..f1de104 100644
+--- a/crates/client/src/city.rs
++++ b/crates/client/src/city.rs
+@@ -269,12 +269,14 @@ fn room_of(picture: &Picture) -> Picture {
+ 
+ /// Does the heavy work. Slow: call it from a thread of its own.
+ pub fn prepare(mut scenery: Scenery) -> Prepared {
++    let began = std::time::Instant::now();
+     let triangles = scenery.triangles();
+     let surfaces = &scenery.surfaces;
+     let lifted = layers::part(&mut scenery.pieces, |piece| {
+         let surface = surfaces.get(piece.surface)?;
+         (surface.cover == Cover::Whole).then(|| rank(&surface.name))
+     });
++    eprintln!("TEMPO   sollevate {:.2}", began.elapsed().as_secs_f32());
+     info!("{lifted} faces lay at the very height of another");
+     let pool = ComputeTaskPool::get();
+     let surfaces = &scenery.surfaces;
+@@ -303,6 +305,7 @@ pub fn prepare(mut scenery: Scenery) -> Prepared {
+         .into_iter()
+         .flatten()
+         .collect();
++    eprintln!("TEMPO   pezzi vestiti {:.2}", began.elapsed().as_secs_f32());
+     let rooms = scenery
+         .surfaces
+         .iter()
+diff --git a/crates/client/src/loading.rs b/crates/client/src/loading.rs
+index 10640db..758b3ff 100644
+--- a/crates/client/src/loading.rs
++++ b/crates/client/src/loading.rs
+@@ -91,26 +91,41 @@ fn prepare(
+     config: &ClientConfig,
+     notes: &Sender<Note>,
+ ) -> Result<Note, String> {
++    let began = std::time::Instant::now();
++    let tell = |what: &str| eprintln!("TEMPO fase {what} {:.2}", began.elapsed().as_secs_f32());
+     // A closed channel means the window is gone: nothing to tell anybody.
+     let say = |what| drop(notes.send(Note::Doing(what)));
+     let city = source
+         .load(&mut |stage| say(text::stage(stage)))
+         .map_err(|e| e.to_string())?;
++    tell("letta");
+     say(text::LAYING);
+     let world = Arc::new(city.world);
+     // The whole city is walked while the rest is prepared: it takes as long.
+     let (walked, arenas, game, chart, prepared) = std::thread::scope(|scope| {
+-        let drawing = scope.spawn(|| Chart::of(&world, minimap::SQUARE));
+-        let walking = (!config.straight_in).then(|| scope.spawn(|| session::whole_city(&world)));
++        let drawing = scope.spawn(|| {
++            let chart = Chart::of(&world, minimap::SQUARE);
++            tell("pianta");
++            chart
++        });
++        let walking = (!config.straight_in).then(|| {
++            scope.spawn(|| {
++                let walked = session::whole_city(&world);
++                tell("percorsi");
++                walked
++            })
++        });
+         let mut arenas = if config.straight_in {
+             Vec::new()
+         } else {
+             session::arenas(&world)
+         };
++        tell("arene");
+         arenas.push(EVERYWHERE.to_owned());
+         let game = config.straight_in.then(|| straight_in(config, &world));
+         say(text::DRESSING);
+         let prepared = city::prepare(city.scenery);
++        tell("vestita");
+         let walked = walking.and_then(|walking| walking.join().ok());
+         (walked, arenas, game, drawing.join(), prepared)
+     });
+@@ -258,6 +273,7 @@ fn follow(
+                 screen.set(Screen::Failed);
+             }
+             Note::Ready(ready) => {
++                let began = std::time::Instant::now();
+                 let Ready {
+                     town,
+                     arenas,
+@@ -289,6 +305,7 @@ fn follow(
+                     commands.insert_resource(paths);
+                 }
+                 commands.insert_resource(MapOrigin(origin));
++                eprintln!("TEMPO consegna {:.2}", began.elapsed().as_secs_f32());
+                 if let Some(game) = game {
+                     flow::begin(&mut commands, game);
+                     screen.set(Screen::Playing);
+diff --git a/crates/map/src/package.rs b/crates/map/src/package.rs
+index c317950..85075c1 100644
+--- a/crates/map/src/package.rs
++++ b/crates/map/src/package.rs
+@@ -96,6 +96,8 @@ impl Package {
+             problem,
+         };
+ 
++        let began = std::time::Instant::now();
++        let tell = |what: &str| eprintln!("TEMPO {what} {:.2}", began.elapsed().as_secs_f32());
+         say(Stage::Reading);
+         let sheet: Sheet = serde_json::from_slice(&self.file("pacchetto.json")?)
+             .map_err(table("pacchetto.json"))?;
+@@ -104,7 +106,9 @@ impl Package {
+         }
+         let told = places::read(&self.file("luoghi.json")?).map_err(table("luoghi.json"))?;
+         let walkable = walk::read(&self.file("camminabile.json")?)?;
++        tell("camminabile");
+         let city = self.drawn(CITY)?;
++        tell("glb aperto");
+         // The far crowns are a help, not a need.
+         let far = self.drawn("alberi_lontani.glb").ok();
+         let far_from = self
+@@ -121,12 +125,15 @@ impl Package {
+         let pieces = city.pieces().map_err(drawn)?;
+         let (crowns, trees) = glb::crowns(&city, far.as_ref()).map_err(drawn)?;
+ 
++        tell("pezzi");
+         say(Stage::Pictures);
+         let surfaces = city.surfaces();
+         let pictures = city.pictures(&surfaces).map_err(drawn)?;
+ 
++        tell("immagini");
+         say(Stage::Sorting);
+         let solid = Solid::new(glb::blocks(&pieces, &surfaces, told.bounds).map_err(drawn)?);
++        tell("alberi dei colpi");
+         let credits = String::from_utf8_lossy(&self.file("CREDITI.md")?).into_owned();
+         Ok(City {
+             world: World::new(walkable, solid, told.places, told.start).with_streets(told.streets),
