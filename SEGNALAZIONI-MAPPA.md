@@ -12,8 +12,7 @@ metri dall'origine della mappa. Qui non si corregge niente.
    all'avvio. Proposta: scriverlo nel documento, o tenere lo stesso intero per tutti
    i pezzi che si toccano.
 2. **La tabella della regola non è nel pacchetto**, e nel documento mancano superfici
-   che ci sono: `jointed_brick`, `travertine`, `roughcast`, `limestone`, i quattro
-   porfidi. Il gioco le ha prese da `web/app.js`. Se il pacchetto porta un file
+   che ci sono: `jointed_brick`, `travertine`, `roughcast`, `limestone`. Il gioco le ha prese da `web/app.js`. Se il pacchetto porta un file
    `ripetizioni.json` come quello in `crates/map/data/`, si legge da solo.
 3. **Due righe della tabella non cadono nei giunti** dell'immagine, e il giunto si vede
    doppio o sparisce: `sawn_slabs` (fuori di 1–2 punti su 1024, a righe alterne) e
