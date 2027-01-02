@@ -1,0 +1,5 @@
+menu-guida esce 0 in 62 s
+menu-impostazioni-comandi esce 0 in 50 s
+pausa-luoghi esce 0 in 33 s
+gioco-esplora-da-un-mio-luogo esce 0 in 25 s
+gioco-pistola esce 0 in 38 s
