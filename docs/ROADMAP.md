@@ -22,6 +22,17 @@ La memoria del lavoro. **Ciò che resta sta nelle
 - [x] Balzo più lungo, con una riserva che si ricarica a terra e una barra
 - [x] Tabellone: kills e deaths. Minimappa chiara di giorno
 
+## La lista dell'autore (2/1/2027)
+
+- [x] Tre modalità: Guida libera, Sparatutto, Esplora; i bersagli, fermi, sono il livello più basso degli avversari
+- [x] Mappa intera con M: resta aperta, zoom, trascinamento, nomi, destinazione (`app::view`, `app::signs`, `worldmap`)
+- [x] Luoghi di partenza propri e destinazione, in un file dell'utente (`app::atlas`, `marks`, `naming`)
+- [x] Volo a velocità regolabile, che si conserva uscendo; balzo di cinque metri
+- [x] Zona dello Sparatutto a 144 m dal centro, con dieci e dodici giocatori perché ci si incontri ancora
+- [x] Elenco delle armi a destra
+- [x] Impostazioni anche in pausa, a schede; quattro volumi; risoluzione in pixel; cursori veri
+- [ ] Giocare a piedi con il controller
+
 ## 1. Le fondamenta
 
 - [x] Progetto, regole, CI

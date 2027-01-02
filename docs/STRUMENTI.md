@@ -25,9 +25,14 @@ intorno al primo avversario: per guardare figure e animazioni), `drive` (con
 (sgommata), `crash` (a tutto gas), `bend` (in curva), `behind` (guarda dietro),
 `over` (ribaltata in partenza), `tune` (con il pannello di F4 aperto, e poi salva come F8). A piedi, con `--mode poligono`: `walk` (sempre
 avanti, contro ciò che c'è) e `climb` (un balzo lungo in avanti, per salire su
-un ombrellone). `--mode`,
+un ombrellone) e, a piedi, `fly` (in volo). `--mode`,
 `--place`, `--hour` e `--level` scelgono la partita; senza `--now` si vede il
 menu. `--start EST,NORD,DIREZIONE,SU` sceglie il punto, a piedi e in auto.
+
+`--page prima|audio|video|comandi|luoghi|nome|mappa|mappa-intera|crediti` apre una
+pagina: del menu, o con `--now` della pausa. I luoghi propri e la destinazione si
+prendono da `$HOME/Ariminum/luoghi/miei-luoghi.txt`. Lo schermo finto va fatto grande
+quanto la finestra: `xvfb-run -a -s "-screen 0 2560x1440x24"`.
 
 `--capture-all SECONDI` salva ogni fotogramma, per farne un filmato, e
 `--replay FILE` riguida una registrazione fatta con F8. Le registrazioni si fanno

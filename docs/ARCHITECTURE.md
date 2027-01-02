@@ -77,6 +77,10 @@ ciò che servirà al server. C'è un test che lo controlla.
 | `scenery::Cover` | una superficie insieme forata e a velo |
 | `fighter::Vitals` | essere a terra con della vita, o in piedi senza |
 | `settings::Dial` | un'impostazione fuori scala |
+| `settings::Foes` | avversari senza un livello, o un livello per i bersagli |
+| `session::Whence` | una partita che comincia in un posto senza dire quale |
+| `atlas::Berth` | un luogo proprio senza nome, o fuori dai numeri |
+| `view::View` | una mappa più vicina, più lontana o più in là della città |
 | `car::tuning::Tuning` | una manopola della guida mancante o fuori scala |
 | `things::manners::Gives` | un oggetto che si stacca senza una velocità a cui lo fa |
 
@@ -122,8 +126,28 @@ Ciò che è di una partita ha `DespawnOnExit(Screen::Playing)`. Le scelte stanno
 `Choices`: chi ne dipende (ora, grafica, volume) se ne accorge da solo, anche a
 partita in corso.
 
+### Le pagine
+
+`menu::Page` è la pagina aperta; finché ce n'è una e si gioca, il gioco aspetta
+(`flow::Paused`). Che cosa c'è in una pagina lo dice `menu/rows.rs`, senza
+disegno e senza mani, e si prova così; `menu/sheet.rs` la disegna, `menu.rs`
+traduce mouse, tasti e controller nelle stesse domande. Una riga nuova è una
+voce di `Row` con la sua forma: fa, si sceglie, si gira, si trascina. In alto a
+sinistra di ogni pagina, a 120 dal bordo e fino a 72 dall'alto, non si mette
+niente: è il posto della riga che dice quali versioni di mappa e gioco si
+guardano.
+
+La mappa intera (`worldmap.rs`) chiede a `app::view` quanta città si vede e ad
+`app::signs` quali nomi ci stanno; `marks.rs` tiene ciò che chi gioca ha segnato
+(`app::atlas`), lo scrive appena cambia e mostra la destinazione nel mondo.
+
+La risoluzione non tocca il monitor: a schermo intero cambia la tela su cui si
+dipinge la città (`canvas.rs`), le scritte restano quelle dello schermo.
+
 ## Aggiungere una modalità
 
 Una modalità è un modulo del dominio come `range` o `skirmish`: ha il suo
 stato, un `step`, i suoi eventi in `event::Event`. Si aggiunge a
-`session::Mode` e a `settings::Play`, e il menu la mostra.
+`session::Mode` e a `settings::Play`, e il menu la mostra. Chi gioca ne vede tre
+(`Play`): guida, sparatutto, esplora; i bersagli sono il più facile degli
+avversari, non una modalità.

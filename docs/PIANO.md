@@ -64,7 +64,7 @@ finito. Due issue di aree diverse vanno avanti insieme senza parlarsi.
 | `avversari` | `mind`, `nav`, `skirmish`, `fighter` | `people`; `scripts/personaggio.py` |
 | `guida` | `car`, `drive`, `streets` | `car`, `chase`, `dash`, `engine`, `pad`; `assets/veicoli`, `scripts/auto.py` |
 | `grafica` | — | `city`, `night`, `canvas`, `costs`, `loading`; `assets/shaders` |
-| `interfaccia` | `app`: `settings`, `chart` | `menu`, `hud`, `board`, `minimap`, `look`, `text` |
+| `interfaccia` | `app`: `settings`, `chart`, `atlas`, `signs`, `view` | `menu`, `naming`, `worldmap`, `marks`, `hud`, `board`, `minimap`, `look`, `text` |
 | `oggetti` | `things`, `around/loose`, `around/solids/things` | `street`; `crates/map`: `things`, `panes` |
 | `suono` | — | `sound`; `assets/suoni` |
 | `rete` | `app`: `session`, porte nuove | un crate nuovo |
