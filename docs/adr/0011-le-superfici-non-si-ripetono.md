@@ -53,12 +53,15 @@ punto, resta solo quello: ecco le strisce. Lì il gioco porta ogni colonna al co
 | | Prima | Dopo |
 |---|---|---|
 | Porfido ad archi, mappa `a7409ae` con la regola | 1,00 | 0,76 |
-| Porfido ad archi, mappa `df6c0154` senza | 1,00 | 0,92 |
+| Porfido ad archi, mappa `df6c0154` senza | 1,00 | 1,00 |
 | Coppi | 1,00 | 0,43 |
 | Mattoni | 1,00 | 0,24 |
 | Intonaco | 1,00 | 0,08 |
 | Lastre | 1,00 | 0,06 |
 | Asfalto | 1,00 | 0,08 |
+
+Le strisce del porfido si misurano a parte: quanto la colonna più scura di un arco è più scura della più chiara. Mappa
+vecchia: dal 6,0% al 3,8% a 5 cm per punto, e da più lontano meno; mappa nuova: 2,7%, com'è la sua immagine.
 
 Ciò che resta nei coppi, nei mattoni e nei cubetti è il passo dei giunti, che c'è anche in strada. Nel porfido resta
 anche la tinta che i cubetti hanno già nell'immagine: a quella distanza quella nuova sta già svanendo, come vuole la
