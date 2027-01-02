@@ -40,6 +40,13 @@ La stessa città arriva in due forme, e non si mescolano:
 Per camminare **non** si leggono i triangoli, tranne in due casi: sull'asfalto
 (disegnato 12 cm sotto i dati) e per non attraversare un soffitto saltando.
 
+### Le superfici
+
+`Scenery::surfaces` dice come sono e, in `weave`, come non farle ripetere: la regola e
+le misure sono della mappa (`crates/map/data/ripetizioni.json`). `app::whole` riconta
+le ripetizioni, `client/src/weave.rs` e `assets/shaders/trama.wesl` le staccano punto
+per punto ([ADR 0011](adr/0011-le-superfici-non-si-ripetono.md)).
+
 ### Ciò che si muove
 
 Panchine, lampioni, sedie non sono nella città: sono `World::things`. La città è

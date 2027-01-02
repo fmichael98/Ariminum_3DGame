@@ -3,6 +3,20 @@
 Le scrive il gioco; le passa l'autore. Coordinate in pianta: est, nord, in
 metri dall'origine della mappa. Qui non si corregge niente.
 
+## Pacchetto del ramo `foto/centro-domus`, commit `df6c0154` (2/1/2027)
+
+1. **«UV intere» non dice il posto.** `docs/PACCHETTO.md`, «Non far vedere che si
+   ripete», punto 1, conta sulle UV intere; ma «UV vicine a zero» le riporta a zero
+   pezzetto per pezzetto (100.000 per le lastre, 190.000 per i coppi), e applicando
+   la regola com'è scritta lo stesso caso torna a ogni pezzetto. Il gioco le riconta
+   all'avvio. Proposta: scriverlo nel documento, o tenere lo stesso intero per tutti
+   i pezzi che si toccano.
+2. **La tabella della regola non è nel pacchetto**, e nel documento mancano superfici
+   che ci sono: `jointed_brick`, `travertine`, `roughcast`, `limestone`, i quattro
+   porfidi. Il gioco le ha prese da `web/app.js`. Se il pacchetto porta un file
+   `ripetizioni.json` come quello in `crates/map/data/`, si legge da solo.
+3. **Il ramo** in `pacchetto.json`: il gioco legge `ramo`, e lo scrive nel menu.
+
 ## `Rimini3D`, commit `857032a` (31/12/2026)
 
 Piazza sull'Acqua si gioca e si vede bene. Niente di nuovo; valgono ancora i

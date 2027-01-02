@@ -26,11 +26,11 @@ use game_map::patterns::Patterns;
 /// map says how: it only changes in tone, and still repeats.
 const SURFACES: [(&str, f32, [f32; 2]); 6] = [
     ("porphyry", 6.4, [1.0, 1.0]),
-    ("roof_tiles", 4.0, [0.7, 0.25]),
-    ("brick", 2.0, [0.55, 0.25]),
-    ("plaster", 2.0, [0.5, 0.35]),
-    ("slabs", 4.0, [0.5, 0.25]),
-    ("asphalt", 3.0, [0.5, 0.35]),
+    ("roof_tiles", 4.0, [0.6, 0.15]),
+    ("brick", 2.0, [0.4, 0.35]),
+    ("plaster", 2.0, [0.25, 0.35]),
+    ("slabs", 4.0, [0.25, 0.2]),
+    ("asphalt", 3.0, [0.25, 0.4]),
 ];
 /// Metres and pixels a side of a piece: five centimetres a pixel, as from
 /// forty or fifty metres up.
@@ -163,11 +163,7 @@ fn from_afar_no_surface_is_seen_to_come_back() {
     for (((name, _, most), before), after) in SURFACES.iter().zip(&before).zip(&after) {
         println!("{name:12} prima {before:.2}  dopo {after:.2}");
         assert!(*before > 0.9, "{name} repeats, as it is: {before}");
-        let most = if map.is_some() {
-            *most
-        } else {
-            most.min(INVENTED.max(*most - 0.4))
-        };
+        let most = most[usize::from(map.is_none())];
         assert!(*after <= most, "{name} is still seen to repeat: {after}");
     }
 }

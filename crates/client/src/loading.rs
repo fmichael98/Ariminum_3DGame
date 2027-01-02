@@ -412,7 +412,8 @@ fn follow(
                 }
             }
             Note::Glimpse(origin, places, arenas) => {
-                info!("{}", text::version("Mappa", &origin.version));
+                let made = &origin.version;
+                info!("map {} of {} {}", made.commit, made.date, made.branch);
                 commands.insert_resource(MapOrigin(origin));
                 commands.insert_resource(Places(places));
                 commands.insert_resource(Arenas(arenas));

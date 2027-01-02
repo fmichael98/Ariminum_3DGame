@@ -142,7 +142,7 @@ fn quarter(layer: f32) -> vec2<f32> {
 // changes place only while the other is seen.
 @if(WEAVE_FREE)
 fn choose(uv: vec2<f32>, place: vec3<f32>) -> Look {
-    let at = spots(place * rule.way.x / rule.tone.w + 17.3) * 11.0;
+    let at = spots(place * rule.way.x / rule.tone.w + 17.3) * 16.0;
     let layer = floor(at);
     let even = 2.0 * floor(layer * 0.5 + 0.5);
     let odd = 2.0 * floor(layer * 0.5) + 1.0;

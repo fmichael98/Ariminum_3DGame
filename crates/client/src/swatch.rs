@@ -6,9 +6,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use bevy::asset::AssetPlugin;
-use bevy::camera::{RenderTarget, ScalingMode};
+use bevy::camera::{ImageRenderTarget, RenderTarget, ScalingMode};
 use bevy::core_pipeline::tonemapping::Tonemapping;
-use bevy::image::ImageRenderTarget;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
@@ -215,7 +214,7 @@ pub fn paint(
     // Low, as in the city: what is in relief is seen.
     world.spawn((
         DirectionalLight {
-            illuminance: 6_000.0,
+            illuminance: 2_000.0,
             ..default()
         },
         Transform::default().looking_to(Vec3::new(0.3, -0.65, -0.7), Vec3::Y),
@@ -251,13 +250,14 @@ fn shoot(app: &mut App, target: &Handle<Image>, (count, side): (usize, usize)) -
     None
 }
 
-/// Whether there is something of every piece.
+/// Whether there is something of every piece, and nothing of it is burnt.
 fn is_whole(pixels: &[u8], count: usize, side: usize) -> bool {
     let swatches = split(pixels, count, side);
     swatches.light.iter().all(|light| {
         let most = light.iter().copied().fold(0.0, f32::max);
         let least = light.iter().copied().fold(1.0, f32::min);
-        most - least > 0.01 && least > 0.0
+        let burnt = light.iter().filter(|one| **one >= 1.0).count();
+        most - least > 0.01 && least > 0.0 && burnt * 50 < light.len()
     })
 }
 
