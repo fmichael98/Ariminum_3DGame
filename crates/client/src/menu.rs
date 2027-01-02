@@ -17,7 +17,7 @@ use bevy::prelude::*;
 use bevy::ui::{Pressed, RelativeCursorPosition};
 use bevy::window::{Monitor, PrimaryMonitor, PrimaryWindow};
 use game_app::ports::Drawer;
-use game_app::settings::{Play, Somewhere, next_of};
+use game_app::settings::{Play, Settings, Somewhere, next_of};
 
 pub use self::outside::present_mode;
 use self::rows::{Row, Seat, Shape};
@@ -157,12 +157,14 @@ impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Page>()
             .init_resource::<Chosen>()
+            .init_resource::<Wish>()
             .add_systems(OnEnter(Screen::Menu), open)
             .add_systems(
                 Update,
                 (
                     first_place.run_if(resource_exists_and_changed::<Arenas>),
                     pause.run_if(in_state(Screen::Playing)),
+                    hands,
                     choose,
                     drag,
                     sheet::lay,
@@ -332,27 +334,95 @@ pub(crate) fn home(screen: Screen) -> Page {
     }
 }
 
-/// Reads mouse, keys and pad, and does what they ask.
-fn choose(
+/// What comes of something that was asked.
+#[derive(Debug, Clone, PartialEq)]
+enum Change {
+    Nothing,
+    /// Another of the pages that are side by side.
+    Tab(Tab),
+    /// What is asked of a place of one's own, without asking it yet.
+    Column(usize),
+    /// Other choices.
+    Settings(Box<Settings>),
+    /// Something to do.
+    Act(Row),
+}
+
+fn change(asked: Ask, seat: &Seat<'_>, page: Page) -> Change {
+    let turned = |row: Row, steps| Change::Settings(Box::new(row.turned(seat, page, steps)));
+    match asked {
+        Ask::Turn(Row::Tabs, steps) => match page {
+            Page::Settings(tab) => Change::Tab(next_of(&Tab::ALL, tab, steps)),
+            _ => Change::Nothing,
+        },
+        Ask::Pick(Row::Tabs, at) => Tab::ALL
+            .get(at)
+            .map_or(Change::Nothing, |tab| Change::Tab(*tab)),
+        Ask::Do(Row::Tabs) => Change::Nothing,
+        Ask::Turn(Row::Berth(_), steps) => {
+            Change::Column((seat.column as i32 + steps).rem_euclid(3) as usize)
+        }
+        Ask::Turn(row, steps) => turned(row, steps),
+        Ask::Pick(row, at) => {
+            let mut settings = seat.settings.clone();
+            row.choose(&mut settings, at);
+            Change::Settings(Box::new(settings))
+        }
+        Ask::Do(row) => match row.shape(seat, page) {
+            Shape::Act => Change::Act(row),
+            _ if matches!(row, Row::Berth(_)) => Change::Act(row),
+            // A bar is turned, not pressed.
+            Shape::Slide(..) => Change::Nothing,
+            Shape::Pick(..) | Shape::Turn(_) => turned(row, 1),
+        },
+    }
+}
+
+/// What keys and pad ask of the line where one is.
+fn by_hand(
+    (rows, row, shape): (&[Row], Row, &Shape),
+    (hand, holding): (&Hand, &mut Holding),
+    page: Page,
+    seconds: f32,
+) -> Option<Ask> {
+    if hand.back {
+        return if page == Page::Pause {
+            Some(Ask::Do(Row::Resume))
+        } else {
+            rows.contains(&Row::Back).then_some(Ask::Do(Row::Back))
+        };
+    }
+    if hand.done {
+        return Some(Ask::Do(row));
+    }
+    if hand.tab != 0 && rows.contains(&Row::Tabs) {
+        return Some(Ask::Turn(Row::Tabs, hand.tab));
+    }
+    let steps = match shape {
+        Shape::Act => 0,
+        Shape::Pick(..) => hand.aside,
+        Shape::Slide(..) | Shape::Turn(_) => holding.steps(hand, seconds),
+    };
+    (steps != 0).then_some(Ask::Turn(row, steps))
+}
+
+/// Reads mouse, keys and pad: what they ask, and which line they are on.
+fn hands(
     (keys, pads, time): (Res<ButtonInput<KeyCode>>, Query<&Gamepad>, Res<Time<Real>>),
     lines: Query<(Ref<Hovered>, &Row)>,
     pressed: Query<(Option<&Row>, Option<&Arrow>, Option<&Segment>), Added<Pressed>>,
-    (given, kept): (Given, Option<Res<Kept>>),
-    (mut choices, mut marks): (ResMut<Choices>, ResMut<Marks>),
-    (mut start, mut page): (ResMut<Start>, ResMut<Page>),
+    given: Given,
+    (choices, marks, page): (Res<Choices>, Res<Marks>, Res<Page>),
     mut chosen: ResMut<Chosen>,
-    mut next: ResMut<NextState<Screen>>,
-    (mut exit, mut panel): (MessageWriter<AppExit>, ResMut<Panel>),
-    (mut naming, mut map): (ResMut<Naming>, ResMut<Opening>),
+    mut wish: ResMut<Wish>,
     mut holding: Local<Holding>,
 ) {
-    let now = *page;
-    let rows = now.rows(&given.seat(&choices, &marks, &chosen));
+    wish.0 = None;
     let hand = Hand::now(&keys, &pads, &mut holding.stick);
+    let rows = page.rows(&given.seat(&choices, &marks, &chosen));
     if rows.is_empty() || page.is_changed() {
         return;
     }
-    let mut asked: Option<Ask> = None;
     for (hovered, row) in &lines {
         // The mouse chooses when it moves, not when it lies there.
         if hovered.get()
@@ -364,141 +434,107 @@ fn choose(
     }
     for (row, arrow, segment) in &pressed {
         if let Some(Arrow(row, steps)) = arrow {
-            asked = Some(Ask::Turn(*row, *steps));
+            wish.0 = Some(Ask::Turn(*row, *steps));
         } else if let Some(Segment(row, at)) = segment {
-            asked = Some(Ask::Pick(*row, *at));
+            wish.0 = Some(Ask::Pick(*row, *at));
         } else if let Some(row) = row
-            && asked.is_none()
+            && wish.0.is_none()
         {
-            asked = Some(Ask::Do(*row));
+            wish.0 = Some(Ask::Do(*row));
         }
+    }
+    if let Some(Ask::Pick(Row::Berth(at), column)) = wish.0 {
+        // To press one of those is to ask it.
+        chosen.column = column;
+        wish.0 = Some(Ask::Do(Row::Berth(at)));
     }
     if hand.down != 0 {
         chosen.line = (chosen.line as i32 + hand.down).rem_euclid(rows.len() as i32) as usize;
         chosen.sure = None;
     }
     let row = rows[chosen.line.min(rows.len() - 1)];
-    let shape = row.shape(&given.seat(&choices, &marks, &chosen), now);
-    let many = matches!(shape, Shape::Slide(..) | Shape::Turn(_));
-    let steps = if many {
-        holding.steps(&hand, time.delta_secs())
-    } else {
-        hand.aside
-    };
-    if steps != 0 && shape != Shape::Act {
-        asked = Some(Ask::Turn(row, steps));
-    }
-    if hand.tab != 0 && rows.contains(&Row::Tabs) {
-        asked = Some(Ask::Turn(Row::Tabs, hand.tab));
-    }
-    if hand.done {
-        asked = Some(Ask::Do(row));
-    }
-    if hand.back {
-        asked = match now {
-            Page::Pause => Some(Ask::Do(Row::Resume)),
-            _ => rows.contains(&Row::Back).then_some(Ask::Do(Row::Back)),
-        };
-    }
-    let Some(asked) = asked else { return };
+    let shape = row.shape(&given.seat(&choices, &marks, &chosen), *page);
+    let line = (&rows[..], row, &shape);
+    let asked = by_hand(line, (&hand, &mut holding), *page, time.delta_secs());
+    wish.0 = asked.or(wish.0);
+}
 
+/// What was asked in this frame, if anything.
+#[derive(Resource, Debug, Default)]
+struct Wish(Option<Ask>);
+
+/// Does what was asked.
+fn choose(
+    (given, kept): (Given, Option<Res<Kept>>),
+    (mut choices, mut marks): (ResMut<Choices>, ResMut<Marks>),
+    (mut start, mut page): (ResMut<Start>, ResMut<Page>),
+    (wish, mut chosen): (Res<Wish>, ResMut<Chosen>),
+    mut next: ResMut<NextState<Screen>>,
+    (mut exit, mut panel): (MessageWriter<AppExit>, ResMut<Panel>),
+    (mut naming, mut map): (ResMut<Naming>, ResMut<Opening>),
+) {
+    let Some(asked) = wish.0 else { return };
     // Who changes something is not waiting any more for what was asked.
     *start = Start::No;
     chosen.said.clear();
     let screen = *given.screen.get();
-    let seat = given.seat(&choices, &marks, &chosen);
-    let act = match asked {
-        Ask::Turn(Row::Tabs, steps) => {
-            if let Page::Settings(tab) = now {
-                *page = Page::Settings(next_of(&Tab::ALL, tab, steps));
-                chosen.line = 0;
-            }
+    let act = match change(asked, &given.seat(&choices, &marks, &chosen), *page) {
+        Change::Nothing => return,
+        Change::Tab(tab) => {
+            (*page, chosen.line) = (Page::Settings(tab), 0);
             return;
         }
-        Ask::Pick(Row::Tabs, at) => {
-            if let Some(tab) = Tab::ALL.get(at) {
-                *page = Page::Settings(*tab);
-                chosen.line = 0;
-            }
+        Change::Column(column) => {
+            (chosen.column, chosen.sure) = (column, None);
             return;
         }
-        Ask::Do(Row::Tabs) => return,
-        Ask::Turn(Row::Berth(_), steps) => {
-            chosen.column = (chosen.column as i32 + steps).rem_euclid(3) as usize;
-            chosen.sure = None;
+        Change::Settings(settings) => {
+            choices.0 = *settings;
             return;
         }
-        Ask::Pick(Row::Berth(at), column) => {
-            chosen.column = column;
-            Row::Berth(at)
-        }
-        Ask::Turn(row, steps) => {
-            let turned = row.turned(&seat, now, steps);
-            choices.0 = turned;
-            return;
-        }
-        Ask::Pick(row, at) => {
-            row.choose(&mut choices.0, at);
-            return;
-        }
-        Ask::Do(row) => match row.shape(&seat, now) {
-            Shape::Act => row,
-            _ if matches!(row, Row::Berth(_)) => row,
-            // A bar is turned, not pressed.
-            Shape::Slide(..) => return,
-            _ => {
-                let turned = row.turned(&seat, now, 1);
-                choices.0 = turned;
-                return;
-            }
-        },
+        Change::Act(row) => row,
     };
-    let mut turn_to = |to: Page| {
+    let to = match act {
+        Row::Resume | Row::Tune => Page::None,
+        Row::Settings => Page::Settings(Tab::Sound),
+        Row::Credits => Page::Credits,
+        Row::Places => Page::Places,
+        Row::Back => home(screen),
+        Row::Leave => Page::Main,
+        _ => *page,
+    };
+    if to != *page {
         *page = to;
         *chosen = Chosen::default();
-    };
+    }
     match act {
         Row::Go => *start = Start::Asked,
-        Row::Resume => turn_to(Page::None),
-        Row::Tune => {
-            turn_to(Page::None);
-            panel.open();
-        }
-        Row::Settings => turn_to(Page::Settings(Tab::Sound)),
-        Row::Credits => turn_to(Page::Credits),
-        Row::Places => turn_to(Page::Places),
-        Row::Back => turn_to(home(screen)),
+        Row::Tune => panel.open(),
         Row::Map | Row::OnTheMap => map.open(&mut page),
         Row::KeepHere => {
             if let Some(session) = &given.session {
                 naming.keep(session, &marks, &mut page);
             }
         }
-        Row::Leave => {
-            turn_to(Page::Main);
-            next.set(Screen::Menu);
-        }
+        Row::Leave => next.set(Screen::Menu),
         Row::Quit => {
             exit.write(AppExit::Success);
         }
         Row::Berth(at) => {
-            let name = marks
-                .0
-                .berths()
-                .get(at)
-                .map(|berth| berth.name().to_owned());
-            let Some(name) = name else { return };
+            let Some(berth) = marks.0.berths().get(at) else {
+                return;
+            };
+            let mine = Somewhere::Mine(berth.name().to_owned());
             match chosen.column {
                 0 => {
-                    let place = Somewhere::Mine(name);
                     let game = (&mut *start, &mut *page);
-                    begin_from(place, &mut choices, game, (screen, &mut next));
+                    begin_from(mine, &mut choices, game, (screen, &mut next));
                 }
-                1 => naming.rename(at, &name, &mut page),
+                1 => naming.rename(at, berth.name(), &mut page),
                 _ if chosen.sure == Some(at) => {
                     chosen.sure = None;
                     marks.0.remove(at);
-                    if choices.0.place == Somewhere::Mine(name) {
+                    if choices.0.place == mine {
                         let first = given.arenas.as_ref().and_then(|all| all.0.first());
                         let first = first.cloned().map(Somewhere::Place);
                         choices.0.place = first.unwrap_or_default();
@@ -549,7 +585,66 @@ pub fn nothing_open(page: Res<Page>, session: Option<Res<Session>>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use game_app::atlas::Atlas;
+
     use super::*;
+
+    /// What a pad alone asks on each line of a page.
+    #[test]
+    fn with_the_cross_and_two_buttons_one_gets_everywhere() {
+        let (settings, atlas) = (Settings::default(), Atlas::default());
+        let seat = Seat {
+            settings: &settings,
+            atlas: &atlas,
+            arenas: &[],
+            screen: (0, 0),
+            playing: Some(Play::Drive),
+            column: 2,
+            sure: None,
+        };
+        let ask = |page: Page, row: Row, hand: &Hand| {
+            let (rows, shape) = (page.rows(&seat), row.shape(&seat, page));
+            let mut holding = Holding::default();
+            by_hand((&rows, row, &shape), (hand, &mut holding), page, 0.01)
+        };
+        let done = Hand {
+            done: true,
+            ..Hand::default()
+        };
+        let back = Hand {
+            back: true,
+            ..Hand::default()
+        };
+        let right = Hand {
+            aside: 1,
+            ..Hand::default()
+        };
+        for row in Page::Pause.rows(&seat) {
+            let asked = ask(Page::Pause, row, &done).expect("something");
+            let acts = row.shape(&seat, Page::Pause) == Shape::Act;
+            let changed = change(asked, &seat, Page::Pause);
+            assert_eq!(changed == Change::Act(row), acts, "{row:?}");
+            let asked = ask(Page::Pause, row, &right);
+            assert_eq!(asked.is_none(), acts, "{row:?}");
+        }
+        let sound = Page::Settings(Tab::Sound);
+        assert_eq!(
+            ask(Page::Pause, Row::Map, &back),
+            Some(Ask::Do(Row::Resume))
+        );
+        assert_eq!(ask(sound, Row::Volume, &back), Some(Ask::Do(Row::Back)));
+        assert_eq!(ask(Page::Main, Row::Go, &back), None);
+        // From a tab to the next, and around.
+        let next = ask(sound, Row::Tabs, &right).expect("something");
+        assert_eq!(change(next, &seat, sound), Change::Tab(Tab::Picture));
+        let last = Ask::Turn(Row::Tabs, -1);
+        assert_eq!(change(last, &seat, sound), Change::Tab(Tab::Hands));
+        // What is asked of a place goes around too.
+        let berth = Ask::Turn(Row::Berth(0), 1);
+        assert_eq!(change(berth, &seat, Page::Places), Change::Column(0));
+        let nothing = change(Ask::Do(Row::Volume), &seat, sound);
+        assert_eq!(nothing, Change::Nothing, "a bar is not pressed");
+    }
 
     #[test]
     fn a_held_key_goes_on_by_itself_after_a_while() {

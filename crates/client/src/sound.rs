@@ -457,9 +457,10 @@ struct Voice<'a, 'w, 's> {
 /// Which knob a sound obeys.
 fn group(event: &Event) -> Group {
     match event {
-        Event::Shot { .. } | Event::Gun(..) => Group::Guns,
         // What a shot of one's own did is heard with the shot.
-        Event::Range(RangeEvent::TargetHit { .. })
+        Event::Shot { .. }
+        | Event::Gun(..)
+        | Event::Range(RangeEvent::TargetHit { .. })
         | Event::Match(MatchEvent::Hurt { .. } | MatchEvent::Down { .. })
         | Event::Thing(ThingEvent::Pierced(_)) => Group::Guns,
         _ => Group::Around,

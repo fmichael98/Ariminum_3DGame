@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use bevy::prelude::*;
+use game_app::atlas::Berth;
 use game_app::domain::world::Place;
 use game_app::errands::{Arrived, Batch};
 use game_app::session;
@@ -90,7 +91,7 @@ pub fn outlook(town: &Town, choices: &Choices, marks: &Marks) -> Option<(Vec2, f
         Somewhere::Place(name) => town.0.place(name).or_else(first).map(seen),
         Somewhere::Everywhere => first().map(seen),
         Somewhere::Mine(name) => {
-            let stand = marks.0.berth(name).map(|berth| berth.stand());
+            let stand = marks.0.berth(name).map(Berth::stand);
             let stand = stand.filter(|stand| town.0.holds(stand.at));
             let mine = stand.map(|stand| (stand.at, stand.yaw));
             mine.or_else(|| first().map(seen))

@@ -166,43 +166,61 @@ pub(super) fn lay(
                     ));
                 }
             }
-            sheet.spawn((
-                written(&fonts.body, 19.0, palette::RED, ""),
-                Words::Notice,
-                Node {
-                    margin: UiRect::top(px(12)),
-                    min_height: px(24),
-                    ..default()
-                },
-            ));
-            let many = marks.0.berths().len();
-            if *page == Page::Places && many == 0 {
-                let words = text::menu::NO_PLACES;
-                sheet.spawn(written(&fonts.body, 21.0, palette::DUST, words));
-            } else if *page == Page::Places && many > SEEN {
-                let words = text::menu::so_many(many);
-                sheet.spawn(written(&fonts.body, 18.0, palette::DUST, &words));
-            }
+            let berths = (*page == Page::Places).then_some(marks.0.berths().len());
+            below(sheet, &fonts, berths);
             if *page == Page::Main {
-                sheet.spawn((
-                    written(&fonts.bold, 22.0, palette::AMBER, ""),
-                    Words::Progress,
-                    Node {
-                        position_type: PositionType::Absolute,
-                        right: px(84),
-                        top: px(64),
-                        ..default()
-                    },
-                ));
-                if let Some(chart) = &chart {
-                    let paper = chart.around(Vec2::ZERO, (130.0, 0.0), (PLAN_WIDE, PLAN), 0.06);
-                    lay_the_chart(sheet, &fonts, papers.add(paper));
-                }
+                let chart = chart.as_ref();
+                let paper = chart
+                    .map(|sheet| sheet.around(Vec2::ZERO, (130.0, 0.0), (PLAN_WIDE, PLAN), 0.06));
+                beside(sheet, &fonts, paper.map(|paper| papers.add(paper)));
             }
             foot(sheet, &fonts, rows.contains(&Row::Tabs));
         });
     }
     *last = Some(wanted);
+}
+
+/// What is said below the lines; of the places of one's own, how many there
+/// are.
+fn below(sheet: &mut ChildSpawnerCommands<'_>, fonts: &Fonts, berths: Option<usize>) {
+    sheet.spawn((
+        written(&fonts.body, 19.0, palette::RED, ""),
+        Words::Notice,
+        Node {
+            margin: UiRect::top(px(12)),
+            min_height: px(24),
+            ..default()
+        },
+    ));
+    match berths {
+        Some(0) => {
+            let words = text::menu::NO_PLACES;
+            sheet.spawn(written(&fonts.body, 21.0, palette::DUST, words));
+        }
+        Some(many) if many > SEEN => {
+            let words = text::menu::so_many(many);
+            sheet.spawn(written(&fonts.body, 18.0, palette::DUST, &words));
+        }
+        _ => {}
+    }
+}
+
+/// On the right of the first page: how much of the city is there, and the
+/// chosen place from above.
+fn beside(sheet: &mut ChildSpawnerCommands<'_>, fonts: &Fonts, paper: Option<Handle<Paper>>) {
+    sheet.spawn((
+        written(&fonts.bold, 22.0, palette::AMBER, ""),
+        Words::Progress,
+        Node {
+            position_type: PositionType::Absolute,
+            right: px(84),
+            top: px(64),
+            ..default()
+        },
+    ));
+    if let Some(paper) = paper {
+        lay_the_chart(sheet, fonts, paper);
+    }
 }
 
 /// The title, and what is under it.

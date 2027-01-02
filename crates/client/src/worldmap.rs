@@ -442,11 +442,21 @@ struct Asked {
     /// How far the sheet slides, right and up.
     slide: Vec2,
     notches: f32,
-    press: bool,
-    clear: bool,
-    begin: bool,
-    keep: bool,
-    back: bool,
+    does: Option<Does>,
+}
+
+/// Something to do on the map.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Does {
+    /// What a click does.
+    Press,
+    /// Goes nowhere any more.
+    Clear,
+    /// Begins a game from what is under the pointer.
+    Begin,
+    /// Makes a place of one's own of where one is.
+    Keep,
+    Back,
 }
 
 impl Asked {
@@ -463,17 +473,28 @@ impl Asked {
             held([K::ArrowUp, K::KeyW]) - held([K::ArrowDown, K::KeyS]),
         );
         let nearer = held([K::NumpadAdd, K::Equal]).max(held([K::PageUp, K::BracketRight]));
+        let button = |button| pad::pressed(pads, button);
+        let back = [GamepadButton::Select, GamepadButton::Start].map(button);
+        let back = just(&[K::KeyM, K::Escape], GamepadButton::East) || back.contains(&true);
+        let press = [K::Enter, K::NumpadEnter, K::Space];
+        let does = [
+            (Does::Back, back),
+            (Does::Press, just(&press, GamepadButton::South)),
+            (
+                Does::Clear,
+                just(&[K::Delete, K::Backspace], GamepadButton::West),
+            ),
+            (Does::Begin, just(&[K::KeyR], GamepadButton::North)),
+            (Does::Keep, just(&[K::KeyL], GamepadButton::LeftTrigger)),
+        ];
         let farther = held([K::NumpadSubtract, K::Minus]).max(held([K::PageDown, K::Slash]));
         Self {
             slide: (sticks.clamp_length_max(1.0) + keyed) * SLIDES * seconds,
             notches: (nearer - farther + pad.gas - pad.brake) * TURNS * seconds,
-            press: just(&[K::Enter, K::NumpadEnter, K::Space], GamepadButton::South),
-            clear: just(&[K::Delete, K::Backspace], GamepadButton::West),
-            begin: just(&[K::KeyR], GamepadButton::North),
-            keep: just(&[K::KeyL], GamepadButton::LeftTrigger),
-            back: just(&[K::KeyM, K::Escape], GamepadButton::East)
-                || pad::pressed(pads, GamepadButton::Select)
-                || pad::pressed(pads, GamepadButton::Start),
+            does: does
+                .into_iter()
+                .find(|(_, asked)| *asked)
+                .map(|(one, _)| one),
         }
     }
 }
@@ -508,7 +529,9 @@ fn hands(
     } else if held || wheel.delta.y != 0.0 || table.was_moved_to(cursor) {
         table.by_mouse = true;
     }
-    asked.press |= table.follow(cursor, held) && buttons.just_released(MouseButton::Left);
+    if table.follow(cursor, held) && buttons.just_released(MouseButton::Left) {
+        asked.does = asked.does.or(Some(Does::Press));
+    }
     table.view.drag(-asked.slide);
     table.view.zoom(asked.notches, table.pointer);
     table
@@ -519,42 +542,38 @@ fn hands(
         // The key that opened the map does nothing else.
         return;
     }
-    if asked.back {
-        *page = opening.back;
-        return;
-    }
+    let Some(does) = asked.does else { return };
     let playing = session
         .as_deref()
         .filter(|_| *screen.get() == Screen::Playing);
-    let Some(session) = playing else {
-        if asked.press
-            && let Some(place) = table.under.place()
-        {
-            choices.0.place = place;
-            if let Some(kept) = &kept {
-                kept.write(&choices);
+    match (does, playing) {
+        (Does::Back, _) => *page = opening.back,
+        // In the menu one chooses where to begin, and nothing else.
+        (Does::Press, None) => {
+            if let Some(place) = table.under.place() {
+                choices.0.place = place;
+                if let Some(kept) = &kept {
+                    kept.write(&choices);
+                }
+                *page = opening.back;
             }
-            *page = opening.back;
         }
-        return;
-    };
-    if asked.press {
-        match &table.under {
+        (_, None) => {}
+        (Does::Press, Some(_)) => match &table.under {
             Under::Goal(_) => marks.0.forget_the_goal(),
             there => marks.0.go_to(there.at()),
+        },
+        (Does::Clear, Some(_)) => marks.0.forget_the_goal(),
+        (Does::Begin, Some(_)) => {
+            if let Some(place) = table.under.place() {
+                let game = (&mut *start, &mut *page);
+                menu::begin_from(place, &mut choices, game, (*screen.get(), &mut next));
+            }
         }
-    }
-    if asked.clear && marks.0.goal().is_some() {
-        marks.0.forget_the_goal();
-    }
-    if asked.begin
-        && let Some(place) = table.under.place()
-    {
-        let game = (&mut *start, &mut *page);
-        menu::begin_from(place, &mut choices, game, (*screen.get(), &mut next));
-    } else if asked.keep {
-        *chosen = Chosen::default();
-        naming.keep(session, &marks, &mut page);
+        (Does::Keep, Some(session)) => {
+            *chosen = Chosen::default();
+            naming.keep(session, &marks, &mut page);
+        }
     }
 }
 
