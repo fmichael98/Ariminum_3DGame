@@ -139,6 +139,8 @@ enum ScriptArg {
     Bend,
     Behind,
     Over,
+    Slide,
+    Back,
 }
 
 fn parse_size(text: &str) -> Result<(u32, u32), String> {
@@ -281,6 +283,8 @@ fn main() -> ExitCode {
                 ScriptArg::Bend => Script::Bend,
                 ScriptArg::Behind => Script::Behind,
                 ScriptArg::Over => Script::Over,
+                ScriptArg::Slide => Script::Slide,
+                ScriptArg::Back => Script::Back,
             },
         }),
     };

@@ -75,6 +75,13 @@ impl Mass {
         }
     }
 
+    /// The energy of its going and turning, over the mass.
+    pub fn moves(&self) -> f32 {
+        let spin = self.turn.back(self.spin);
+        let turns = (spin * spin * crate::car::INERTIA).dot(Vec3::ONE);
+        f32::midpoint(self.velocity.length_squared(), turns)
+    }
+
     /// How a point of it moves, given from the middle of its weight.
     pub fn speed_at(&self, arm: Vec3) -> Vec3 {
         self.velocity + self.spin.cross(arm)
@@ -82,7 +89,13 @@ impl Mass {
 
     /// A point of it goes no more against what is there.
     pub fn stop_at(&mut self, arm: Vec3, normal: Vec3) {
-        let into = -self.speed_at(arm).dot(normal);
+        self.slow_at(arm, normal, 1.0);
+    }
+
+    /// A point of it loses this part of its speed against something: a blow,
+    /// that turns it too.
+    pub fn slow_at(&mut self, arm: Vec3, normal: Vec3, part: f32) {
+        let into = -self.speed_at(arm).dot(normal) * part;
         if into <= 0.0 {
             return;
         }

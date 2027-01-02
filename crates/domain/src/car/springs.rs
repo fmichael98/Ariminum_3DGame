@@ -41,6 +41,11 @@ const ROUND: f32 = 0.44;
 const FEELS: [f32; 9] = [0.0, 0.12, 0.22, 0.30, 0.36, 0.41, -0.12, -0.22, -0.30];
 /// How much speed a metre climbed by one wheel takes off.
 const CLIMB_COSTS: f32 = 0.11;
+/// Dragged sideways faster than this, a wheel that in a step would climb more
+/// than this trips on it, and on this much it stops there.
+const TRIPS_FROM: f32 = 2.5;
+const TRIPS_OVER: f32 = 0.03;
+const TRIPS_ALL: f32 = 0.12;
 /// A wheel this near the ground, in a bend taken braking, still counts as if
 /// it touched: in the air is after a jump, not when the body leans.
 const NEARLY: f32 = 0.09;
@@ -127,12 +132,28 @@ impl Car {
             };
             let climbed = (lump - before).max(0.0);
             self.mass.velocity *= 1.0 - (climbed * CLIMB_COSTS).min(0.2);
+            self.trip(foot, climbed);
             self.wheels[index].ground = Ground {
                 at,
                 height: bare.height_at(at),
                 slope: slope(world, at),
                 lumps: [before, lump],
             };
+        }
+    }
+
+    /// A wheel rolls up a kerb, but dragged sideways against one it stops
+    /// there, low down, and the rest goes on: it is how cars turn over.
+    fn trip(&mut self, foot: Vec3, climbed: f32) {
+        if climbed < TRIPS_OVER {
+            return;
+        }
+        let arm = foot - self.mass.place;
+        let right = self.mass.turn.right();
+        let aside = self.mass.speed_at(arm).dot(right);
+        if aside.abs() > TRIPS_FROM {
+            let part = (climbed / TRIPS_ALL).min(1.0);
+            self.mass.slow_at(arm, right * -aside.signum(), part);
         }
     }
 

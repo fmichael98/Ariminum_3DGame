@@ -17,6 +17,8 @@ use game_app::domain::world::World;
 use game_app::ports::Origin;
 use game_app::session::{self, Event, Input};
 
+use crate::config::Choices;
+
 /// What the game is showing.
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Screen {
@@ -240,7 +242,18 @@ impl Plugin for FlowPlugin {
             .add_message::<Happened>()
             .configure_sets(Update, (Step::Input, Step::View, Step::Effects).chain())
             .add_systems(FixedUpdate, tick.run_if(in_state(Screen::Playing)))
-            .add_systems(Update, hold_the_time.before(Step::View));
+            .add_systems(
+                Update,
+                (
+                    hold_the_time,
+                    fit_the_tyres.run_if(
+                        resource_exists::<Session>.and_then(
+                            resource_added::<Session>.or_else(resource_changed::<Choices>),
+                        ),
+                    ),
+                )
+                    .before(Step::View),
+            );
     }
 }
 
@@ -263,6 +276,11 @@ fn hold_the_time(
             time.unpause();
         }
     }
+}
+
+/// The car has the tyres one chose, and changes them while one plays.
+fn fit_the_tyres(choices: Res<Choices>, mut session: ResMut<Session>) {
+    session.0.fit(choices.0.tyres);
 }
 
 fn tick(

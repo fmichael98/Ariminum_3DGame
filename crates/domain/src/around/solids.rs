@@ -14,18 +14,20 @@ use rapier3d::prelude::{
 };
 
 use super::{Mass, Met, Push, Slab, Square, Things};
-use crate::car::{INERTIA, LIES, NOSE, TAIL, TALL, WEIGHT_AT, WHEEL_RADIUS, WHEELBASE, WIDE};
+use crate::car::{
+    HEAVY, INERTIA, LIES, NOSE, TAIL, TALL, WEIGHT_AT, WHEEL_RADIUS, WHEELBASE, WIDE,
+};
 use crate::turn::Turn;
 
 /// Sheet metal on stone: it scrapes along, and hardly bounces.
 const SCRAPES: f32 = 0.42;
-const BOUNCES: f32 = 0.08;
+const BOUNCES: f32 = 0.05;
 /// How round the edges of the shell are.
 const ROUND: f32 = 0.06;
 /// From the ground: the belly, the bumpers, the bonnet.
-const BELLY: f32 = 0.38;
-const BUMPERS: f32 = 0.5;
-const BONNET: f32 = 1.0;
+const BELLY: f32 = 0.40;
+const BUMPERS: f32 = 0.52;
+const BONNET: f32 = 1.045;
 
 /// The body of the car without its wheels, from the middle of its weight:
 /// bumpers higher than the belly, a roof narrower than the sides.
@@ -40,7 +42,7 @@ fn shell() -> Vec<Vec3> {
             }
         }
     };
-    ring(BELLY + ROUND, side * 0.96, 1.25, 1.3);
+    ring(BELLY + ROUND, side * 0.96, 1.27, 1.32);
     ring(BUMPERS + ROUND, side * 0.9, nose, tail);
     ring(BUMPERS + ROUND, side, nose - 0.25, tail - 0.1);
     ring(BONNET - ROUND, side, nose - 0.25, tail - 0.1);
@@ -202,13 +204,28 @@ impl Solids {
         let Some(moved) = world.bodies.get(*body) else {
             return Met::default();
         };
-        let expected = mass.velocity + push.force * seconds;
+        // What it would do with nothing in the way.
+        let free = Mass {
+            velocity: mass.velocity + push.force * seconds,
+            spin: mass.spin + mass.turn.out(mass.turn.back(push.torque) / INERTIA) * seconds,
+            ..*mass
+        };
         mass.velocity = moved.linvel();
         mass.spin = moved.angvel();
         mass.place = moved.translation();
         mass.turn = Turn::from_xyzw(moved.rotation().to_array());
         let speed = if touches {
-            expected.distance(mass.velocity)
+            // Pushing it out of what it had sunk in, the solver lifts it for
+            // nothing: a thing that bumps and scrapes never gains by it.
+            let lifted = mass.place.y - free.place.y - mass.velocity.y * seconds;
+            let most = (free.moves() - HEAVY * lifted.max(0.0)).max(0.0);
+            let now = mass.moves();
+            if now > most {
+                let part = (most / now).sqrt();
+                mass.velocity *= part;
+                mass.spin *= part;
+            }
+            free.velocity.distance(mass.velocity)
         } else {
             0.0
         };
@@ -222,11 +239,16 @@ mod tests {
     use crate::around::Around;
     use crate::fixtures;
     use crate::math::{FRAC_PI_2, PI};
+    use crate::world::World;
 
     /// Left to fall somewhere, turned like this and thrown like this: how it
     /// goes, and how much energy it has at every instant.
     fn thrown(mass: &mut Mass, seconds: f32) -> Vec<f32> {
-        let world = fixtures::road(|_| 0.0);
+        thrown_over(&fixtures::road(|_| 0.0), mass, seconds)
+    }
+
+    /// The same over some other ground.
+    fn thrown_over(world: &World, mass: &mut Mass, seconds: f32) -> Vec<f32> {
         let mut around = Around::default();
         let fall = Push {
             force: Vec3::NEG_Y * 14.0,
@@ -235,7 +257,7 @@ mod tests {
         (0..(seconds * 240.0) as u32)
             .map(|step| {
                 if step % 4 == 0 {
-                    around.gather(&world, mass);
+                    around.gather(world, mass);
                 }
                 around.advance(mass, &fall, 1.0 / 240.0);
                 let turning = mass.turn.back(mass.spin);
@@ -294,22 +316,36 @@ mod tests {
 
     #[test]
     fn gliding_on_its_roof_it_does_not_trip_on_the_seams() {
-        // Over forty metres of triangles a metre wide and five squares.
-        let mut mass = Mass::still(Vec3::new(0.3, 1.15, 60.0), Turn::looking(0.0, 0.0, PI));
-        mass.velocity = Vec3::new(0.0, 0.0, -20.0);
-        let (mut high, mut before) = (0.0_f32, mass.velocity.z);
-        for _ in 0..30 {
-            thrown(&mut mass, 0.05);
-            high = high.max(mass.place.y);
-            assert!(mass.velocity.z >= before - 0.05, "it is never pushed on");
-            before = mass.velocity.z;
-        }
-        assert!(
-            high < 1.3 && mass.spin.length() < 0.6,
-            "{high} {}",
-            mass.spin
-        );
-        assert!(mass.turn.up().y < -0.97, "still on its roof");
+        // Over forty metres of triangles a metre wide and five squares, and
+        // over a floor of two triangles: with the weight so far from the roof
+        // it rocks on its bonnet while it scrapes, but on both the same.
+        let lies_at = TALL - WEIGHT_AT;
+        let glide = |world: &World| {
+            let from = Vec3::new(0.3, lies_at + 0.03, 60.0);
+            let mut mass = Mass::still(from, Turn::looking(0.0, 0.0, PI));
+            mass.velocity = Vec3::new(0.0, 0.0, -20.0);
+            let (mut high, mut before) = (0.0_f32, mass.velocity.z);
+            for _ in 0..30 {
+                thrown_over(world, &mut mass, 0.05);
+                high = high.max(mass.place.y);
+                assert!(mass.velocity.z >= before - 0.05, "it is never pushed on");
+                before = mass.velocity.z;
+            }
+            assert!(
+                mass.turn.up().y < -0.9,
+                "still on its roof: {}",
+                mass.turn.up()
+            );
+            (high, mass)
+        };
+        let (high, seams) = glide(&fixtures::road(|_| 0.0));
+        let (smooth_high, smooth) = glide(&fixtures::kerb(-90.0, 0.0));
+        assert!(high < lies_at + 0.25, "{high}");
+        assert!((high - smooth_high).abs() < 0.04, "{high} {smooth_high}");
+        let apart = seams.velocity.distance(smooth.velocity);
+        assert!(apart < 0.6, "{} {}", seams.velocity, smooth.velocity);
+        let apart = seams.place.distance(smooth.place);
+        assert!(apart < 0.5, "{} {}", seams.place, smooth.place);
     }
 
     #[test]

@@ -71,3 +71,6 @@ un modello libero (CC BY 4.0, autore nella pagina Crediti): toglie i fregi,
 mette una targa inventata, separa le ruote, dà nome a fari e stop, rende
 trasparenti i vetri. L'originale non è nella repo. I nomi `RUOTA_1..4`, `FARI`
 e `STOP` li cerca `client/src/car.rs`.
+
+Poi `scripts/auto_misure.py` (basta `numpy`) la porta alle misure vere: le stesse di
+`domain/src/car.rs`, o una prova lo dice.

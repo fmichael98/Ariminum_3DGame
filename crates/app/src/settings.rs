@@ -2,6 +2,7 @@
 //! last. Kept as lines `name = value` that a person can read; what is not
 //! understood is left at its usual value, never an error.
 
+use game_domain::car::Tyres;
 use game_domain::mind::Level;
 use game_domain::skirmish::{Field, Format, Rules};
 
@@ -88,6 +89,9 @@ impl Motor {
     /// Every one.
     pub const ALL: [Self; 4] = [Self::Rumble, Self::Recorded, Self::Boxer, Self::Six];
 }
+
+/// How the tyres of the car can hold.
+pub const HOLDS: [Tyres; 2] = [Tyres::Generous, Tyres::Real];
 
 /// What is played.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -185,6 +189,8 @@ pub struct Settings {
     pub hour: Hour,
     /// The voice of the engine.
     pub motor: Motor,
+    /// How well its tyres hold in a bend.
+    pub tyres: Tyres,
     /// What is played.
     pub play: Play,
     /// How good the opponents are.
@@ -205,6 +211,7 @@ impl Default for Settings {
             fullscreen: true,
             hour: Hour::default(),
             motor: Motor::default(),
+            tyres: Tyres::default(),
             play: Play::default(),
             level: Level::default(),
             place: String::new(),
@@ -227,6 +234,7 @@ pub fn next_of<T: Copy + PartialEq>(all: &[T], now: T, steps: i32) -> T {
 const QUALITIES: [&str; 3] = ["bassa", "media", "alta"];
 const HOURS: [&str; 2] = ["notte", "giorno"];
 const MOTORS: [&str; 4] = ["rombo", "registrato", "boxer", "sei"];
+const TYRES: [&str; 2] = ["generosa", "vera"];
 const PLAYS: [&str; 4] = ["tutti", "squadre", "poligono", "guida"];
 const LEVEL_NAMES: [&str; 3] = ["facili", "normali", "difficili"];
 
@@ -265,6 +273,7 @@ impl Settings {
                 "motore" => {
                     read.motor = named(&Motor::ALL, &MOTORS, value).unwrap_or_default();
                 }
+                "tenuta" => read.tyres = named(&HOLDS, &TYRES, value).unwrap_or_default(),
                 "gioco" => read.play = named(&Play::ALL, &PLAYS, value).unwrap_or_default(),
                 "avversari" => {
                     read.level = named(&LEVELS, &LEVEL_NAMES, value).unwrap_or_default();
@@ -281,7 +290,7 @@ impl Settings {
         let yes = |value| if value { "si" } else { "no" };
         format!(
             "mouse = {:.1}\nvisuale = {:.0}\nvolume = {:.2}\ngrafica = {}\nrisoluzione = {}\nsincronia = {}\n\
-             schermo_intero = {}\nora = {}\nmotore = {}\ngioco = {}\navversari = {}\nluogo = {}\n",
+             schermo_intero = {}\nora = {}\nmotore = {}\ntenuta = {}\ngioco = {}\navversari = {}\nluogo = {}\n",
             self.mouse.get(),
             self.view.get(),
             self.volume.get(),
@@ -291,6 +300,7 @@ impl Settings {
             yes(self.fullscreen),
             HOURS[index_in(&Hour::ALL, &self.hour)],
             MOTORS[index_in(&Motor::ALL, &self.motor)],
+            TYRES[index_in(&HOLDS, &self.tyres)],
             PLAYS[index_in(&Play::ALL, &self.play)],
             LEVEL_NAMES[index_in(&LEVELS, &self.level)],
             self.place,
@@ -329,6 +339,7 @@ mod tests {
             fullscreen: false,
             hour: Hour::Day,
             motor: Motor::Boxer,
+            tyres: Tyres::Real,
             play: Play::Sides,
             level: Level::Hard,
             place: "Arco d'Augusto".to_owned(),
@@ -340,7 +351,7 @@ mod tests {
         let back = Settings::read(&settings.write());
         assert_eq!(back.write(), settings.write());
         assert_eq!((back.quality, back.place), (Quality::Low, settings.place));
-        assert_eq!(back.motor, Motor::Boxer);
+        assert_eq!((back.motor, back.tyres), (Motor::Boxer, Tyres::Real));
         assert!((back.mouse.get() - 1.5).abs() < 1e-5);
     }
 

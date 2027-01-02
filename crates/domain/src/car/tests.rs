@@ -7,8 +7,8 @@ use crate::math::atan2;
 use crate::units::TICK_RATE;
 
 /// A car with what is around it.
-struct Trial {
-    car: Car,
+pub(super) struct Trial {
+    pub(super) car: Car,
     around: Around,
 }
 
@@ -21,19 +21,19 @@ impl core::ops::Deref for Trial {
 }
 
 impl Trial {
-    fn parked(world: &World, at: Vec2, yaw: f32) -> Self {
+    pub(super) fn parked(world: &World, at: Vec2, yaw: f32) -> Self {
         Self {
             car: Car::parked(world, at, yaw),
             around: Around::default(),
         }
     }
 
-    fn step(&mut self, world: &World, pedals: &Pedals, bumps: &mut Vec<Bump>) {
+    pub(super) fn step(&mut self, world: &World, pedals: &Pedals, bumps: &mut Vec<Bump>) {
         self.car.step(world, &mut self.around, pedals, bumps);
     }
 }
 
-const KMH: f32 = 1.0 / 3.6;
+pub(super) const KMH: f32 = 1.0 / 3.6;
 
 fn drive(world: &World, car: &mut Trial, pedals: Pedals, seconds: f32) -> Vec<Bump> {
     let mut bumps = Vec::new();
@@ -43,11 +43,11 @@ fn drive(world: &World, car: &mut Trial, pedals: Pedals, seconds: f32) -> Vec<Bu
     bumps
 }
 
-fn gas(gas: f32) -> Pedals {
+pub(super) fn gas(gas: f32) -> Pedals {
     Pedals::foot(gas)
 }
 
-fn steer(gas: f32, steer: f32) -> Pedals {
+pub(super) fn steer(gas: f32, steer: f32) -> Pedals {
     Pedals {
         steer: Axis::clamped(steer),
         ..Pedals::foot(gas)
@@ -55,7 +55,7 @@ fn steer(gas: f32, steer: f32) -> Pedals {
 }
 
 /// Steps until something is true, in seconds.
-fn until(
+pub(super) fn until(
     world: &World,
     car: &mut Trial,
     pedals: Pedals,
@@ -91,7 +91,8 @@ fn it_goes_and_stops_like_a_car() {
     assert!((26.5..30.0).contains(&braked), "100-0 in {braked} m");
     drive(&world, &mut car, gas(1.0), 45.0);
     let top = car.speed() / KMH;
-    assert!((195.0..235.0).contains(&top), "{top} km/h");
+    // The real one does 185.
+    assert!((180.0..188.0).contains(&top), "{top} km/h");
     assert!(car.at().x.abs() < 0.5, "straight");
     assert_eq!(car.gear().0, 5);
 }
@@ -130,7 +131,9 @@ fn it_turns_in_a_street_and_does_not_spin() {
             worst = worst.max(atan2(aside.abs(), car.speed()));
         }
         assert!(worst < 0.35, "{speed} km/h: {worst} rad sideways");
-        assert!(car.speed() > 8.0);
+        // Front tyres at their limit, and no more than half the gas: a good
+        // part of the speed goes in the bend, as in a real one.
+        assert!(car.speed() > 6.0, "{speed} km/h: {} m/s", car.speed());
     }
 }
 
@@ -232,13 +235,20 @@ fn braking_it_keeps_its_line() {
 #[test]
 fn braking_in_a_bend_it_still_turns_and_the_tail_stays_behind() {
     let world = fixtures::plain();
-    for speed in [50.0, 100.0, 140.0] {
+    let pedals = [
+        (50.0, 1.0),
+        (100.0, 1.0),
+        (140.0, 1.0),
+        (100.0, 0.5),
+        (140.0, 0.5),
+    ];
+    for (speed, brake) in pedals {
         let mut car = Trial::parked(&world, Vec2::new(0.0, -1500.0), 0.0);
         until(&world, &mut car, gas(1.0), |car| car.speed() >= speed * KMH);
         let before = car.yaw();
         let mut worst = 0.0_f32;
         while car.speed() > 3.0 {
-            car.step(&world, &steer(-1.0, 0.6), &mut Vec::new());
+            car.step(&world, &steer(-brake, 0.6), &mut Vec::new());
             let aside = car.velocity().dot(right_of(facing(car.yaw())));
             worst = worst.max(atan2(aside.abs(), car.speed()));
         }
@@ -285,7 +295,8 @@ fn from_side_to_side_it_does_not_swing_out() {
         worst = worst.max(atan2(aside.abs(), car.speed()));
     }
     assert!(worst < 0.12, "{worst} rad sideways");
-    assert!(car.speed() > 80.0 * KMH);
+    // Throwing it about costs speed, more than half the gas gives back.
+    assert!(car.speed() > 60.0 * KMH, "{} km/h", car.speed() / KMH);
 }
 
 #[test]
@@ -293,7 +304,8 @@ fn it_changes_gear_once_and_not_back_and_forth() {
     let world = fixtures::plain();
     let mut car = Trial::parked(&world, Vec2::new(0.0, -1500.0), 0.0);
     let (mut changes, mut before) = (0, car.gear().0);
-    for _ in 0..12 * TICK_RATE {
+    // As long as it takes a real one to get to the end of fourth.
+    for _ in 0..18 * TICK_RATE {
         car.step(&world, &gas(1.0), &mut Vec::new());
         changes += usize::from(car.gear().0 != before);
         before = car.gear().0;
@@ -482,13 +494,22 @@ fn kerbs_and_steps_are_climbed_at_any_pace() {
 #[test]
 fn brake_and_gas_together_burn_on_the_spot_and_swing_round_the_front() {
     let world = fixtures::plain();
-    let both = |steer: f32| Pedals {
-        gas: Axis::clamped(1.0),
-        brake: Axis::clamped(1.0),
-        steer: Axis::clamped(steer),
-        ..Pedals::default()
-    };
-    for (hands, round) in [(0.0, false), (1.0, true), (-1.0, true)] {
+    // With the brake, and with the hand brake too.
+    for (hands, by_hand) in [
+        (0.0, false),
+        (1.0, false),
+        (-1.0, false),
+        (1.0, true),
+        (-1.0, true),
+    ] {
+        let round = hands != 0.0;
+        let both = |steer: f32| Pedals {
+            gas: Axis::clamped(1.0),
+            brake: Axis::clamped(if by_hand { 0.0 } else { 1.0 }),
+            hand_brake: by_hand,
+            steer: Axis::clamped(steer),
+            ..Pedals::default()
+        };
         let mut car = Trial::parked(&world, Vec2::ZERO, 0.0);
         let nose = |car: &Car| car.at() + facing(car.yaw()) * (WHEELBASE / 2.0);
         let front = nose(&car);
@@ -557,7 +578,8 @@ fn a_ramp_taken_askew_makes_it_roll_and_it_comes_to_rest() {
             car.speed() >= speed * KMH
         });
         let coasts = until(&flat, &mut other, gas(0.0), |car| car.speed() < 0.3);
-        let limit = ((coasts + 1.0) * TICK_RATE as f32) as u32;
+        // In the air the engine does not hold it back: that much longer.
+        let limit = ((coasts + 3.0) * TICK_RATE as f32) as u32;
         while since < limit && rest.is_none() {
             since += u32::from(car.at().y > 0.0);
             let fast = car.speed() >= speed * KMH || car.at().y > 0.0;
@@ -693,4 +715,288 @@ fn nothing_goes_through_a_wall_at_top_speed() {
             assert!(nose.x < 10.4 && car.at().x < 10.0, "{nose}");
         }
     }
+}
+
+/// How much faster it goes at every step, in m/s², until something is true.
+fn pulls(
+    world: &World,
+    car: &mut Trial,
+    pedals: Pedals,
+    mut done: impl FnMut(&Car) -> bool,
+) -> Vec<f32> {
+    let mut all = Vec::new();
+    while !done(car) && all.len() < 60 * TICK_RATE as usize {
+        let before = car.speed();
+        car.step(world, &pedals, &mut Vec::new());
+        all.push((car.speed() - before) * TICK_RATE as f32);
+    }
+    all
+}
+
+fn mean(of: &[f32]) -> f32 {
+    of.iter().sum::<f32>() / of.len().max(1) as f32
+}
+
+/// The numbers of the real car it is measured against are in `docs/GUIDA.md`.
+#[test]
+fn it_pushes_as_a_real_one_most_at_the_start_and_less_and_less() {
+    let world = fixtures::plain();
+    let mut car = Trial::parked(&world, Vec2::new(0.0, -1900.0), 0.0);
+    let mut reached = |kmh: f32| until(&world, &mut car, gas(1.0), |car| car.speed() >= kmh * KMH);
+    let fifty = reached(50.0);
+    let eighty = fifty + reached(80.0);
+    let hundred = eighty + reached(100.0);
+    let and_twenty = hundred + reached(120.0);
+    let and_sixty = and_twenty + reached(160.0);
+    assert!((1.4..1.9).contains(&fifty), "0-50 in {fifty} s");
+    assert!((5.0..6.3).contains(&hundred), "0-100 in {hundred} s");
+    let between = and_twenty - eighty;
+    assert!((3.8..5.2).contains(&between), "80-120 in {between} s");
+    assert!((13.0..16.0).contains(&and_sixty), "0-160 in {and_sixty} s");
+    // A change of gear is felt: for a moment nothing pushes.
+    let mut car = Trial::parked(&world, Vec2::new(0.0, -1900.0), 0.0);
+    let all = pulls(&world, &mut car, gas(1.0), |car| car.speed() > 110.0 * KMH);
+    let gaps: Vec<_> = all
+        .chunk_by(|one, other| (*one < 0.5) == (*other < 0.5))
+        .collect();
+    let gaps: Vec<_> = gaps.iter().filter(|gap| gap[0] < 0.5).collect();
+    assert!((2..=3).contains(&gaps.len()), "{} changes", gaps.len());
+    for gap in gaps {
+        assert!((6..16).contains(&gap.len()), "for {} steps", gap.len());
+    }
+}
+
+#[test]
+fn the_brakes_come_in_pulse_and_let_go_at_the_end() {
+    let world = fixtures::plain();
+    let stops = |from: f32, pedal: f32| {
+        let mut car = Trial::parked(&world, Vec2::new(0.0, -1900.0), 0.0);
+        until(&world, &mut car, gas(1.0), |car| car.speed() >= from * KMH);
+        let mut dips = 0.0_f32;
+        let all = pulls(&world, &mut car, gas(-pedal), |car| {
+            dips = dips.min(car.pitch());
+            car.speed() < 0.05
+        });
+        let all: Vec<f32> = all.into_iter().map(|one| -one).collect();
+        (all, dips.to_degrees())
+    };
+    let (all, dips) = stops(100.0, 1.0);
+    let most = all.iter().copied().fold(0.0, f32::max);
+    assert!(all[0] < most * 0.35, "at once {} of {most}", all[0]);
+    let full = all
+        .iter()
+        .position(|one| *one > most * 0.85)
+        .expect("it brakes");
+    assert!((4..15).contains(&full), "whole after {full} steps");
+    // The wheels are kept from locking: it pulses, a little.
+    let steady = &all[full..all.len() - 25];
+    let pulses = steady
+        .windows(2)
+        .filter(|two| (two[0] < mean(steady)) != (two[1] < mean(steady)));
+    assert!(pulses.count() >= 8);
+    let least = steady.iter().copied().fold(f32::MAX, f32::min);
+    assert!(least > most * 0.75, "from {most} to {least}");
+    // The slower, the better the tyres hold; and the last metre is soft.
+    let (long, _) = stops(160.0, 1.0);
+    let part = long.len() / 4;
+    let (fast, slow) = (mean(&long[part / 2..part]), mean(&long[part * 2..part * 3]));
+    assert!(slow > fast * 1.015, "{fast} at first, {slow} later");
+    let last = all[all.len() - 3];
+    assert!(last < most * 0.6, "{last} at the end");
+    assert!((-3.5..-1.5).contains(&dips), "the nose goes down {dips}");
+    // With a trigger as much as one asks.
+    let (half, _) = stops(100.0, 0.4);
+    let (middle, whole) = (half.len() / 2, mean(steady));
+    let part = half[middle] / whole;
+    assert!((0.35..0.65).contains(&part), "{part} of it");
+}
+
+/// The tightest it goes round at a steady speed, and how far its tyres slide
+/// in front and behind.
+fn tightest(speed: f32, tyres: Tyres) -> (f32, f32, f32) {
+    let world = fixtures::plain();
+    let mut car = Trial::parked(&world, Vec2::new(0.0, -1500.0), 0.0);
+    car.car.fit(tyres);
+    until(&world, &mut car, gas(1.0), |car| car.speed() >= speed * KMH);
+    let (mut turned, mut gone, mut front, mut behind) = (0.0, 0.0, 0.0_f32, 0.0_f32);
+    for step in 0..2 * TICK_RATE {
+        let (before, from) = (car.yaw(), car.at());
+        let gas = if car.speed() < speed * KMH { 0.7 } else { 0.2 };
+        car.step(&world, &steer(gas, 1.0), &mut Vec::new());
+        if step > TICK_RATE * 3 / 4 {
+            turned += wrap_angle(before - car.yaw());
+            gone += car.at().distance(from);
+            let aside = car.velocity().dot(right_of(facing(car.yaw())));
+            let swing = turning(&car) * WHEELBASE / 2.0;
+            let angle = |aside: f32| atan2(aside, car.speed());
+            front = front.max((angle(aside + swing) - car.steer).abs());
+            behind = behind.max(angle(aside - swing).abs());
+        }
+    }
+    (gone / turned, front, behind)
+}
+
+#[test]
+fn fast_it_goes_round_as_tight_as_its_tyres_hold() {
+    for tyres in [Tyres::Generous, Tyres::Real] {
+        for speed in [50.0, 80.0, 110.0, 130.0] {
+            let (radius, front, behind) = tightest(speed, tyres);
+            let metres = speed * KMH;
+            let best = metres * metres / (tyres.holds(metres) * HEAVY);
+            assert!(
+                (0.85..1.25).contains(&(radius / best)),
+                "{tyres:?} {speed} km/h: {radius} m, and {best} is the best"
+            );
+            // At the limit the nose goes wide, a little: not the tail.
+            assert!(front > behind, "{tyres:?} {speed}: {front} {behind}");
+            assert!(behind < 0.14, "{tyres:?} {speed}: {behind}");
+        }
+    }
+}
+
+/// A car stands on the wheels of its right side, leaning this much.
+fn leaning(world: &World, degrees: f32) -> Trial {
+    let mut car = Trial::parked(world, Vec2::ZERO, 0.0);
+    let turn = Turn::looking(0.0, 0.0, degrees.to_radians());
+    let foot = turn.out(Vec3::new(TRACK / 2.0 + 0.1, -WEIGHT_AT, 0.0));
+    car.car.mass.turn = turn;
+    car.car.mass.place.y = -foot.y + 0.01;
+    car
+}
+
+#[test]
+fn it_falls_back_on_its_wheels_as_long_as_its_weight_is_over_them() {
+    let world = fixtures::plain();
+    let tips = atan2(TRACK / 2.0, WEIGHT_AT).to_degrees();
+    assert!((60.0..63.0).contains(&tips), "{tips}");
+    for (lean, stands) in [(tips - 20.0, true), (tips - 4.0, true), (tips + 8.0, false)] {
+        let mut car = leaning(&world, lean);
+        drive(&world, &mut car, Pedals::default(), 4.0);
+        assert_eq!(!car.is_over(), stands, "from {lean}: {}", car.roll());
+        let level = if stands { 0.0 } else { 90.0 };
+        assert!(
+            (car.roll().to_degrees() - level).abs() < 6.0,
+            "{}",
+            car.roll()
+        );
+    }
+}
+
+/// Thrown sideways to the north at a speed, over a kerb this high: how far
+/// it leans at the most, in degrees.
+fn sideways(high: f32, speed: f32) -> f32 {
+    let world = if high > 0.0 {
+        fixtures::kerb(0.0, high)
+    } else {
+        fixtures::plain()
+    };
+    let east = core::f32::consts::FRAC_PI_2;
+    let mut car = Trial::parked(&world, Vec2::new(0.0, -1.5), east);
+    car.car.mass.velocity = to_world(Vec2::Y * speed * KMH, 0.0);
+    let (mut rolled, mut most, mut before) = (0.0, 0.0_f32, car.roll());
+    for _ in 0..5 * TICK_RATE {
+        car.step(&world, &Pedals::default(), &mut Vec::new());
+        rolled += wrap_angle(car.roll() - before);
+        before = car.roll();
+        most = most.max(f32::abs(rolled).to_degrees());
+    }
+    most
+}
+
+#[test]
+fn on_the_flat_it_slides_and_a_kerb_turns_it_over() {
+    for speed in [20.0, 50.0, 80.0, 110.0] {
+        let leant = sideways(0.0, speed);
+        assert!(leant < 7.0, "{speed} km/h: it leans {leant} degrees");
+    }
+    for speed in [15.0, 25.0] {
+        let leant = sideways(0.15, speed);
+        assert!(leant < 40.0, "{speed} km/h: {leant} degrees");
+    }
+    for speed in [60.0, 80.0] {
+        let leant = sideways(0.15, speed);
+        assert!(leant > 80.0, "{speed} km/h: {leant} degrees");
+    }
+}
+
+#[test]
+fn while_it_tumbles_nobody_steers_it() {
+    let world = fixtures::plain();
+    let after = |pedals: Pedals| {
+        let mut car = Trial::parked(&world, Vec2::ZERO, 0.0);
+        car.car.mass.turn = Turn::looking(0.0, 0.0, 2.6);
+        car.car.mass.place.y = 1.3;
+        car.car.mass.velocity = Vec3::new(9.0, 0.0, -6.0);
+        drive(&world, &mut car, pedals, 0.7);
+        assert!(car.velocity().length() > 2.0, "it still goes");
+        car.car.mass
+    };
+    let wild = Pedals {
+        steer: Axis::clamped(1.0),
+        ..Pedals::foot(1.0)
+    };
+    assert_eq!(after(Pedals::default()), after(wild));
+}
+
+#[test]
+fn on_any_ground_a_whole_turn_leaves_the_front_wheels_where_they_are() {
+    let mine = |car: &Car| car.at() + facing(car.yaw()) * (WHEELBASE / 2.0);
+    for matter in [
+        Matter::Asphalt,
+        Matter::Paving,
+        Matter::Gravel,
+        Matter::Earth,
+    ] {
+        let world = fixtures::sheet(0.03, matter);
+        for hands in [1.0, -1.0] {
+            let mut car = Trial::parked(&world, Vec2::ZERO, 0.0);
+            let pedals = Pedals {
+                brake: Axis::clamped(1.0),
+                ..steer(1.0, hands)
+            };
+            let (front, middle) = (mine(&car), car.at());
+            let (mut turned, mut far, mut round) = (0.0_f32, 0.0_f32, 0.0_f32);
+            for _ in 0..5 * TICK_RATE {
+                let before = car.yaw();
+                car.step(&world, &pedals, &mut Vec::new());
+                turned += wrap_angle(car.yaw() - before);
+                far = far.max(mine(&car).distance(front));
+                round = round.max(car.at().distance(middle));
+            }
+            assert!(
+                turned.abs() > core::f32::consts::TAU,
+                "{matter:?}: {turned}"
+            );
+            assert!(far < 0.35, "{matter:?}: the front goes {far} m away");
+            // The tail goes all the way round them.
+            assert!((round - WHEELBASE).abs() < 0.35, "{matter:?}: {round}");
+        }
+    }
+}
+
+#[test]
+fn the_speed_it_says_is_the_road_it_makes() {
+    let world = fixtures::plain();
+    let mut car = Trial::parked(&world, Vec2::new(0.0, -1900.0), 0.0);
+    for speed in [30.0, 50.0, 90.0, 130.0, 180.0] {
+        until(&world, &mut car, gas(1.0), |car| car.speed() >= speed * KMH);
+        let (from, mut said, mut made) = (car.at(), 0.0, 0.0);
+        for _ in 0..TICK_RATE {
+            let before = car.at();
+            car.step(&world, &gas(0.3), &mut Vec::new());
+            said += car.speed() / TICK_RATE as f32;
+            made += car.at().distance(before);
+        }
+        let straight = car.at().distance(from);
+        assert!((said / made - 1.0).abs() < 0.01, "{said} {made}");
+        assert!((said / straight - 1.0).abs() < 0.01, "{said} {straight}");
+    }
+    // Wheels that spin on the spot are not speed.
+    let mut car = Trial::parked(&world, Vec2::ZERO, 0.0);
+    let pedals = Pedals {
+        brake: Axis::clamped(1.0),
+        ..gas(1.0)
+    };
+    drive(&world, &mut car, pedals, 2.0);
+    assert!(car.burning() > 0.9 && car.speed().abs() < 0.3);
 }

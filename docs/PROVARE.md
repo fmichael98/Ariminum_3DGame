@@ -65,6 +65,8 @@ Il controller Xbox basta collegarlo, anche a gioco aperto; muove anche i menu. P
 - **Sincronia schermo** accesa è più regolare; spenta risponde un attimo prima.
 - **F3** dice fotogrammi, il più lento degli ultimi tre secondi, quanto lavorano scheda video e processore e quali passaggi costano di più: per una segnalazione, copia tutto.
 
+In Impostazioni, **Tenuta in curva** cambia quanto tengono le gomme: «Generosa» gira quasi il doppio di un'auto vera, «Vera» come una buona auto sull'asfalto asciutto. Si può cambiare anche in pausa, mentre si guida.
+
 Le impostazioni (mouse, campo visivo, volume, grafica) restano salvate in `%APPDATA%\Ariminum\impostazioni.txt`.
 
 Il menu si apre subito; in alto a destra dice quanta città è pronta. GIOCA si può premere anche prima: si entra appena c'è la zona di partenza, e il resto arriva mentre si gioca. Ciò che il gioco calcola della mappa resta in `%LOCALAPPDATA%\Ariminum\pronto` (pochi MB) e vale per le volte dopo: cancellare la cartella non fa danni, si rifà.

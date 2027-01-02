@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use game_domain::body::{Body, Moves};
-use game_domain::car::Pedals;
+use game_domain::car::{Pedals, Tyres};
 use game_domain::drive::{Drive, DriveError};
 use game_domain::event::PLAYER;
 pub use game_domain::event::{Event, MatchEvent, Struck, Who};
@@ -264,6 +264,13 @@ impl Session {
             };
             let (heard, reports) = (&mut Vec::new(), &mut Vec::new());
             me.act(&self.world, &look, Hands::default(), heard, reports);
+        }
+    }
+
+    /// Puts other tyres on the car, if one drives.
+    pub fn fit(&mut self, tyres: Tyres) {
+        if let Game::Drive { drive, .. } = &mut self.game {
+            drive.fit(tyres);
         }
     }
 

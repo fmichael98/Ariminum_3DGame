@@ -1,5 +1,6 @@
 //! Every word the player reads.
 
+use game_app::domain::car::Tyres;
 use game_app::domain::event::{PLAYER, Who};
 use game_app::domain::mind::Level;
 use game_app::domain::range::{Phase, Score};
@@ -115,6 +116,8 @@ pub mod menu {
     pub const VOLUME: &str = "Volume";
     /// The voice of the engine.
     pub const MOTOR: &str = "Suono del motore";
+    /// How the tyres of the car hold in a bend.
+    pub const TYRES: &str = "Tenuta in curva";
     /// Rendering quality.
     pub const QUALITY: &str = "Grafica";
     /// How many pixels are drawn.
@@ -190,6 +193,14 @@ pub fn pixels(pixels: Pixels) -> String {
     match pixels {
         Pixels::Auto => "Automatica".to_owned(),
         Pixels::Part(part) => format!("{part}%"),
+    }
+}
+
+/// How the tyres hold.
+pub fn tyres(tyres: Tyres) -> &'static str {
+    match tyres {
+        Tyres::Generous => "Generosa",
+        Tyres::Real => "Vera",
     }
 }
 

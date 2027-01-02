@@ -63,8 +63,21 @@ impl Plugin for CapturePlugin {
     }
 }
 
+/// Where a script with more than one part is.
+#[derive(Debug, Default, Clone, Copy)]
+struct Phases {
+    time: f32,
+    begun: Option<f32>,
+}
+
 /// Plays the script.
-fn act(config: Res<ClientConfig>, session: Res<Session>, mut asked: ResMut<Asked>) {
+fn act(
+    config: Res<ClientConfig>,
+    session: Res<Session>,
+    frame: Res<Time>,
+    mut asked: ResMut<Asked>,
+    mut phases: Local<Phases>,
+) {
     let Some(plan) = &config.capture else { return };
     let held = &mut asked.held.hands;
     match plan.script {
@@ -98,6 +111,29 @@ fn act(config: Res<ClientConfig>, session: Res<Session>, mut asked: ResMut<Asked
             };
         }
         Script::Crash => asked.held.pedals = Pedals::foot(1.0),
+        Script::Slide => {
+            let fast = session.0.drive().map_or(0.0, |drive| drive.car().speed());
+            phases.time += frame.delta_secs();
+            let time = phases.time;
+            if fast > 14.0 && phases.begun.is_none() {
+                phases.begun = Some(time);
+            }
+            let since = phases.begun.map_or(-1.0, |begun| time - begun);
+            asked.held.pedals = Pedals {
+                steer: Axis::clamped(match since {
+                    ..0.0 => 0.0,
+                    ..0.5 => 1.0,
+                    _ => 0.5,
+                }),
+                hand_brake: (0.0..0.5).contains(&since),
+                ..Pedals::foot(1.0)
+            };
+        }
+        Script::Back => {
+            phases.time += frame.delta_secs();
+            let foot = if phases.time < 4.5 { -0.7 } else { 0.8 };
+            asked.held.pedals = Pedals::foot(foot);
+        }
         Script::Bend => {
             asked.held.pedals = Pedals {
                 steer: Axis::clamped(0.8),
