@@ -1,0 +1,5 @@
+menu-bersagli esce 0 in 58 s
+menu-luoghi esce 0 in 45 s
+mappa-giorno esce 0 in 29 s
+gioco-guida esce 0 in 56 s
+mappa-rimini-larga-da-vicino esce 0 in 40 s
