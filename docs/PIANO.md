@@ -35,7 +35,7 @@ Ognuna è una *milestone* di GitHub.
 | **3. Lo scontro** | armi varie, avversari credibili, obiettivi: una partita da rifare |
 | **4. In rete** | due amici giocano insieme; poi dodici |
 | **5. Altri modi** | zombie a ondate, guardie e ladri, ciò che verrà |
-| **6. La città che risponde** | panchine, vasi e vetri che si rompono. Aspetta la mappa |
+| **6. La città che risponde** | panchine, lampioni, vasi e vetri che si spostano, si piegano, si rompono ([`OGGETTI.md`](OGGETTI.md)). Restano le vetrine dei negozi |
 
 Le tappe 1, 2 e 3 procedono insieme e toccano parti diverse: è lì che un
 collaboratore nuovo parte più in fretta. La 4 comincia quando le regole della 3
@@ -65,6 +65,7 @@ finito. Due issue di aree diverse vanno avanti insieme senza parlarsi.
 | `guida` | `car`, `drive`, `streets` | `car`, `chase`, `dash`, `engine`, `pad`; `assets/veicoli`, `scripts/auto.py` |
 | `grafica` | — | `city`, `night`, `canvas`, `costs`, `loading`; `assets/shaders` |
 | `interfaccia` | `app`: `settings`, `chart` | `menu`, `hud`, `board`, `minimap`, `look`, `text` |
+| `oggetti` | `things`, `around/loose`, `around/solids/things` | `street`; `crates/map`: `things`, `panes` |
 | `suono` | — | `sound`; `assets/suoni` |
 | `rete` | `app`: `session`, porte nuove | un crate nuovo |
 | `mappa` | `crates/map` | `SEGNALAZIONI-MAPPA.md` |

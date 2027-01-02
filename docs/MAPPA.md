@@ -36,6 +36,15 @@ gh release create mappa-<commit> rimini-mappa.zip rimini-mappa.zip.sha256 \
 
 e si scrive il commit in `mappa-commit.txt`.
 
+## Gli oggetti, uno per uno
+
+Dalla mappa del 2/1/2027 il pacchetto può avere `oggetti.glb` e `oggetti.json`
+(`docs/PACCHETTO.md` della mappa, ADR 0033 di quella repo). Se ci sono tutti e
+due, le mesh di `citta.glb` con `extras.oggetti` si saltano e gli oggetti si
+muovono ([`OGGETTI.md`](OGGETTI.md)); se ne manca uno, tutto resta com'era.
+Un tipo che non si conosce ancora si disegna e si comporta secondo la sua posa;
+un modello in un file che non si conosce si lascia fuori.
+
 ## Regole
 
 - La repo della mappa è in **sola lettura**: niente commit, push o flussi.

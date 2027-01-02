@@ -59,6 +59,12 @@ Il controller Xbox basta collegarlo, anche a gioco aperto; muove anche i menu. P
 | M | View | la mappa grande, finché si tiene |
 | Esc | Menu | pausa |
 
+### La città che risponde
+
+Con una mappa che ha gli oggetti uno per uno (dal 2/1/2027) sedie, tavolini, cassonetti, cartelli, lampioni, vasi e
+ombrelloni si spostano, si piegano o si rompono, in auto, a piedi e con i colpi. A che velocità cede ognuno:
+`docs/OGGETTI.md` nella repo del gioco. Con una mappa più vecchia stanno fermi.
+
 ### Se è lento, o va a scatti
 
 - **Risoluzione: Automatica** disegna meno pixel quando la scheda video non ce la fa e li rimette quando può; le scritte restano nitide. Si può anche fissare.
@@ -87,4 +93,5 @@ In alto a sinistra, girata come si guarda. L'arancione sei tu; azzurri i compagn
 - Se gli avversari sono troppo bravi o troppo scarsi: uno solo «facile» mette circa 15 secondi ad abbattere chi sta fermo allo scoperto, uno «normale» 5, uno «difficile» 2.
 - Se gli spari e i passi suonano bene: qui nessuno li ha ancora ascoltati.
 - Come si guida: una rampa presa forte (deve fare un salto solo), i marciapiedi, una frenata da 100, la sgommata, l'auto sul tetto. Se pesa troppo o troppo poco, se sterza o frena come ci si aspetta. Se il controller vibra e risponde: qui non ce n'è uno.
+- Gli oggetti: se l'auto perde troppa o troppa poca velocità contro lampioni, cassonetti e vasi; se cadono in modo credibile; se i suoni degli urti sono giusti, perché qui nessuno li ha ascoltati; se con tanti oggetti in giro il gioco rallenta (F3).
 - Dove ci si incastra, o dove si incastra un avversario: F3 dà est e nord, bastano quelli.
