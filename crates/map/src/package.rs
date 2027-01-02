@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use game_app::kept;
-use game_app::ports::{City, CitySource, Glimpse, Origin, SourceError, Stage};
+use game_app::ports::{City, CitySource, Glimpse, Origin, SourceError, Stage, Version};
 use game_app::scenery::{Lamp, Placed, Scenery, Surface};
 use game_domain::solid::{Block, Solid};
 use game_domain::things::Things;
@@ -13,6 +13,7 @@ use glam::Quat;
 use serde::Deserialize;
 
 use crate::glb::{self, Glb, GlbError, Pictures};
+use crate::patterns::Patterns;
 use crate::places::{self, Places};
 use crate::things::{self, Stock};
 use crate::walk::{self, Rows, WalkError};
@@ -25,6 +26,8 @@ pub const FORMAT: u32 = 1;
 const SHEET: &str = "pacchetto.json";
 const PLACES: &str = "luoghi.json";
 const CITY: &str = "citta.glb";
+/// Younger than the format, and not in any package yet.
+const PATTERNS: &str = "ripetizioni.json";
 /// Where the far crowns take over, when the package does not say.
 const FAR_FROM: f32 = 80.0;
 
@@ -70,6 +73,9 @@ struct Sheet {
     commit: String,
     #[serde(default)]
     data: String,
+    /// Younger than the format: the branch it was made from.
+    #[serde(default)]
+    ramo: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -115,8 +121,11 @@ impl Package {
             places: told.places,
             start: told.start,
             origin: Origin {
-                commit: sheet.commit,
-                date: sheet.data,
+                version: Version {
+                    branch: sheet.ramo.unwrap_or_default(),
+                    commit: sheet.commit,
+                    date: sheet.data,
+                },
                 credits,
             },
         })
@@ -205,6 +214,16 @@ impl Package {
         things::read(&text, &drawn, surfaces).ok()
     }
 
+    /// How the surfaces are kept from repeating: as the package says, if it
+    /// does and we understand it, or as the game knows from the rule of the
+    /// map. A city whose pictures come back is still a city.
+    fn patterns(&self) -> Result<Patterns, PackageError> {
+        let told = self.file(PATTERNS).ok();
+        let told = told.and_then(|text| Patterns::read(&text).ok());
+        told.map_or_else(Patterns::known, Ok)
+            .map_err(table(PATTERNS))
+    }
+
     /// The city to be seen, and what of it stops a shot.
     fn drawn(
         &self,
@@ -232,6 +251,10 @@ impl Package {
         let mut surfaces = city.surfaces();
         let gallery = city.pictures(&surfaces).map_err(fault(CITY))?;
         let stock = self.things(&mut surfaces);
+        let patterns = self.patterns()?;
+        for surface in &mut surfaces {
+            surface.weave = patterns.of(&surface.name);
+        }
         let mut pieces = city.pieces(stock.is_none()).map_err(fault(CITY))?;
         let mut stock = stock.unwrap_or_default();
         let (crowns, trees) = glb::crowns(&city, far.as_ref()).map_err(fault(CITY))?;

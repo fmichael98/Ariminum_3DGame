@@ -468,7 +468,7 @@ fn places(arenas: Option<&Arenas>) -> &[String] {
 fn lay(
     page: Res<Page>,
     fonts: Res<Fonts>,
-    origin: Option<Res<MapOrigin>>,
+    (origin, config): (Option<Res<MapOrigin>>, Res<ClientConfig>),
     chart: Option<Res<Sheet>>,
     mut papers: ResMut<Assets<Paper>>,
     sheets: Query<Entity, With<Leaf>>,
@@ -523,9 +523,9 @@ fn lay(
             ..default()
         });
         if *page == Page::Credits
-            && let Some(origin) = origin
+            && let Some(origin) = &origin
         {
-            credits(sheet, &fonts, &origin);
+            credits(sheet, &fonts, origin);
         }
         for item in page.items() {
             line(sheet, &fonts, *item);
@@ -557,6 +557,17 @@ fn lay(
             },
         ));
     }
+    let map = origin.as_ref().map(|origin| &origin.0.version);
+    let versions = text::versions(map, &config.version);
+    sheet.with_child((
+        written(&fonts.body, 18.0, palette::DUST, &versions),
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(120),
+            top: px(36),
+            ..default()
+        },
+    ));
     sheet.with_children(|sheet| foot(sheet, &fonts));
 }
 
@@ -718,11 +729,6 @@ fn first_part(credits: &str) -> &str {
 }
 
 fn credits(sheet: &mut ChildSpawnerCommands<'_>, fonts: &Fonts, origin: &MapOrigin) {
-    let map = format!(
-        "Mappa: fmichael98/Rimini3D {} · {}",
-        origin.0.commit, origin.0.date
-    );
-    sheet.spawn(written(&fonts.body, 17.0, palette::AMBER, &map));
     for words in [&plain(first_part(&origin.0.credits)), text::OUR_CREDITS] {
         sheet.spawn((
             written(&fonts.body, 15.0, palette::CHALK, words),

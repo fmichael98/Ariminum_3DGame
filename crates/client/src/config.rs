@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use bevy::prelude::Resource;
+use game_app::ports::Version;
 pub use game_app::settings::{Hour, Play, Quality, Settings};
 
 /// Where the game is shown.
@@ -30,6 +31,9 @@ pub struct Viewpoint {
     pub bearing: f32,
     /// Degrees looking up (+) or down (−).
     pub pitch: f32,
+    /// Only for pictures: the eyes stay still this many metres over the
+    /// ground, with nothing in the hands and nothing written.
+    pub above: Option<f32>,
 }
 
 /// Pictures taken without a person: the game draws a fixed number of frames
@@ -103,6 +107,8 @@ pub struct ClientConfig {
     pub assets_dir: PathBuf,
     /// Window or full screen.
     pub window: WindowChoice,
+    /// Which version of the game this is.
+    pub version: Version,
     /// What the player chose the last time, or on the command line.
     pub settings: Settings,
     /// Start playing at once, without the menu.

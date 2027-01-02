@@ -9,6 +9,7 @@
 //! * [`loading`] — the title page, and the threads that prepare the city
 //!   behind the menu; [`start`] — when one can begin to play;
 //! * [`city`] — meshes, materials and trees handed to the renderer;
+//!   [`weave`] — surfaces whose pictures are not seen to come back;
 //! * [`menu`] — the pages one chooses from;
 //! * [`canvas`] — how many pixels are drawn; [`costs`] — what they cost;
 //! * [`scene`] — the camera; [`night`] — sky, sun or moon, lamps: the hour;
@@ -25,7 +26,8 @@
 //! * [`hud`] and [`board`] — what is written over the city, always and in a
 //!   match; [`text`] — every word of it;
 //! * [`look`] — fonts and colours;
-//! * [`capture`] — pictures taken without a person.
+//! * [`capture`] — pictures taken without a person; [`swatch`] — pieces of
+//!   surfaces alone, to measure them.
 
 // Bevy systems take their parameters by value and have many of them.
 #![allow(
@@ -63,8 +65,10 @@ pub mod sound;
 pub mod spyglass;
 pub mod start;
 pub mod street;
+pub mod swatch;
 pub mod targets;
 pub mod text;
+pub mod weave;
 
 use bevy::asset::AssetPlugin;
 use bevy::prelude::*;
@@ -128,7 +132,7 @@ pub fn run(
         .add_systems(Last, costs::end)
         .add_plugins((
             flow::FlowPlugin,
-            (scene::ScenePlugin, canvas::CanvasPlugin),
+            (scene::ScenePlugin, canvas::CanvasPlugin, weave::WeavePlugin),
             (night::NightPlugin, street::StreetPlugin),
             (loading::LoadingPlugin, start::StartPlugin),
             (
