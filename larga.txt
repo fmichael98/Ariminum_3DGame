@@ -1,0 +1,14 @@
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running tests/package.rs (target/release/build/game-map/241bd14d3bfc199d/out/package-241bd14d3bfc199d)
+
+running 1 test
+Piazza Tre Martiri: 5 squares to begin with, 5.9 ms
+Arco d'Augusto: 5 squares to begin with, 0.7 ms
+Ponte di Tiberio: 4 squares to begin with, 0.6 ms
+a step: 5057 times, 0.259 ms, one in a hundred 0.48, the slowest 0.59
+a step that brings a square: 340 times, 0.398 ms, one in a hundred 0.96, the slowest 1.04
+at most 23 squares, 19351 triangles of 15553455
+test a_car_holds_little_of_the_real_city ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 4.68s
+

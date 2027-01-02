@@ -1,0 +1,318 @@
+    Updating crates.io index
+   Compiling num-traits v0.2.19
+   Compiling serde_core v1.0.230
+   Compiling bytemuck v1.25.2
+   Compiling byteorder v1.5.1
+   Compiling wide v1.8.0
+   Compiling hash32 v0.3.1
+   Compiling bitflags v2.13.3
+   Compiling simd-adler32 v0.3.10
+   Compiling heapless v0.8.0
+   Compiling approx v0.5.1
+   Compiling num-complex v0.4.6
+   Compiling num-integer v0.1.47
+   Compiling num-rational v0.4.2
+   Compiling glam v0.33.12
+   Compiling zmij v1.0.23
+   Compiling crc32fast v1.5.6
+   Compiling adler2 v2.0.1
+   Compiling indexmap v2.15.0
+   Compiling rstar v0.13.1
+   Compiling ordered-float v5.5.1
+   Compiling serde v1.0.230
+   Compiling serde_json v1.0.158
+   Compiling miniz_oxide v0.9.1
+   Compiling serde_derive v1.0.230
+   Compiling memchr v2.8.4
+   Compiling inflections v1.1.1
+   Compiling itoa v1.0.19
+   Compiling gltf-derive v1.4.1
+   Compiling flate2 v1.2.0
+   Compiling miniz_oxide v0.8.9
+   Compiling fdeflate v0.3.7
+   Compiling pxfm v0.2.5
+   Compiling zune-core v0.5.6
+   Compiling zune-jpeg v0.5.19
+   Compiling simba v0.10.2
+   Compiling moxcms v0.8.2
+   Compiling png v0.18.1
+   Compiling nalgebra v0.35.0
+   Compiling gltf-json v1.4.1
+   Compiling lazy_static v1.5.1
+   Compiling byteorder-lite v0.1.0
+   Compiling image v0.25.10
+   Compiling glamx v0.3.1
+   Compiling parry3d v0.31.1
+   Compiling rapier3d v0.36.1
+   Compiling gltf v1.4.1
+   Compiling game-domain v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/domain)
+   Compiling game-app v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/app)
+   Compiling game-map v0.1.0 (/home/runner/work/Ariminum_3DGame/Ariminum_3DGame/crates/map)
+    Finished `release` profile [optimized] target(s) in 56.22s
+     Running tests/package.rs (target/release/build/game-map/241bd14d3bfc199d/out/package-241bd14d3bfc199d)
+
+running 3 tests
+test cars_brake_straight_in_the_real_city ... 1272 times, 8 left out, at worst 0.034 rad
+ok
+test cars_go_around_the_real_city ...   stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+Piazza Cavour: from [-133, -27], 67 m in a minute, 12 hits, stuck 11 times
+  stuck at [-149.6, 103.4], touching true, 4 wheels down, roll 0.01, pitch 0.04
+  stuck at [-245.5, 45.8], touching true, 4 wheels down, roll -0.15, pitch 0.03
+Piazza Tre Martiri: from [69, -167], 516 m in a minute, 4 hits, stuck 2 times
+Piazza Malatesta: from [-256, -38], 695 m in a minute, 0 hits, stuck 0 times
+Piazza dei Sogni: from [-268, -88], 696 m in a minute, 0 hits, stuck 0 times
+Piazza Don Oreste Benzi: from [537, 284], 683 m in a minute, 0 hits, stuck 0 times
+  stuck at [-725.5, 655.0], touching true, 4 wheels down, roll -0.01, pitch 0.02
+Piazzetta Sergio Zavoli: from [-361, 392], 645 m in a minute, 1 hits, stuck 1 times
+Piazzetta Plebiscito: from [290, 144], 683 m in a minute, 1 hits, stuck 0 times
+  stuck at [-252.4, 249.5], touching true, 4 wheels down, roll 0.10, pitch 0.03
+  stuck at [-61.4, 371.8], touching true, 3 wheels down, roll 0.04, pitch 0.05
+  stuck at [-105.7, 321.1], touching true, 4 wheels down, roll 0.00, pitch 0.03
+Piazzetta Ducale: from [-117, 311], 467 m in a minute, 4 hits, stuck 3 times
+  stuck at [-253.0, -420.0], touching true, 3 wheels down, roll -0.03, pitch 0.01
+Piazza Giuseppe Mazzini: from [-269, -424], 626 m in a minute, 2 hits, stuck 1 times
+Piazzale Guido Nozzoli: from [265, -699], 658 m in a minute, 0 hits, stuck 0 times
+  stuck at [385.3, -236.2], touching true, 4 wheels down, roll -0.00, pitch 0.03
+  stuck at [318.4, -275.6], touching true, 4 wheels down, roll -0.03, pitch -0.00
+  stuck at [255.2, -209.5], touching true, 4 wheels down, roll 0.02, pitch 0.01
+Piazzetta Demos Bonini: from [290, -21], 462 m in a minute, 5 hits, stuck 3 times
+  stuck at [76.3, 128.6], touching true, 3 wheels down, roll 0.09, pitch 0.06
+  stuck at [74.8, 130.2], touching true, 3 wheels down, roll 0.09, pitch 0.05
+  stuck at [-95.6, 38.6], touching true, 4 wheels down, roll 0.01, pitch 0.03
+  stuck at [-149.5, 103.4], touching true, 4 wheels down, roll 0.01, pitch 0.04
+Piazzetta Università: from [96, 119], 449 m in a minute, 5 hits, stuck 4 times
+Rotonda Igino Righetti: from [299, 160], 696 m in a minute, 0 hits, stuck 0 times
+  stuck at [-59.2, -73.2], touching true, 4 wheels down, roll -0.03, pitch 0.01
+  stuck at [121.2, 70.5], touching true, 4 wheels down, roll -0.01, pitch 0.06
+  stuck at [-26.8, -48.7], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-26.5, -49.0], touching true, 4 wheels down, roll -0.00, pitch 0.02
+Piazzetta Gregorio Da Rimini: from [-75, -53], 444 m in a minute, 6 hits, stuck 4 times
+  stuck at [904.9, -620.0], touching true, 3 wheels down, roll -0.05, pitch 0.02
+  stuck at [816.8, -731.1], touching true, 4 wheels down, roll 0.07, pitch 0.01
+Via Mario Damerini: from [916, -612], 545 m in a minute, 2 hits, stuck 2 times
+  stuck at [-282.2, 515.7], touching true, 4 wheels down, roll 0.00, pitch 0.03
+  stuck at [-313.8, 470.0], touching true, 4 wheels down, roll -0.01, pitch 0.04
+  stuck at [-362.3, 542.9], touching true, 4 wheels down, roll -0.01, pitch 0.01
+  stuck at [-364.3, 544.4], touching true, 4 wheels down, roll -0.01, pitch 0.01
+  stuck at [-364.3, 544.4], touching true, 4 wheels down, roll -0.01, pitch 0.01
+  stuck at [-364.3, 544.4], touching true, 4 wheels down, roll -0.01, pitch 0.01
+  stuck at [-364.3, 544.4], touching true, 4 wheels down, roll -0.01, pitch 0.01
+  stuck at [-364.3, 544.4], touching true, 4 wheels down, roll -0.01, pitch 0.01
+  stuck at [-364.3, 544.4], touching true, 4 wheels down, roll -0.01, pitch 0.01
+Piazzetta Gabena: from [-302, 501], 186 m in a minute, 11 hits, stuck 9 times
+  stuck at [-292.1, 213.7], touching true, 4 wheels down, roll -0.01, pitch 0.02
+Piazzetta Sferisterio: from [-303, 66], 631 m in a minute, 1 hits, stuck 1 times
+  stuck at [594.3, -225.7], touching true, 4 wheels down, roll -0.04, pitch 0.03
+  stuck at [594.5, -225.8], touching true, 4 wheels down, roll -0.04, pitch 0.03
+  stuck at [594.5, -225.8], touching true, 4 wheels down, roll -0.04, pitch 0.03
+  stuck at [594.5, -225.8], touching true, 4 wheels down, roll -0.04, pitch 0.03
+  stuck at [594.5, -225.8], touching true, 4 wheels down, roll -0.04, pitch 0.03
+  stuck at [594.5, -225.8], touching true, 4 wheels down, roll -0.04, pitch 0.03
+  stuck at [594.5, -225.8], touching true, 4 wheels down, roll -0.04, pitch 0.03
+Anfiteatro Romano: from [662, -32], 277 m in a minute, 8 hits, stuck 7 times
+  stuck at [304.9, -446.7], touching true, 4 wheels down, roll -0.01, pitch 0.02
+Arco d'Augusto: from [312, -446], 619 m in a minute, 1 hits, stuck 1 times
+  stuck at [-139.0, 302.2], touching true, 4 wheels down, roll -0.01, pitch 0.02
+  stuck at [-252.4, 249.5], touching true, 4 wheels down, roll 0.10, pitch 0.03
+Biblioteca Civica Gambalunga: from [38, 68], 536 m in a minute, 4 hits, stuck 2 times
+  stuck at [-175.5, -52.1], touching true, 4 wheels down, roll -0.03, pitch 0.08
+Castel Sismondo: from [-304, -175], 609 m in a minute, 2 hits, stuck 1 times
+  stuck at [-128.0, 80.7], touching true, 4 wheels down, roll -0.01, pitch -0.03
+  stuck at [-127.8, 80.2], touching true, 3 wheels down, roll -0.03, pitch -0.00
+  stuck at [-127.8, 80.2], touching true, 3 wheels down, roll -0.03, pitch -0.00
+  stuck at [-127.8, 80.2], touching true, 3 wheels down, roll -0.03, pitch -0.00
+  stuck at [-127.8, 80.2], touching true, 3 wheels down, roll -0.03, pitch -0.00
+  stuck at [-127.8, 80.2], touching true, 3 wheels down, roll -0.03, pitch -0.00
+  stuck at [-127.8, 80.2], touching true, 3 wheels down, roll -0.03, pitch -0.00
+  stuck at [-127.8, 80.2], touching true, 3 wheels down, roll -0.03, pitch -0.00
+  stuck at [-127.8, 80.2], touching true, 3 wheels down, roll -0.03, pitch -0.00
+Domus del chirurgo: from [-13, 184], 175 m in a minute, 10 hits, stuck 9 times
+  stuck at [-138.5, -33.1], touching true, 4 wheels down, roll 0.00, pitch 0.03
+  stuck at [-140.2, -35.1], touching true, 3 wheels down, roll -0.02, pitch 0.05
+  stuck at [-140.2, -35.1], touching true, 3 wheels down, roll -0.02, pitch 0.05
+  stuck at [-140.2, -35.1], touching true, 3 wheels down, roll -0.02, pitch 0.05
+  stuck at [-140.2, -35.1], touching true, 3 wheels down, roll -0.02, pitch 0.05
+  stuck at [-140.2, -35.1], touching true, 3 wheels down, roll -0.02, pitch 0.05
+  stuck at [-140.2, -35.1], touching true, 3 wheels down, roll -0.02, pitch 0.05
+  stuck at [-140.2, -35.1], touching true, 3 wheels down, roll -0.02, pitch 0.05
+  stuck at [-140.2, -35.1], touching true, 3 wheels down, roll -0.02, pitch 0.05
+  stuck at [-140.2, -35.1], touching true, 3 wheels down, roll -0.02, pitch 0.05
+  stuck at [-140.2, -35.1], touching true, 3 wheels down, roll -0.02, pitch 0.05
+Fontana della Pigna: from [-131, -30], 46 m in a minute, 13 hits, stuck 11 times
+  stuck at [-166.3, -54.5], touching true, 4 wheels down, roll -0.00, pitch 0.03
+Palazzo del Podestà: from [-170, -59], 537 m in a minute, 3 hits, stuck 1 times
+  stuck at [-153.6, 15.5], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-153.7, 15.5], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-153.7, 15.5], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-153.7, 15.5], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-153.7, 15.5], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-153.7, 15.5], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-153.7, 15.5], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-153.7, 15.5], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-153.7, 15.5], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-153.7, 15.5], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-153.7, 15.5], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-153.7, 15.5], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-153.7, 15.5], touching true, 4 wheels down, roll 0.01, pitch 0.02
+Palazzo dell'Arengo: from [-151, 12], 16 m in a minute, 13 hits, stuck 13 times
+Ponte di Tiberio: from [-292, 262], 695 m in a minute, 0 hits, stuck 0 times
+  stuck at [-198.7, -381.4], touching true, 4 wheels down, roll -0.01, pitch 0.01
+  stuck at [-198.6, -381.8], touching true, 4 wheels down, roll -0.00, pitch 0.01
+  stuck at [-198.6, -381.8], touching true, 4 wheels down, roll -0.00, pitch 0.01
+  stuck at [-198.6, -381.8], touching true, 4 wheels down, roll -0.00, pitch 0.01
+  stuck at [-198.6, -381.8], touching true, 4 wheels down, roll -0.00, pitch 0.01
+  stuck at [-198.6, -381.8], touching true, 4 wheels down, roll -0.00, pitch 0.01
+  stuck at [-198.6, -381.8], touching true, 4 wheels down, roll -0.00, pitch 0.01
+  stuck at [-198.6, -381.8], touching true, 4 wheels down, roll -0.00, pitch 0.01
+  stuck at [-198.6, -381.8], touching true, 4 wheels down, roll -0.00, pitch 0.01
+  stuck at [-198.6, -381.8], touching true, 4 wheels down, roll -0.00, pitch 0.01
+  stuck at [-198.6, -381.8], touching true, 4 wheels down, roll -0.00, pitch 0.01
+Porta Montanara: from [-193, -379], 34 m in a minute, 12 hits, stuck 11 times
+  stuck at [-149.6, 103.3], touching true, 4 wheels down, roll 0.02, pitch 0.04
+  stuck at [-172.0, 49.2], touching true, 4 wheels down, roll -0.01, pitch 0.02
+Tempietto di Sant'Antonio: from [122, -206], 561 m in a minute, 3 hits, stuck 2 times
+Torre dell'Orologio: from [57, -151], 702 m in a minute, 0 hits, stuck 0 times
+  stuck at [-277.2, -765.1], touching true, 4 wheels down, roll -0.01, pitch 0.02
+150° Anniversario di costituzione del Corpo degli Alpini: from [126, -619], 637 m in a minute, 1 hits, stuck 1 times
+  stuck at [-135.1, -24.1], touching true, 4 wheels down, roll 0.01, pitch 0.01
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+  stuck at [-136.7, -22.8], touching true, 4 wheels down, roll -0.00, pitch 0.02
+Antica Pescheria: from [-107, -59], 101 m in a minute, 11 hits, stuck 10 times
+Gloria Al Caduti Per La Liberta: from [41, -108], 699 m in a minute, 0 hits, stuck 0 times
+  stuck at [-149.5, 103.2], touching true, 4 wheels down, roll 0.02, pitch 0.04
+  stuck at [-172.0, 49.2], touching true, 4 wheels down, roll -0.01, pitch 0.03
+Monumento a Paolo V: from [-78, 18], 537 m in a minute, 3 hits, stuck 2 times
+Palazzo Ex Aquila d'oro: from [-154, 62], 660 m in a minute, 1 hits, stuck 0 times
+  stuck at [-185.2, 84.3], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-56.2, 180.2], touching true, 2 wheels down, roll 0.09, pitch 0.00
+  stuck at [-112.7, 137.4], touching true, 4 wheels down, roll -0.02, pitch 0.02
+  stuck at [-56.2, 180.2], touching true, 2 wheels down, roll 0.09, pitch 0.02
+Palazzo Garampi: from [-127, 44], 433 m in a minute, 3 hits, stuck 4 times
+Palazzo Lettimi: from [112, -1], 669 m in a minute, 1 hits, stuck 0 times
+  stuck at [-376.6, 387.1], touching true, 4 wheels down, roll 0.01, pitch 0.02
+Piazza Sull'acqua: from [-456, 348], 572 m in a minute, 2 hits, stuck 1 times
+Porta Galliana: from [-83, 405], 697 m in a minute, 0 hits, stuck 0 times
+  stuck at [-683.6, 761.6], touching true, 4 wheels down, roll -0.04, pitch 0.03
+Chiesa San Giuliano Martire: from [-372, 498], 616 m in a minute, 2 hits, stuck 1 times
+  stuck at [-288.5, 76.3], touching true, 3 wheels down, roll -0.07, pitch 0.02
+Chiesa di San Bernardino: from [33, -302], 628 m in a minute, 1 hits, stuck 1 times
+  stuck at [-152.0, 112.4], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-55.9, 184.1], touching true, 4 wheels down, roll 0.04, pitch 0.01
+  stuck at [-112.7, 137.4], touching true, 4 wheels down, roll -0.02, pitch 0.02
+  stuck at [-56.2, 180.2], touching true, 3 wheels down, roll 0.07, pitch 0.02
+Chiesa di Santa Maria dei Servi: from [-213, 188], 431 m in a minute, 5 hits, stuck 4 times
+  stuck at [-95.6, 38.6], touching true, 4 wheels down, roll 0.01, pitch 0.03
+  stuck at [-149.5, 103.4], touching true, 4 wheels down, roll 0.01, pitch 0.04
+San Francesco Saverio: from [-11, 257], 557 m in a minute, 3 hits, stuck 2 times
+  stuck at [-530.3, -459.4], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-640.8, -446.2], touching true, 4 wheels down, roll 0.00, pitch 0.02
+  stuck at [-629.1, -448.7], touching true, 3 wheels down, roll 0.10, pitch 0.06
+San Gaudenzo: from [-281, -429], 471 m in a minute, 5 hits, stuck 3 times
+San Nicolò: from [159, 500], 697 m in a minute, 0 hits, stuck 0 times
+  stuck at [167.6, -292.6], touching true, 4 wheels down, roll -0.03, pitch -0.00
+  stuck at [-149.5, 103.3], touching true, 4 wheels down, roll 0.01, pitch 0.04
+Santa Croce nuova: from [195, -244], 570 m in a minute, 3 hits, stuck 2 times
+  stuck at [224.6, -506.8], touching true, 4 wheels down, roll 0.02, pitch 0.00
+  stuck at [228.2, -510.5], touching true, 3 wheels down, roll 0.11, pitch -0.01
+Santuario della Madonna della Misericordia in Santa Chiara: from [164, -455], 383 m in a minute, 3 hits, stuck 2 times
+  stuck at [-139.0, 302.2], touching true, 4 wheels down, roll -0.01, pitch 0.02
+Tempio Malatestiano: from [208, -153], 600 m in a minute, 3 hits, stuck 1 times
+Ex Chiesa di San Girolamo: from [348, 65], 702 m in a minute, 0 hits, stuck 0 times
+Oratorio di San Giovannino: from [331, 38], 674 m in a minute, 1 hits, stuck 0 times
+  stuck at [-194.0, -383.3], touching true, 4 wheels down, roll -0.00, pitch 0.01
+  stuck at [-198.6, -381.8], touching true, 4 wheels down, roll -0.00, pitch 0.01
+  stuck at [-198.6, -381.8], touching true, 4 wheels down, roll -0.00, pitch 0.01
+  stuck at [-198.6, -381.8], touching true, 4 wheels down, roll -0.00, pitch 0.01
+  stuck at [-198.6, -381.8], touching true, 4 wheels down, roll -0.00, pitch 0.01
+San Francesco di Paola: from [111, -145], 400 m in a minute, 6 hits, stuck 5 times
+  stuck at [829.9, -656.6], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [829.8, -656.7], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [829.8, -656.7], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [829.8, -656.7], touching true, 4 wheels down, roll 0.01, pitch 0.02
+Parco Alcide Cervi: from [537, -365], 440 m in a minute, 5 hits, stuck 4 times
+Parco Maria Callas: from [869, -49], 642 m in a minute, 1 hits, stuck 0 times
+Stazione di Rimini: from [471, 332], 695 m in a minute, 0 hits, stuck 0 times
+  stuck at [-86.4, -489.8], touching true, 4 wheels down, roll 0.02, pitch 0.01
+Teatro Amintore Galli: from [-247, -25], 625 m in a minute, 2 hits, stuck 1 times
+  stuck at [-86.4, -489.8], touching true, 4 wheels down, roll 0.02, pitch 0.01
+Bosco dei Nomi: from [-229, -138], 630 m in a minute, 2 hits, stuck 1 times
+Giardini Don Luigi Sturzo: from [-184, 639], 680 m in a minute, 0 hits, stuck 0 times
+  stuck at [-442.9, -681.9], touching true, 4 wheels down, roll -0.00, pitch 0.02
+Giardini Milite Ignoto: from [-470, -716], 627 m in a minute, 1 hits, stuck 1 times
+  stuck at [370.6, 427.3], touching true, 4 wheels down, roll 0.02, pitch 0.02
+  stuck at [418.7, 382.0], touching true, 4 wheels down, roll 0.01, pitch 0.00
+Giardini Silver Sirotti: from [344, 454], 549 m in a minute, 2 hits, stuck 2 times
+Giardini Vittime delle Foibe: from [523, 522], 694 m in a minute, 0 hits, stuck 0 times
+  stuck at [-577.5, -155.1], touching true, 4 wheels down, roll 0.00, pitch 0.01
+  stuck at [-614.7, -68.2], touching true, 4 wheels down, roll -0.01, pitch 0.01
+Giardino Marco Pannella: from [-453, -136], 562 m in a minute, 2 hits, stuck 2 times
+  stuck at [-292.1, 213.7], touching true, 4 wheels down, roll -0.00, pitch 0.02
+Giardino Rosa Parks: from [-281, 167], 628 m in a minute, 1 hits, stuck 1 times
+  stuck at [-557.4, 127.9], touching true, 4 wheels down, roll 0.08, pitch 0.01
+  stuck at [-531.5, -12.1], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-531.4, -12.0], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-531.4, -12.0], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-531.4, -12.0], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-531.4, -12.0], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-531.4, -12.0], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-531.4, -12.0], touching true, 4 wheels down, roll 0.01, pitch 0.02
+  stuck at [-531.4, -12.0], touching true, 4 wheels down, roll 0.01, pitch 0.02
+Giardino dei Giusti: from [-536, 156], 203 m in a minute, 10 hits, stuck 9 times
+Parco 25 Aprile: no street
+Parco Fabbri: from [112, -747], 514 m in a minute, 0 hits, stuck 0 times
+Parco Olga Bondi: from [250, -524], 671 m in a minute, 0 hits, stuck 0 times
+  stuck at [-83.0, 11.1], touching true, 4 wheels down, roll 0.00, pitch 0.01
+  stuck at [-149.5, 103.2], touching true, 4 wheels down, roll 0.02, pitch 0.04
+  stuck at [-172.0, 49.2], touching true, 4 wheels down, roll -0.01, pitch 0.03
+Piazza Luigi Ferrari: from [64, 130], 497 m in a minute, 3 hits, stuck 3 times
+  stuck at [-653.8, 398.4], touching true, 4 wheels down, roll -0.04, pitch 0.08
+Piazzale Francesco Vannoni: from [-552, 614], 623 m in a minute, 0 hits, stuck 1 times
+  stuck at [35.5, -110.9], touching true, 4 wheels down, roll -0.03, pitch 0.02
+UniBo Rimini - Aule Teatini: from [190, 15], 640 m in a minute, 2 hits, stuck 1 times
+  stuck at [133.6, 20.5], touching true, 3 wheels down, roll -0.03, pitch 0.06
+  stuck at [137.0, 15.9], touching true, 4 wheels down, roll 0.05, pitch 0.05
+  stuck at [137.2, 11.2], touching true, 3 wheels down, roll 0.09, pitch 0.04
+  stuck at [162.6, -22.0], touching true, 4 wheels down, roll 0.01, pitch 0.03
+  stuck at [162.5, -22.2], touching true, 4 wheels down, roll 0.01, pitch 0.03
+  stuck at [162.5, -22.2], touching true, 4 wheels down, roll 0.01, pitch 0.03
+  stuck at [162.5, -22.2], touching true, 4 wheels down, roll 0.01, pitch 0.03
+  stuck at [162.5, -22.2], touching true, 4 wheels down, roll 0.01, pitch 0.03
+  stuck at [162.5, -22.2], touching true, 4 wheels down, roll 0.01, pitch 0.03
+  stuck at [162.5, -22.2], touching true, 4 wheels down, roll 0.01, pitch 0.03
+UniBo Rimini - complesso Alberti: from [123, 52], 103 m in a minute, 10 hits, stuck 10 times
+  stuck at [165.2, -25.5], touching true, 4 wheels down, roll -0.01, pitch 0.02
+  stuck at [165.3, -25.5], touching true, 4 wheels down, roll -0.02, pitch 0.02
+  stuck at [165.3, -25.5], touching true, 4 wheels down, roll -0.02, pitch 0.02
+  stuck at [165.3, -25.5], touching true, 4 wheels down, roll -0.02, pitch 0.02
+  stuck at [165.3, -25.5], touching true, 4 wheels down, roll -0.02, pitch 0.02
+  stuck at [165.3, -25.5], touching true, 4 wheels down, roll -0.02, pitch 0.02
+  stuck at [165.3, -25.5], touching true, 4 wheels down, roll -0.02, pitch 0.02
+  stuck at [165.3, -25.5], touching true, 4 wheels down, roll -0.02, pitch 0.02
+  stuck at [165.3, -25.5], touching true, 4 wheels down, roll -0.02, pitch 0.02
+  stuck at [165.3, -25.5], touching true, 4 wheels down, roll -0.02, pitch 0.02
+  stuck at [165.3, -25.5], touching true, 4 wheels down, roll -0.02, pitch 0.02
+UniBo Rimini - complesso Via Teatini: from [181, -43], 62 m in a minute, 12 hits, stuck 11 times
+69 cars, 35773 m, 0.1398 ms a step
+ok
+test the_eyes_of_who_drives_in_the_real_city ... 46 minutes: something in between 0.13% of the time, under the ground 0, nearer than usual 1.4%, to and fro 2.2 times a minute, moving 1.1 m/s once in a hundred, 7.5 once in a thousand, 29.6 at most
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 111.93s
+
