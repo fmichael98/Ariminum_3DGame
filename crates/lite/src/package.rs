@@ -91,6 +91,9 @@ struct Sheet {
     formato: u32,
     #[serde(default)]
     commit: String,
+    /// Younger than the format.
+    #[serde(default)]
+    ramo: String,
     #[serde(default)]
     data: String,
     #[serde(default)]
@@ -286,6 +289,11 @@ impl Package {
     /// The version of the package.
     pub fn format(&self) -> u32 {
         self.sheet.formato
+    }
+
+    /// The branch it was made from, or nothing.
+    pub fn branch(&self) -> &str {
+        &self.sheet.ramo
     }
 
     /// The commit of the map.

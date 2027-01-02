@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { Credits } from "@/screens/credits"
 import { Downloads } from "@/screens/downloads"
 import { Preferences } from "@/screens/preferences"
+import { Versions } from "@/screens/versions"
 
 const PLAYS: { play: Play; name: string; words: string; icon: LucideIcon }[] = [
   { play: "esplora", name: "Esplora", words: "A piedi per le strade, o in volo sopra i tetti.", icon: FootprintsIcon },
@@ -90,6 +91,8 @@ export function Menu({ engine, state }: { engine: Engine; state: State }) {
         <section className="rounded-xl border p-5">
           <Preferences engine={engine} settings={state.settings} />
         </section>
+
+        <Versions index={state.index} />
 
         <footer className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
           <span>© OpenStreetMap contributors (ODbL)</span>

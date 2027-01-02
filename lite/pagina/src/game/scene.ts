@@ -127,6 +127,11 @@ export class Stage {
     this.renderer.render(this.scene, this.camera)
   }
 
+  /** Has the card prepare how things are drawn, aside: the first frame would stop for it. */
+  async warm() {
+    await this.renderer.compileAsync(this.scene, this.camera)
+  }
+
   dispose() {
     this.renderer.dispose()
   }

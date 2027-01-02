@@ -231,6 +231,8 @@ mod tests {
             relief: None,
             occlusion_roughness: None,
             cover: Cover::Whole,
+            side: 2.0,
+            weave: None,
         }
     }
 

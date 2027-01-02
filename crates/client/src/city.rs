@@ -833,6 +833,8 @@ mod tests {
             relief: None,
             occlusion_roughness: None,
             cover: Cover::Whole,
+            side: 4.0,
+            weave: None,
         };
         let scenery = Scenery {
             // The marble lies at the very height of the slabs.
@@ -909,6 +911,8 @@ mod tests {
             relief: Some(9),
             occlusion_roughness: None,
             cover,
+            side: 4.0,
+            weave: None,
         };
         let pictures = [Handle::default()];
         let leaves = material_of(&surface("fronds", Cover::CutOut), &pictures);

@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button"
 import type { Engine, State } from "@/game/engine"
 import { Keys } from "@/screens/keys"
 import { Preferences } from "@/screens/preferences"
+import { Versions } from "@/screens/versions"
 
 export function Pause({ engine, state }: { engine: Engine; state: State }) {
   return (
@@ -18,6 +19,7 @@ export function Pause({ engine, state }: { engine: Engine; state: State }) {
         </div>
         <Keys play={state.play} />
         <Preferences engine={engine} settings={state.settings} />
+        <Versions index={state.index} />
       </div>
     </div>
   )

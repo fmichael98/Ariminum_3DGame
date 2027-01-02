@@ -60,6 +60,8 @@ export interface State {
 const AROUND = { guida: 60, esplora: 50, bersagli: 90 } as const
 const FORMAT = 1
 /** In the menu, after the place one is about to begin from, this long before all the rest, in milliseconds. */
+/** how long, at most, one waits for pictures and shaders once the city is there, in milliseconds */
+const WARM = 2500
 const IDLE = 1500
 
 export class Engine {
@@ -158,7 +160,7 @@ export class Engine {
     this.core.fit(tyres)
     this.stage = new Stage(this.canvas, index.sun, detail)
     const sharp = Math.min(detail.sharp, this.stage.renderer.capabilities.getMaxAnisotropy())
-    this.city = new City(index, this.core, detail.reach, sharp)
+    this.city = new City(index, this.core, detail.reach, sharp, quality === "bassa")
     this.stage.scene.add(this.city.group, this.range.group, this.smoke.points)
     requestAnimationFrame((now) => this.frame(now))
   }
@@ -220,6 +222,7 @@ export class Engine {
         if (!(await city.prepare(x, z, AROUND[play], progress))) break
       }
       await car
+      await this.warm()
       this.range.clear()
       this.smoke.clear()
       this.eyes.settle()
@@ -233,6 +236,14 @@ export class Engine {
     } catch (problem) {
       this.fail(problem)
     }
+  }
+
+  /** The pictures of what is near, and then the shaders that use them; but nobody waits long for it. */
+  private async warm() {
+    const until = performance.now() + WARM
+    while ((this.city?.state.pictures ?? 0) > 0 && performance.now() < until) await new Promise((later) => setTimeout(later, 50))
+    const late = new Promise<void>((later) => setTimeout(later, Math.max(0, until - performance.now())))
+    await Promise.race([this.stage?.warm(), late])
   }
 
   private more = false

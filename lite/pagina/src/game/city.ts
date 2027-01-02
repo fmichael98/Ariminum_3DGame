@@ -38,6 +38,8 @@ export interface Spot {
 
 export interface Index {
   version: number
+  /** the branch of the map: cities cooked before 0.4.0 do not say it */
+  branch?: string
   commit: string
   date: string
   credits: string
@@ -130,8 +132,9 @@ export class City {
     private readonly core: Core,
     public reach: Reach,
     sharp: number,
+    light: boolean,
   ) {
-    this.looks = new Looks(index.looks, sharp)
+    this.looks = new Looks(index.looks, sharp, light)
     this.parts = index.zones.map((sheet, number) => ({
       sheet,
       number,

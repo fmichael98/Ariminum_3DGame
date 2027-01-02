@@ -9,11 +9,13 @@
 //! * [`walk`] — `camminabile.json`: ground, floors, obstacles;
 //! * [`lights`] — `luci.json`: the lights of the night;
 //! * [`places`] — `luoghi.json`: names, start, sun;
-//! * [`picture`] — pictures and their smaller copies.
+//! * [`picture`] — pictures and their smaller copies; [`patterns`], how each
+//!   surface is kept from showing that its own comes back.
 
 pub mod glb;
 pub mod lights;
 pub mod package;
+pub mod patterns;
 pub mod picture;
 pub mod places;
 pub mod walk;

@@ -15,13 +15,14 @@ use game_app::layers::{self, Layers};
 use game_app::parallel;
 use game_app::scenery::{Content, Cover, Crown, Mesh, Picture, Piece, Surface, Tree};
 use game_app::session::{self, Mode, Session};
+use game_app::whole;
 use game_domain::grid::Area;
 use game_domain::matter::Matter;
 use game_domain::solid::{Block, Solid};
 use game_domain::world::World;
 use game_map::glb::{self, Glb, GlbError};
 use game_map::walk::{self, WalkError};
-use game_map::{picture, places};
+use game_map::{patterns::Patterns, picture, places};
 use glam::{Vec2, Vec3};
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
@@ -284,6 +285,29 @@ fn kept<'a>(
     Ok(("png", Cow::Owned(file)))
 }
 
+/// How the surfaces are kept from repeating: as the package says, if it does
+/// and we understand it, or as the game knows from the rule of the map.
+fn patterns(package: &mut Package) -> Result<Patterns, CookError> {
+    let told = package.file("ripetizioni.json").ok();
+    let told = told.and_then(|text| Patterns::read(&text).ok());
+    told.map_or_else(Patterns::known, Ok)
+        .map_err(|problem| CookError::Table {
+            file: "ripetizioni.json",
+            problem,
+        })
+}
+
+/// A piece with its repetitions counted, if its surface is taken apart by
+/// counting them: the package brings each stretch of it near zero.
+fn counted(mut piece: Piece, surfaces: &[Surface]) -> Piece {
+    let surface = surfaces.get(piece.surface);
+    let weave = surface.and_then(|surface| surface.weave.as_ref());
+    if weave.is_some_and(|weave| weave.way.counts()) {
+        whole::count(&mut piece.mesh);
+    }
+    piece
+}
+
 /// How the surfaces look, with their pictures on the shelf.
 fn looks(
     city: &Glb,
@@ -318,6 +342,8 @@ fn looks(
                 let (kind, bytes) = kept(bytes, &whole, halvings).map_err(fault)?;
                 picture = Some(shelf.put(&surface.name, kind, &bytes)?);
             }
+            let woven = surface.weave.as_ref();
+            let woven = woven.filter(|_| surface.cover == Cover::Whole);
             Ok(Look {
                 name: surface.name.clone(),
                 base: surface.base,
@@ -325,6 +351,7 @@ fn looks(
                 roughness: surface.roughness,
                 cover: cover.to_owned(),
                 picture,
+                weave: woven.map(|weave| weave.card(surface.side).into()),
             })
         })
         .collect()
@@ -529,7 +556,11 @@ fn city(
 ) -> Result<City, CookError> {
     let file = package.file("citta.glb")?;
     let city = Glb::open(&file)?;
-    let surfaces = city.surfaces();
+    let mut surfaces = city.surfaces();
+    let patterns = patterns(package)?;
+    for surface in &mut surfaces {
+        surface.weave = patterns.of(&surface.name);
+    }
     let (crowns, trees) = {
         let file = package.file("alberi_lontani.glb")?;
         glb::crowns(&city, Some(&Glb::open(&file)?))?
@@ -552,8 +583,9 @@ fn city(
     let mut beyond = Vec::new();
     for (at, (name, places)) in zones.iter().enumerate() {
         say(Stage::Zone(at + 1, zones.len()));
-        let pieces = parallel::each(places, |place| city.piece(*place));
-        let pieces: Vec<Piece> = pieces.into_iter().collect::<Result<_, _>>()?;
+        let read = |place: &usize| Ok(counted(city.piece(*place)?, &surfaces));
+        let pieces = parallel::each(places, read);
+        let pieces: Vec<Piece> = pieces.into_iter().collect::<Result<_, GlbError>>()?;
         let (mut pieces, far): (Vec<Piece>, Vec<Piece>) = pieces.into_iter().partition(inside);
         beyond.extend(far);
         lift(&mut pieces, &surfaces);
@@ -623,6 +655,7 @@ pub fn cook(
     let index = Index {
         version: VERSION,
         commit: package.commit().to_owned(),
+        branch: package.branch().to_owned(),
         date: package.date().to_owned(),
         package: package.format(),
         credits,
@@ -681,6 +714,8 @@ mod tests {
             relief: None,
             occlusion_roughness: None,
             cover,
+            side: 2.0,
+            weave: None,
         }
     }
 

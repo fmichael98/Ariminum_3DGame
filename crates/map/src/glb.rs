@@ -58,6 +58,9 @@ struct Extras {
     materia: String,
     #[serde(default)]
     zona: String,
+    /// Of a material: how many metres its picture covers.
+    #[serde(default)]
+    lato_metri: f32,
 }
 
 fn extras(of: &gltf::json::Extras) -> Extras {
@@ -117,8 +120,11 @@ impl<'a> Glb<'a> {
             .materials()
             .map(|material| {
                 let look = material.pbr_metallic_roughness();
+                let side = extras(material.extras()).lato_metri;
                 Surface {
                     name: material.name().unwrap_or_default().to_owned(),
+                    side: if side > 0.0 { side } else { 1.0 },
+                    weave: None,
                     base: look.base_color_factor(),
                     roughness: look.roughness_factor(),
                     colour: index(look.base_color_texture()),

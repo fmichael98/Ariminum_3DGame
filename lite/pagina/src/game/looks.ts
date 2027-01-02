@@ -14,6 +14,7 @@ import {
   TextureLoader,
 } from "three"
 import { address, type FileName } from "@/game/files"
+import { weave, type Woven } from "@/game/weave"
 
 export interface Look {
   name: string
@@ -22,6 +23,8 @@ export interface Look {
   roughness: number
   cover: "whole" | "cut" | "film"
   picture: FileName | null
+  /** how it is kept from being seen to come back; not in cities cooked before 0.4.0 */
+  weave?: Woven
 }
 
 export class Looks {
@@ -33,6 +36,7 @@ export class Looks {
   constructor(
     private readonly looks: Look[],
     private readonly sharp: number,
+    private readonly light: boolean,
   ) {}
 
   of(surface: number | null): Material {
@@ -52,6 +56,7 @@ export class Looks {
   private make(look: Look) {
     const [red, green, blue, opacity] = look.base
     const material = new MeshLambertMaterial({ vertexColors: true, color: new Color(...look.mean) })
+    if (look.weave) weave(material, look.weave, this.light)
     if (look.cover === "cut") {
       // the normals of leaves say how the crown faces, not the card
       material.side = DoubleSide

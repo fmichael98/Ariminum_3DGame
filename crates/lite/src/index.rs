@@ -1,6 +1,7 @@
 //! The sheet of the light city: which files there are, and what one needs to
 //! know before asking for them.
 
+use game_app::weave::{Card, Kind};
 use serde::{Deserialize, Serialize};
 
 /// The version of the sheet: page and data travel together, and a browser
@@ -35,6 +36,46 @@ pub struct Look {
     pub cover: String,
     /// The picture.
     pub picture: Option<File>,
+    /// How it is kept from being seen to come back; nothing for what is one
+    /// thing and whole, and in cities cooked before this was known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weave: Option<Woven>,
+}
+
+/// A [`Card`] for the shader of the page.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Woven {
+    /// `still`, `free`, `courses` or `tiles`.
+    pub kind: String,
+    /// See [`Card::tone`].
+    pub tone: [f32; 4],
+    /// See [`Card::dirt`].
+    pub dirt: [f32; 4],
+    /// See [`Card::way`].
+    pub way: [f32; 4],
+    /// See [`Card::list`].
+    pub list: [u32; 3],
+    /// See [`Card::numbers`].
+    pub numbers: Vec<f32>,
+}
+
+impl From<Card> for Woven {
+    fn from(card: Card) -> Self {
+        let kind = match card.kind {
+            Kind::Still => "still",
+            Kind::Free => "free",
+            Kind::Courses => "courses",
+            Kind::Tiles => "tiles",
+        };
+        Self {
+            kind: kind.to_owned(),
+            tone: card.tone,
+            dirt: card.dirt,
+            way: card.way,
+            list: card.list,
+            numbers: card.numbers,
+        }
+    }
 }
 
 /// A part of the city.
@@ -89,6 +130,9 @@ pub struct Index {
     pub version: u32,
     /// The commit of the map.
     pub commit: String,
+    /// The branch it was made from, if its package says it.
+    #[serde(default)]
+    pub branch: String,
     /// When the package of the map was made.
     pub date: String,
     /// The version of that package: a game that reads another does not open

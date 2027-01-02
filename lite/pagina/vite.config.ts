@@ -5,6 +5,10 @@ import tailwindcss from "@tailwindcss/vite"
 
 // Two pages: the game, and the panel of who looks after it. The city (`dati/`) is not built here: lite/citta.sh cooks it and lite/pacchetto.sh puts it beside.
 export default defineConfig({
+  // from what the page was made: the workflow says it, at home nobody has to (src/lib/made.ts)
+  define: {
+    __MADE__: JSON.stringify([process.env.ARIMINUM_RAMO, process.env.ARIMINUM_COMMIT, process.env.ARIMINUM_DATA].map((one) => one ?? "")),
+  },
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
   build: {

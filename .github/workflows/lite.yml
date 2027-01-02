@@ -111,6 +111,12 @@ jobs:
           gh run download "$giro" --repo "$GITHUB_REPOSITORY" --name Ariminum-windows --dir "$RUNNER_TEMP/windows"
           read -r commit quando < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$giro" --jq '[.head_sha, .created_at] | join(" ")')
           lite/windows.sh "$RUNNER_TEMP/windows" "$commit" "$quando" Ariminum-windows.zip
+      # La pagina scrive nel menu e in pausa da che cosa è fatta (lite/pagina/src/lib/made.ts).
+      - name: Segna ramo, commit e data
+        run: |
+          echo "ARIMINUM_RAMO=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          echo "ARIMINUM_COMMIT=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          echo "ARIMINUM_DATA=$(date -u +%F)" >> "$GITHUB_ENV"
       - name: Prova
         env:
           LARGA: ${{ contains(github.event.head_commit.message, '[larga]') && '1' || '' }}
