@@ -1,0 +1,102 @@
+== gta
+  30 km/h  tocco 2.7°  metà giro 0.15s  tutto 0.23s  torna 0.17s  oltre 0%  g 0.71  raggio 3.4m  di traverso 20.2°  rollio 2.0+2.3°  camera indietro 27.9°
+  60 km/h  tocco 2.1°  metà giro 0.20s  tutto 0.93s  torna 0.18s  oltre 0%  g 1.85  raggio 7.9m  di traverso 2.0°  rollio 2.4+2.7°  camera indietro 25.7°
+ 100 km/h  tocco 1.4°  metà giro 0.17s  tutto 0.28s  torna 0.22s  oltre 0%  g 1.90  raggio 31.2m  di traverso 5.0°  rollio 2.4+2.7°  camera indietro 15.8°
+ 140 km/h  tocco 0.9°  metà giro 0.17s  tutto 0.27s  torna 0.23s  oltre 2%  g 1.89  raggio 67.7m  di traverso 5.7°  rollio 2.4+2.7°  camera indietro 11.5°
+derapata da 45: dopo il freno a mano 30 km/h e 39° di coda; al massimo 40°, tenuta 3.7s; a 2s 41 km/h, a 3.5s 54; alla fine 0.0°
+derapata da 60: dopo il freno a mano 47 km/h e 47° di coda; al massimo 49°, tenuta 3.7s; a 2s 50 km/h, a 3.5s 53; alla fine 0.0°
+derapata da 80: dopo il freno a mano 68 km/h e 52° di coda; al massimo 54°, tenuta 3.7s; a 2s 71 km/h, a 3.5s 74; alla fine -0.0°
+frena da 100 in 1.90s, 26.8m, muso giù 4.5°
+0-50 1.68s 0-100 5.57s  muso su 2.6°  camera da 6.24 a 6.88m, frenando 6.02m
+diritta   tasti a  40: media 41 km/h, dalla linea 0.00m (al peggio 0.00), tasti 0.0, zigzag 0.0 ogni 10s, di traverso 0°, camera scatti 0 avanti-indietro 0.0/min, nel quadro 0.00
+diritta   tasti a  60: media 60 km/h, dalla linea 0.00m (al peggio 0.00), tasti 0.0, zigzag 0.0 ogni 10s, di traverso 0°, camera scatti 0 avanti-indietro 0.0/min, nel quadro 0.00
+diritta   tasti a  80: media 79 km/h, dalla linea 0.00m (al peggio 0.00), tasti 0.0, zigzag 0.0 ogni 10s, di traverso 0°, camera scatti 0 avanti-indietro 0.0/min, nel quadro 0.00
+diritta   leva  a  40: media 40 km/h, dalla linea 0.12m (al peggio 0.32), tasti 0.0, zigzag 2.1 ogni 10s, di traverso 1°, camera scatti 0 avanti-indietro 0.0/min, nel quadro 0.01
+diritta   leva  a  60: media 59 km/h, dalla linea 0.29m (al peggio 0.86), tasti 0.0, zigzag 8.8 ogni 10s, di traverso 1°, camera scatti 1 avanti-indietro 0.0/min, nel quadro 0.03
+diritta   leva  a  80: media 77 km/h, dalla linea 1.08m (al peggio 1.96), tasti 0.0, zigzag 9.6 ogni 10s, di traverso 2°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.05
+slalom    tasti a  40: media 40 km/h, dalla linea 0.39m (al peggio 0.79), tasti 35.3, zigzag 51.2 ogni 10s, di traverso 6°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.05
+slalom    tasti a  60: media 58 km/h, dalla linea 0.88m (al peggio 1.68), tasti 36.6, zigzag 27.0 ogni 10s, di traverso 2°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.07
+slalom    tasti a  80: media 61 km/h, dalla linea 1.04m (al peggio 2.00), tasti 36.7, zigzag 30.7 ogni 10s, di traverso 2°, camera scatti 3 avanti-indietro 12.0/min, nel quadro 0.07
+slalom    leva  a  40: media 39 km/h, dalla linea 0.15m (al peggio 0.42), tasti 0.0, zigzag 3.5 ogni 10s, di traverso 4°, camera scatti 1 avanti-indietro 0.0/min, nel quadro 0.04
+slalom    leva  a  60: media 57 km/h, dalla linea 0.59m (al peggio 1.47), tasti 0.0, zigzag 8.8 ogni 10s, di traverso 2°, camera scatti 3 avanti-indietro 0.0/min, nel quadro 0.06
+slalom    leva  a  80: media 59 km/h, dalla linea 0.60m (al peggio 1.56), tasti 0.0, zigzag 7.2 ogni 10s, di traverso 2°, camera scatti 3 avanti-indietro 11.7/min, nel quadro 0.06
+angoli    tasti a  40: media 40 km/h, dalla linea 0.31m (al peggio 0.81), tasti 14.0, zigzag 19.8 ogni 10s, di traverso 7°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.07
+angoli    tasti a  60: media 47 km/h, dalla linea 0.44m (al peggio 1.06), tasti 24.5, zigzag 20.8 ogni 10s, di traverso 6°, camera scatti 2 avanti-indietro 13.3/min, nel quadro 0.07
+angoli    tasti a  80: media 49 km/h, dalla linea 0.44m (al peggio 1.03), tasti 22.2, zigzag 25.3 ogni 10s, di traverso 6°, camera scatti 2 avanti-indietro 13.8/min, nel quadro 0.07
+angoli    leva  a  40: media 39 km/h, dalla linea 0.25m (al peggio 0.70), tasti 0.0, zigzag 3.7 ogni 10s, di traverso 7°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.07
+angoli    leva  a  60: media 45 km/h, dalla linea 0.29m (al peggio 0.66), tasti 0.0, zigzag 5.1 ogni 10s, di traverso 6°, camera scatti 2 avanti-indietro 13.1/min, nel quadro 0.07
+angoli    leva  a  80: media 47 km/h, dalla linea 0.31m (al peggio 0.72), tasti 0.0, zigzag 5.3 ogni 10s, di traverso 6°, camera scatti 2 avanti-indietro 13.5/min, nel quadro 0.07
+tornante  tasti a  40: media 34 km/h, dalla linea 0.28m (al peggio 0.95), tasti 13.0, zigzag 21.1 ogni 10s, di traverso 10°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.08
+tornante  tasti a  60: media 38 km/h, dalla linea 0.37m (al peggio 0.97), tasti 11.9, zigzag 13.8 ogni 10s, di traverso 10°, camera scatti 2 avanti-indietro 11.0/min, nel quadro 0.08
+tornante  tasti a  80: media 38 km/h, dalla linea 0.33m (al peggio 1.01), tasti 13.7, zigzag 13.7 ogni 10s, di traverso 10°, camera scatti 3 avanti-indietro 11.0/min, nel quadro 0.09
+tornante  leva  a  40: media 32 km/h, dalla linea 0.18m (al peggio 0.73), tasti 0.0, zigzag 0.8 ogni 10s, di traverso 9°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.08
+tornante  leva  a  60: media 36 km/h, dalla linea 0.35m (al peggio 0.88), tasti 0.0, zigzag 2.6 ogni 10s, di traverso 10°, camera scatti 3 avanti-indietro 10.5/min, nel quadro 0.08
+tornante  leva  a  80: media 36 km/h, dalla linea 0.40m (al peggio 1.08), tasti 0.0, zigzag 2.6 ogni 10s, di traverso 10°, camera scatti 3 avanti-indietro 10.6/min, nel quadro 0.09
+== realistica
+  30 km/h  tocco 1.8°  metà giro 0.17s  tutto 0.27s  torna 0.22s  oltre 0%  g 0.47  raggio 3.7m  di traverso 18.7°  rollio 1.9+1.2°  camera indietro 26.3°
+  60 km/h  tocco 1.2°  metà giro 0.25s  tutto 0.97s  torna 0.23s  oltre 0%  g 1.30  raggio 10.8m  di traverso 3.3°  rollio 2.3+1.4°  camera indietro 21.1°
+ 100 km/h  tocco 0.8°  metà giro 0.20s  tutto 0.37s  torna 0.28s  oltre 0%  g 1.33  raggio 44.6m  di traverso 4.9°  rollio 2.3+1.4°  camera indietro 11.4°
+ 140 km/h  tocco 0.5°  metà giro 0.20s  tutto 0.37s  torna 0.28s  oltre 1%  g 1.33  raggio 96.7m  di traverso 5.2°  rollio 2.2+1.3°  camera indietro 8.3°
+derapata da 45: dopo il freno a mano 24 km/h e 25° di coda; al massimo 28°, tenuta 2.1s; a 2s 21 km/h, a 3.5s 22; alla fine -0.0°
+derapata da 60: dopo il freno a mano 42 km/h e 32° di coda; al massimo 38°, tenuta 3.6s; a 2s 43 km/h, a 3.5s 40; alla fine -0.0°
+derapata da 80: dopo il freno a mano 63 km/h e 35° di coda; al massimo 41°, tenuta 3.6s; a 2s 54 km/h, a 3.5s 46; alla fine -0.0°
+frena da 100 in 2.20s, 31.0m, muso giù 3.2°
+0-50 2.08s 0-100 6.90s  muso su 1.8°  camera da 6.24 a 6.70m, frenando 6.01m
+diritta   tasti a  40: media 40 km/h, dalla linea 0.00m (al peggio 0.00), tasti 0.0, zigzag 0.0 ogni 10s, di traverso 0°, camera scatti 0 avanti-indietro 0.0/min, nel quadro 0.00
+diritta   tasti a  60: media 60 km/h, dalla linea 0.00m (al peggio 0.00), tasti 0.0, zigzag 0.0 ogni 10s, di traverso 0°, camera scatti 0 avanti-indietro 0.0/min, nel quadro 0.00
+diritta   tasti a  80: media 77 km/h, dalla linea 0.00m (al peggio 0.00), tasti 0.0, zigzag 0.0 ogni 10s, di traverso 0°, camera scatti 0 avanti-indietro 0.0/min, nel quadro 0.00
+diritta   leva  a  40: media 40 km/h, dalla linea 0.08m (al peggio 0.21), tasti 0.0, zigzag 0.0 ogni 10s, di traverso 1°, camera scatti 0 avanti-indietro 0.0/min, nel quadro 0.01
+diritta   leva  a  60: media 59 km/h, dalla linea 0.09m (al peggio 0.25), tasti 0.0, zigzag 0.0 ogni 10s, di traverso 0°, camera scatti 0 avanti-indietro 0.0/min, nel quadro 0.01
+diritta   leva  a  80: media 76 km/h, dalla linea 0.62m (al peggio 1.34), tasti 0.0, zigzag 7.2 ogni 10s, di traverso 1°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.03
+slalom    tasti a  40: media 40 km/h, dalla linea 0.28m (al peggio 0.73), tasti 33.9, zigzag 9.6 ogni 10s, di traverso 4°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.05
+slalom    tasti a  60: media 50 km/h, dalla linea 0.49m (al peggio 1.00), tasti 30.8, zigzag 9.7 ogni 10s, di traverso 3°, camera scatti 2 avanti-indietro 9.7/min, nel quadro 0.06
+slalom    tasti a  80: media 51 km/h, dalla linea 0.53m (al peggio 1.19), tasti 30.6, zigzag 8.9 ogni 10s, di traverso 3°, camera scatti 2 avanti-indietro 10.0/min, nel quadro 0.06
+slalom    leva  a  40: media 39 km/h, dalla linea 0.15m (al peggio 0.49), tasti 0.0, zigzag 3.4 ogni 10s, di traverso 4°, camera scatti 1 avanti-indietro 0.0/min, nel quadro 0.05
+slalom    leva  a  60: media 49 km/h, dalla linea 0.24m (al peggio 0.55), tasti 0.0, zigzag 4.3 ogni 10s, di traverso 3°, camera scatti 2 avanti-indietro 9.6/min, nel quadro 0.05
+slalom    leva  a  80: media 50 km/h, dalla linea 0.29m (al peggio 0.71), tasti 0.0, zigzag 5.4 ogni 10s, di traverso 3°, camera scatti 2 avanti-indietro 9.8/min, nel quadro 0.06
+angoli    tasti a  40: media 37 km/h, dalla linea 0.23m (al peggio 0.77), tasti 16.2, zigzag 12.8 ogni 10s, di traverso 6°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.06
+angoli    tasti a  60: media 41 km/h, dalla linea 0.27m (al peggio 0.76), tasti 18.7, zigzag 10.3 ogni 10s, di traverso 6°, camera scatti 2 avanti-indietro 11.6/min, nel quadro 0.07
+angoli    tasti a  80: media 42 km/h, dalla linea 0.27m (al peggio 0.76), tasti 19.0, zigzag 10.5 ogni 10s, di traverso 6°, camera scatti 2 avanti-indietro 11.8/min, nel quadro 0.07
+angoli    leva  a  40: media 36 km/h, dalla linea 0.13m (al peggio 0.36), tasti 0.0, zigzag 1.1 ogni 10s, di traverso 6°, camera scatti 1 avanti-indietro 0.0/min, nel quadro 0.06
+angoli    leva  a  60: media 40 km/h, dalla linea 0.14m (al peggio 0.33), tasti 0.0, zigzag 1.3 ogni 10s, di traverso 7°, camera scatti 1 avanti-indietro 11.3/min, nel quadro 0.06
+angoli    leva  a  80: media 41 km/h, dalla linea 0.13m (al peggio 0.32), tasti 0.0, zigzag 1.3 ogni 10s, di traverso 7°, camera scatti 1 avanti-indietro 11.5/min, nel quadro 0.06
+tornante  tasti a  40: media 31 km/h, dalla linea 0.20m (al peggio 0.67), tasti 14.6, zigzag 12.4 ogni 10s, di traverso 11°, camera scatti 2 avanti-indietro 8.8/min, nel quadro 0.07
+tornante  tasti a  60: media 34 km/h, dalla linea 0.19m (al peggio 0.63), tasti 16.0, zigzag 16.8 ogni 10s, di traverso 12°, camera scatti 1 avanti-indietro 9.6/min, nel quadro 0.07
+tornante  tasti a  80: media 34 km/h, dalla linea 0.19m (al peggio 0.63), tasti 15.9, zigzag 16.7 ogni 10s, di traverso 12°, camera scatti 1 avanti-indietro 9.6/min, nel quadro 0.07
+tornante  leva  a  40: media 30 km/h, dalla linea 0.16m (al peggio 0.41), tasti 0.0, zigzag 1.4 ogni 10s, di traverso 11°, camera scatti 1 avanti-indietro 8.4/min, nel quadro 0.07
+tornante  leva  a  60: media 32 km/h, dalla linea 0.24m (al peggio 0.54), tasti 0.0, zigzag 1.5 ogni 10s, di traverso 10°, camera scatti 1 avanti-indietro 9.3/min, nel quadro 0.07
+tornante  leva  a  80: media 33 km/h, dalla linea 0.24m (al peggio 0.55), tasti 0.0, zigzag 1.6 ogni 10s, di traverso 10°, camera scatti 1 avanti-indietro 9.3/min, nel quadro 0.07
+== com-era
+  30 km/h  tocco 7.2°  metà giro 0.10s  tutto 0.18s  torna 0.15s  oltre 0%  g 0.49  raggio 3.4m  di traverso 21.4°  rollio 2.4+0.0°  camera indietro 16.9°
+  60 km/h  tocco 6.1°  metà giro 0.20s  tutto 1.02s  torna 0.15s  oltre 0%  g 1.60  raggio 2.8m  di traverso 12.7°  rollio 3.2+0.0°  camera indietro 24.8°
+ 100 km/h  tocco 4.0°  metà giro 0.12s  tutto 0.25s  torna 0.23s  oltre 0%  g 2.29  raggio 18.8m  di traverso 6.9°  rollio 2.9+0.0°  camera indietro 12.6°
+ 140 km/h  tocco 2.7°  metà giro 0.10s  tutto 0.17s  torna 0.23s  oltre 0%  g 2.25  raggio 49.0m  di traverso 5.2°  rollio 2.9+0.0°  camera indietro 8.0°
+derapata da 45: dopo il freno a mano 11 km/h e 10° di coda; al massimo 12°, tenuta 0.0s; a 2s 42 km/h, a 3.5s 52; alla fine 0.0°
+derapata da 60: dopo il freno a mano 29 km/h e 46° di coda; al massimo 48°, tenuta 0.6s; a 2s 40 km/h, a 3.5s 51; alla fine 0.0°
+derapata da 80: dopo il freno a mano 51 km/h e 56° di coda; al massimo 61°, tenuta 0.8s; a 2s 46 km/h, a 3.5s 57; alla fine -0.0°
+frena da 100 in 1.90s, 26.8m, muso giù 1.9°
+0-50 1.68s 0-100 5.57s  muso su 1.1°  camera da 6.24 a 6.47m, frenando 6.29m
+diritta   tasti a  40: media 41 km/h, dalla linea 0.00m (al peggio 0.00), tasti 0.0, zigzag 0.0 ogni 10s, di traverso 0°, camera scatti 0 avanti-indietro 0.0/min, nel quadro 0.00
+diritta   tasti a  60: media 60 km/h, dalla linea 0.00m (al peggio 0.00), tasti 0.0, zigzag 0.0 ogni 10s, di traverso 0°, camera scatti 0 avanti-indietro 0.0/min, nel quadro 0.00
+diritta   tasti a  80: media 79 km/h, dalla linea 0.00m (al peggio 0.00), tasti 0.0, zigzag 0.0 ogni 10s, di traverso 0°, camera scatti 0 avanti-indietro 0.0/min, nel quadro 0.00
+diritta   leva  a  40: media 40 km/h, dalla linea 0.12m (al peggio 0.30), tasti 0.0, zigzag 1.5 ogni 10s, di traverso 1°, camera scatti 1 avanti-indietro 0.0/min, nel quadro 0.00
+diritta   leva  a  60: media 59 km/h, dalla linea 0.11m (al peggio 0.26), tasti 0.0, zigzag 1.8 ogni 10s, di traverso 1°, camera scatti 1 avanti-indietro 0.0/min, nel quadro 0.00
+diritta   leva  a  80: media 78 km/h, dalla linea 0.42m (al peggio 1.00), tasti 0.0, zigzag 8.7 ogni 10s, di traverso 1°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.02
+slalom    tasti a  40: media 40 km/h, dalla linea 0.33m (al peggio 0.69), tasti 49.3, zigzag 55.9 ogni 10s, di traverso 7°, camera scatti 4 avanti-indietro 0.0/min, nel quadro 0.03
+slalom    tasti a  60: media 59 km/h, dalla linea 0.67m (al peggio 1.97), tasti 60.5, zigzag 74.3 ogni 10s, di traverso 3°, camera scatti 5 avanti-indietro 0.0/min, nel quadro 0.04
+slalom    tasti a  80: media 64 km/h, dalla linea 0.71m (al peggio 1.69), tasti 52.2, zigzag 65.6 ogni 10s, di traverso 3°, camera scatti 5 avanti-indietro 0.0/min, nel quadro 0.04
+slalom    leva  a  40: media 39 km/h, dalla linea 0.16m (al peggio 0.42), tasti 0.0, zigzag 3.4 ogni 10s, di traverso 5°, camera scatti 1 avanti-indietro 0.0/min, nel quadro 0.03
+slalom    leva  a  60: media 58 km/h, dalla linea 0.52m (al peggio 1.26), tasti 0.0, zigzag 9.0 ogni 10s, di traverso 3°, camera scatti 4 avanti-indietro 0.0/min, nel quadro 0.03
+slalom    leva  a  80: media 62 km/h, dalla linea 0.61m (al peggio 1.68), tasti 0.0, zigzag 9.6 ogni 10s, di traverso 3°, camera scatti 5 avanti-indietro 0.0/min, nel quadro 0.03
+angoli    tasti a  40: media 40 km/h, dalla linea 0.39m (al peggio 1.45), tasti 33.2, zigzag 43.4 ogni 10s, di traverso 9°, camera scatti 4 avanti-indietro 0.0/min, nel quadro 0.04
+angoli    tasti a  60: media 48 km/h, dalla linea 0.44m (al peggio 1.12), tasti 39.3, zigzag 45.4 ogni 10s, di traverso 8°, camera scatti 4 avanti-indietro 0.0/min, nel quadro 0.05
+angoli    tasti a  80: media 50 km/h, dalla linea 0.44m (al peggio 1.04), tasti 38.1, zigzag 48.4 ogni 10s, di traverso 8°, camera scatti 4 avanti-indietro 0.0/min, nel quadro 0.04
+angoli    leva  a  40: media 39 km/h, dalla linea 0.21m (al peggio 0.55), tasti 0.0, zigzag 2.5 ogni 10s, di traverso 9°, camera scatti 3 avanti-indietro 0.0/min, nel quadro 0.04
+angoli    leva  a  60: media 47 km/h, dalla linea 0.32m (al peggio 0.70), tasti 0.0, zigzag 6.0 ogni 10s, di traverso 7°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.04
+angoli    leva  a  80: media 49 km/h, dalla linea 0.33m (al peggio 0.72), tasti 0.0, zigzag 6.3 ogni 10s, di traverso 6°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.04
+tornante  tasti a  40: media 35 km/h, dalla linea 0.25m (al peggio 0.90), tasti 27.7, zigzag 28.6 ogni 10s, di traverso 16°, camera scatti 4 avanti-indietro 0.0/min, nel quadro 0.05
+tornante  tasti a  60: media 39 km/h, dalla linea 0.32m (al peggio 0.71), tasti 23.7, zigzag 33.2 ogni 10s, di traverso 13°, camera scatti 3 avanti-indietro 0.0/min, nel quadro 0.05
+tornante  tasti a  80: media 39 km/h, dalla linea 0.30m (al peggio 0.70), tasti 25.5, zigzag 32.1 ogni 10s, di traverso 12°, camera scatti 4 avanti-indietro 0.0/min, nel quadro 0.05
+tornante  leva  a  40: media 33 km/h, dalla linea 0.19m (al peggio 0.55), tasti 0.0, zigzag 2.4 ogni 10s, di traverso 11°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.05
+tornante  leva  a  60: media 37 km/h, dalla linea 0.54m (al peggio 1.23), tasti 0.0, zigzag 4.5 ogni 10s, di traverso 12°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.06
+tornante  leva  a  80: media 38 km/h, dalla linea 0.53m (al peggio 1.12), tasti 0.0, zigzag 4.6 ogni 10s, di traverso 12°, camera scatti 2 avanti-indietro 0.0/min, nel quadro 0.06
