@@ -8,6 +8,10 @@
 //! and in which order, depends on where the thing is and how it moves, never
 //! on a clock: the same way gives the same falls. See
 //! `docs/adr/0007-il-corpo-dell-auto.md`.
+//!
+//! The things of the street that are in those squares ([`crate::things`]) are
+//! in the solver too, and [`loose`] says what becomes of them
+//! (`docs/adr/0009-gli-oggetti-della-strada.md`).
 
 use alloc::collections::BTreeSet;
 
@@ -22,6 +26,7 @@ use crate::walkable::Sides;
 use crate::world::World;
 use solids::Solids;
 
+mod loose;
 mod solids;
 
 /// Side of a square, in metres.
@@ -181,17 +186,7 @@ impl Things {
             floors = bare(world, low);
         }
         let walls = walkable.walls(area).filter_map(|wall| {
-            let low = wall.foot.max(wall.ground - 1.0);
-            let top = wall.top.min(wall.ground + TALLEST);
-            // A wheel gets on what is lower; under an arch one goes through.
-            let top = if top - wall.ground > CLIMB {
-                top.max(wall.ground + LOWEST_WALL)
-            } else {
-                return None;
-            };
-            if low - wall.ground > REACHED || top <= low {
-                return None;
-            }
+            let (low, top) = reached(wall.foot, wall.top, wall.ground)?;
             let thick = THICK[usize::from(wall.sides == Sides::Both)];
             let along = wall.b - wall.a;
             let back = match wall.sides {
@@ -210,6 +205,19 @@ impl Things {
             walls: walls.collect(),
         }
     }
+}
+
+/// Between which heights something upright is a wall, over the ground it
+/// stands on; `None` when it is none. A wheel gets on what is low, and under
+/// an arch one goes through.
+fn reached(foot: f32, top: f32, ground: f32) -> Option<(f32, f32)> {
+    let low = foot.max(ground - 1.0);
+    let top = top.min(ground + TALLEST);
+    if top - ground <= CLIMB || low - ground > REACHED {
+        return None;
+    }
+    let top = top.max(ground + LOWEST_WALL);
+    (top > low).then_some((low, top))
 }
 
 /// The ground of a square where nothing is drawn, as the data say it is.
@@ -236,6 +244,8 @@ pub struct Around {
     solids: Solids,
     squares: BTreeSet<Square>,
     brought: u32,
+    /// What the loose things of the street are about: see [`loose`].
+    stir: loose::Stir,
 }
 
 impl Clone for Around {
@@ -271,31 +281,40 @@ impl Around {
     /// Takes in what the thing may touch in the next steps, lets go of what
     /// it has left behind.
     pub fn gather(&mut self, world: &World, mass: &Mass) {
+        self.solids.mount();
         let at = to_plan(mass.place);
         let then = at + to_plan(mass.velocity) * SOON;
-        let left = |square: &Square| far(*square, at, then) > LEAVES;
+        let others = self.awake(world);
+        let left = |square: &Square| {
+            far(*square, at, then) > LEAVES
+                && others.iter().all(|one| far(*square, *one, *one) > LEAVES)
+        };
         let gone: Vec<Square> = self.squares.iter().copied().filter(left).collect();
         for square in gone {
-            self.squares.remove(&square);
-            self.solids.take(square);
+            self.leave(world, square);
         }
         let now = near(at, at, TOUCHES);
         let soon = near(at, then, NEAR);
-        let missing = |of: Vec<Square>, held: &BTreeSet<Square>| -> Vec<Square> {
-            of.into_iter().filter(|one| !held.contains(one)).collect()
-        };
-        for square in missing(now, &self.squares) {
+        for square in self.missing(now) {
             self.bring(world, square);
         }
-        for square in missing(soon, &self.squares).into_iter().take(AT_ONCE) {
+        for square in self.missing(soon).into_iter().take(AT_ONCE) {
             self.bring(world, square);
         }
+        self.follow(world, &others);
+    }
+
+    fn missing(&self, of: Vec<Square>) -> Vec<Square> {
+        of.into_iter()
+            .filter(|one| !self.squares.contains(one))
+            .collect()
     }
 
     fn bring(&mut self, world: &World, square: Square) {
         self.solids.put(square, &Things::of(world, square));
         self.squares.insert(square);
         self.brought += 1;
+        self.set_out(world, square);
     }
 
     /// Moves a thing for an instant, pushed like this, against what is

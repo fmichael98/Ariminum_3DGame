@@ -1,23 +1,30 @@
 //! The solver of contacts: the only place where `rapier3d` is named.
 //!
-//! It knows one body, the shell of a car, and for each square one net of
-//! triangles for the floors and one slab for every wall. It is built so that
-//! the same steps give the same numbers on every machine
+//! It knows one body, the shell of a car, if somebody drives; for each square
+//! one net of triangles for the floors and one slab for every wall; and the
+//! things of the street that are in those squares ([`things`]). It is built so
+//! that the same steps give the same numbers on every machine
 //! (`enhanced-determinism`), and runs on one thread.
 
 use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 
 use glam::{Quat, Vec3};
 use rapier3d::prelude::{
-    ColliderBuilder, ColliderHandle, MassProperties, PhysicsWorld, Pose, RigidBodyBuilder,
-    RigidBodyHandle, TriMeshFlags,
+    ColliderBuilder, ColliderHandle, Group, InteractionGroups, InteractionTestMode, MassProperties,
+    PhysicsWorld, Pose, RigidBodyBuilder, RigidBodyHandle, TriMeshFlags,
 };
 
 use super::{Mass, Met, Push, Slab, Square, Things};
 use crate::car::{
     HEAVY, INERTIA, LIES, NOSE, TAIL, TALL, WEIGHT_AT, WHEEL_RADIUS, WHEELBASE, WIDE,
 };
+use crate::things::{Frame, Home, Which};
 use crate::turn::Turn;
+
+pub(super) mod things;
+
+use things::{Deed, Kept};
 
 /// Sheet metal on stone: it scrapes along, and hardly bounces.
 const SCRAPES: f32 = 0.42;
@@ -28,6 +35,20 @@ const ROUND: f32 = 0.06;
 const BELLY: f32 = 0.40;
 const BUMPERS: f32 = 0.52;
 const BONNET: f32 = 1.045;
+/// What goes before the belly, for the things of the street only: a chair does
+/// not end under the car. How far it is from the ground, and how tall.
+const SWEEPS: (f32, f32) = (0.1, 0.36);
+
+/// Who touches whom: the city, the car, what goes before its belly, and the
+/// things that are loose.
+const CITY: Group = Group::GROUP_1;
+const CAR: Group = Group::GROUP_2;
+const SWEEPER: Group = Group::GROUP_3;
+const LOOSE: Group = Group::GROUP_4;
+
+const fn touches(what: Group, whom: Group) -> InteractionGroups {
+    InteractionGroups::new(what, whom, InteractionTestMode::And)
+}
 
 /// The body of the car without its wheels, from the middle of its weight:
 /// bumpers higher than the belly, a roof narrower than the sides.
@@ -65,23 +86,63 @@ fn wheels() -> ColliderBuilder {
         .density(0.0)
         .friction(SCRAPES)
         .restitution(BOUNCES)
+        .collision_groups(touches(CAR, Group::ALL))
         .enabled(false)
+}
+
+/// What goes before the belly: see [`SWEEPS`].
+fn sweeper() -> ColliderBuilder {
+    let (low, tall) = SWEEPS;
+    let long = f32::midpoint(NOSE, TAIL);
+    ColliderBuilder::cuboid(WIDE / 2.0 - 0.03, tall / 2.0, long - 0.03)
+        .translation(Vec3::new(
+            0.0,
+            low + tall / 2.0 - WEIGHT_AT,
+            (TAIL - NOSE) / 2.0,
+        ))
+        .density(0.0)
+        .friction(0.2)
+        .restitution(BOUNCES)
+        .collision_groups(touches(SWEEPER, LOOSE))
+        .enabled(false)
+}
+
+/// The car, in the world of the solver.
+#[derive(Debug, Clone, Copy)]
+struct Ride {
+    body: RigidBodyHandle,
+    shell: ColliderHandle,
+    wheels: ColliderHandle,
+    /// `None` while there is nothing loose to sweep away.
+    sweeper: Option<ColliderHandle>,
+}
+
+impl Ride {
+    fn parts(&self) -> impl Iterator<Item = ColliderHandle> + use<> {
+        [self.shell, self.wheels].into_iter().chain(self.sweeper)
+    }
 }
 
 /// The world of the solver, and who in it is the car.
 struct Inside {
     world: PhysicsWorld,
-    body: RigidBodyHandle,
-    shell: ColliderHandle,
-    wheels: ColliderHandle,
+    /// `None` while nobody drives, and if the shell were no shape at all.
+    ride: Option<Ride>,
 }
 
 /// See the [module docs](self).
 #[derive(Default)]
 pub(super) struct Solids {
-    /// `None` until something moves, and if the shell were no shape at all.
+    /// `None` until something moves.
     inside: Option<Box<Inside>>,
     held: BTreeMap<Square, (usize, Vec<ColliderHandle>)>,
+    /// The things of the street, those that have something here.
+    home: Arc<Home>,
+    kept: BTreeMap<Which, Kept>,
+    /// What was done to them since somebody asked.
+    deeds: Vec<(Which, Deed)>,
+    /// For how many instants the car has been pushing without going on.
+    jammed: u32,
 }
 
 impl core::fmt::Debug for Solids {
@@ -94,27 +155,49 @@ impl core::fmt::Debug for Solids {
 }
 
 impl Inside {
-    fn new() -> Option<Box<Self>> {
+    fn new() -> Box<Self> {
         let mut world = PhysicsWorld::new();
-        // What pulls it down is a push like the others.
+        // What pulls the car down is a push like the others: its own weight
+        // comes with the first thing that lies loose here.
         world.gravity = Vec3::ZERO;
-        let weight = MassProperties::new(Vec3::ZERO, 1.0, INERTIA);
-        let body = RigidBodyBuilder::dynamic()
-            .additional_mass_properties(weight)
-            .can_sleep(false)
-            .ccd_enabled(true);
-        let shell = ColliderBuilder::round_convex_hull(&shell(), ROUND)?
-            .density(0.0)
-            .friction(SCRAPES)
-            .restitution(BOUNCES);
-        let (body, shell) = world.insert(body, shell);
-        let wheels = world.insert_collider(wheels(), Some(body));
-        Some(Box::new(Self {
-            world,
-            body,
-            shell,
-            wheels,
-        }))
+        Box::new(Self { world, ride: None })
+    }
+
+    /// The car, that is there from when somebody drives it.
+    fn ride(&mut self) -> Option<Ride> {
+        if self.ride.is_none() {
+            let weight = MassProperties::new(Vec3::ZERO, 1.0, INERTIA);
+            let body = RigidBodyBuilder::dynamic()
+                .additional_mass_properties(weight)
+                .gravity_scale(0.0)
+                .can_sleep(false)
+                .ccd_enabled(true);
+            let shell = ColliderBuilder::round_convex_hull(&shell(), ROUND)?
+                .density(0.0)
+                .friction(SCRAPES)
+                .restitution(BOUNCES)
+                .collision_groups(touches(CAR, Group::ALL));
+            let (body, shell) = self.world.insert(body, shell);
+            let wheels = self.world.insert_collider(wheels(), Some(body));
+            self.ride = Some(Ride {
+                body,
+                shell,
+                wheels,
+                sweeper: None,
+            });
+        }
+        self.ride
+    }
+
+    /// Something loose is here: it weighs, and the car sweeps it away.
+    fn expect_loose(&mut self) {
+        self.world.gravity = Vec3::NEG_Y * HEAVY;
+        if let Some(ride) = &mut self.ride
+            && ride.sweeper.is_none()
+        {
+            let sweeper = self.world.insert_collider(sweeper(), Some(ride.body));
+            ride.sweeper = Some(sweeper);
+        }
     }
 }
 
@@ -132,19 +215,25 @@ fn wall(slab: &Slab) -> ColliderBuilder {
     ColliderBuilder::cuboid(slab.half.x, slab.half.y, slab.half.z).position(pose)
 }
 
+fn pose_of(frame: &Frame) -> Pose {
+    let [x, y, z, w] = frame.turn.xyzw();
+    Pose::from_parts(frame.place, Quat::from_xyzw(x, y, z, w))
+}
+
 impl Solids {
+    /// Somebody drives: the car is there before anything else.
+    pub(super) fn mount(&mut self) {
+        self.inside.get_or_insert_with(Inside::new).ride();
+    }
+
     /// A square is here from now on.
     pub(super) fn put(&mut self, square: Square, things: &Things) {
-        if self.inside.is_none() {
-            self.inside = Inside::new();
-        }
-        let Some(inside) = &mut self.inside else {
-            return;
-        };
+        let inside = self.inside.get_or_insert_with(Inside::new);
         let made = floors(&things.floors)
             .into_iter()
             .chain(things.walls.iter().map(wall))
             .map(|one| one.friction(SCRAPES).restitution(BOUNCES))
+            .map(|one| one.collision_groups(touches(CITY, Group::ALL)))
             .map(|one| inside.world.insert_collider(one, None))
             .collect();
         self.held.insert(square, (things.floors.len(), made));
@@ -167,28 +256,42 @@ impl Solids {
         self.held.values().map(|(floors, _)| floors).sum()
     }
 
+    /// Lets an instant go by for the loose things, with nobody driving.
+    pub(super) fn go_on(&mut self, seconds: f32) {
+        if let Some(inside) = &mut self.inside {
+            inside.world.integration_parameters.dt = seconds;
+            inside.world.step();
+        }
+    }
+
     pub(super) fn advance(&mut self, mass: &mut Mass, push: &Push, seconds: f32) -> Met {
+        self.strike(mass, seconds);
         let Some(inside) = &mut self.inside else {
             return Met::default();
         };
-        let Inside {
-            world,
-            body,
-            shell,
-            wheels,
-        } = &mut **inside;
-        if let Some(wheels) = world.colliders.get_mut(*wheels) {
-            let lies = mass.turn.up().y < LIES;
-            if wheels.is_enabled() != lies {
-                wheels.set_enabled(lies);
-            }
-        }
-        let Some(moved) = world.bodies.get_mut(*body) else {
+        let Some(ride) = inside.ride() else {
             return Met::default();
         };
-        let [x, y, z, w] = mass.turn.xyzw();
-        let pose = Pose::from_parts(mass.place, Quat::from_xyzw(x, y, z, w));
-        moved.set_position(pose, true);
+        let world = &mut inside.world;
+        let lies = mass.turn.up().y < LIES;
+        let parts = [(Some(ride.wheels), lies), (ride.sweeper, !lies)];
+        for (part, there) in parts {
+            if let Some(part) = part.and_then(|part| world.colliders.get_mut(part))
+                && part.is_enabled() != there
+            {
+                part.set_enabled(there);
+            }
+        }
+        let Some(moved) = world.bodies.get_mut(ride.body) else {
+            return Met::default();
+        };
+        moved.set_position(
+            pose_of(&Frame {
+                place: mass.place,
+                turn: mass.turn,
+            }),
+            true,
+        );
         moved.set_linvel(mass.velocity, true);
         moved.set_angvel(mass.spin, true);
         moved.reset_forces(true);
@@ -197,11 +300,27 @@ impl Solids {
         moved.add_torque(push.torque, true);
         world.integration_parameters.dt = seconds;
         world.step();
-        let touches = world
-            .contact_pairs_with(*shell)
-            .chain(world.contact_pairs_with(*wheels))
-            .any(rapier3d::prelude::ContactPair::has_any_active_contact);
-        let Some(moved) = world.bodies.get(*body) else {
+        // The city, and what stands in it, or something loose.
+        let (mut city, mut loose) = (false, false);
+        for part in ride.parts() {
+            for pair in world.contact_pairs_with(part) {
+                if !pair.has_any_active_contact() {
+                    continue;
+                }
+                let other = if pair.collider1 == part {
+                    pair.collider2
+                } else {
+                    pair.collider1
+                };
+                let named = world.colliders.get(other).map_or(0, |one| one.user_data);
+                if named == 0 {
+                    city = true;
+                } else {
+                    loose = true;
+                }
+            }
+        }
+        let Some(moved) = world.bodies.get(ride.body) else {
             return Met::default();
         };
         // What it would do with nothing in the way.
@@ -210,11 +329,24 @@ impl Solids {
             spin: mass.spin + mass.turn.out(mass.turn.back(push.torque) / INERTIA) * seconds,
             ..*mass
         };
-        mass.velocity = moved.linvel();
-        mass.spin = moved.angvel();
-        mass.place = moved.translation();
-        mass.turn = Turn::from_xyzw(moved.rotation().to_array());
-        let speed = if touches {
+        if loose && !city {
+            // A thing that is run over slows the car and turns it aside, but
+            // never lifts it: nobody is turned over by a table.
+            let change = moved.linvel() - free.velocity;
+            let turns = moved.angvel().y - free.spin.y;
+            mass.velocity = free.velocity + change.with_y(0.0);
+            mass.spin = free.spin + Vec3::Y * turns;
+            mass.place += mass.velocity * seconds;
+            let angle = mass.spin.length() * seconds;
+            let axis = mass.spin.normalize_or(Vec3::Y);
+            mass.turn = Turn::about(axis, angle).then(mass.turn).sound();
+        } else {
+            mass.velocity = moved.linvel();
+            mass.spin = moved.angvel();
+            mass.place = moved.translation();
+            mass.turn = Turn::from_xyzw(moved.rotation().to_array());
+        }
+        let speed = if city || loose {
             // Pushing it out of what it had sunk in, the solver lifts it for
             // nothing: a thing that bumps and scrapes never gains by it.
             let lifted = mass.place.y - free.place.y - mass.velocity.y * seconds;
@@ -229,7 +361,11 @@ impl Solids {
         } else {
             0.0
         };
-        Met { touches, speed }
+        self.get_unstuck(mass, push, loose, seconds);
+        Met {
+            touches: city,
+            speed,
+        }
     }
 }
 

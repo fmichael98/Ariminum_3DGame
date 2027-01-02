@@ -19,7 +19,8 @@ use game_domain::around::Around;
 use game_domain::body::{Body, Moves, RADIUS, TALL};
 use game_domain::car::{Bump, Car, Pedals};
 use game_domain::drive::{Drive, DriveEvent};
-use game_domain::math::{facing, to_world, wrap_angle, yaw_towards};
+use game_domain::event::ThingEvent;
+use game_domain::math::{facing, to_plan, to_world, wrap_angle, yaw_towards};
 use game_domain::matter::Matter;
 use game_domain::mind::Level;
 use game_domain::nav::Footpaths;
@@ -27,6 +28,7 @@ use game_domain::rng::DetRng;
 use game_domain::skirmish::{Format, Rules, Skirmish};
 use game_domain::solid::Ray;
 use game_domain::units::Axis;
+use game_domain::walkable::Stature;
 use game_domain::weapon::Hands;
 use game_domain::world::World;
 use game_map::{Package, PackageError};
@@ -130,6 +132,63 @@ impl Drawing {
         }
     }
 
+    /// A box from a corner to the other, one primitive: of a thing (no node)
+    /// or of the city.
+    fn boxed(&mut self, name: &str, of: (&str, &str), low: [f32; 3], high: [f32; 3], more: &Value) {
+        let (surface, matter) = of;
+        let (mut places, mut normals, mut names) = (Vec::new(), Vec::new(), Vec::<u8>::new());
+        for axis in 0..3 {
+            for (side, sign) in [(low, -1.0), (high, 1.0)] {
+                let (one, other) = ((axis + 1) % 3, (axis + 2) % 3);
+                let first = places.len() as u16;
+                for (a, b) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
+                    let mut corner = [0.0_f32; 3];
+                    corner[axis] = side[axis];
+                    corner[one] = [low, high][a][one];
+                    corner[other] = [low, high][b][other];
+                    places.push(corner);
+                    let mut normal = [0.0_f32; 3];
+                    normal[axis] = sign;
+                    normals.push(normal);
+                }
+                let turn = if sign > 0.0 {
+                    [0, 1, 2, 0, 2, 3]
+                } else {
+                    [0, 2, 1, 0, 3, 2]
+                };
+                names.extend(turn.iter().flat_map(|at| (first + at).to_le_bytes()));
+            }
+        }
+        let uvs = vec![[0.0, 0.0]; places.len()];
+        let count = names.len() / 2;
+        let (positions, normals) = (self.floats(&places, "VEC3"), self.floats(&normals, "VEC3"));
+        let uvs = self.floats(&uvs, "VEC2");
+        let view = self.view(&names);
+        self.accessors.push(
+            json!({"bufferView": view, "componentType": 5123, "count": count, "type": "SCALAR"}),
+        );
+        let mut extras = json!({"materia": matter, "superficie": surface, "zona": "e00n00"});
+        for (key, value) in more.as_object().into_iter().flatten() {
+            extras[key] = value.clone();
+        }
+        let known = ["slabs", "fronds", "stains", "pane"];
+        self.meshes.push(json!({
+            "name": name, "extras": extras,
+            "primitives": [{
+                "attributes": {"POSITION": positions, "NORMAL": normals, "TEXCOORD_0": uvs},
+                "indices": self.accessors.len() - 1,
+                "extras": {"materia": matter, "superficie": surface},
+                "material": known.iter().position(|one| *one == surface).expect("a material"),
+            }],
+        }));
+    }
+
+    fn show(&mut self) {
+        let name = self.meshes[self.meshes.len() - 1]["name"].clone();
+        self.nodes
+            .push(json!({"mesh": self.meshes.len() - 1, "name": name}));
+    }
+
     fn tree(&mut self, number: usize, (east, north): (f32, f32)) {
         self.nodes.push(json!({
             "mesh": self.meshes.len() - 1,
@@ -149,6 +208,7 @@ impl Drawing {
                 {"name": "slabs", "pbrMetallicRoughness": look},
                 {"name": "fronds", "alphaMode": "MASK", "doubleSided": true, "pbrMetallicRoughness": look},
                 {"name": "stains", "alphaMode": "BLEND", "pbrMetallicRoughness": look},
+                {"name": "pane", "alphaMode": "BLEND", "pbrMetallicRoughness": look},
             ],
             "images": [{"bufferView": 0, "mimeType": "image/png"}], "textures": [{"source": 0}],
         }))
@@ -225,7 +285,7 @@ fn a_package_becomes_a_city_to_play_in() {
     assert_eq!(said, [Stage::Reading, Stage::Sorting]);
 
     let scenery = &city.scenery;
-    assert_eq!((scenery.pieces.len(), scenery.surfaces.len()), (4, 3));
+    assert_eq!((scenery.pieces.len(), scenery.surfaces.len()), (4, 4));
     assert_eq!(
         (scenery.crowns.len(), scenery.trees.len(), scenery.leaves),
         (1, 2, Some(1))
@@ -236,7 +296,10 @@ fn a_package_becomes_a_city_to_play_in() {
     assert_eq!(city.gallery.picture(0).expect("a picture").levels, 2);
     assert!(city.gallery.picture(1).is_err(), "there is no other");
     let covers: Vec<Cover> = scenery.surfaces.iter().map(|one| one.cover).collect();
-    assert_eq!(covers, [Cover::Whole, Cover::CutOut, Cover::Film]);
+    assert_eq!(
+        covers,
+        [Cover::Whole, Cover::CutOut, Cover::Film, Cover::Film]
+    );
     // A matter the game does not know yet is still something.
     assert_eq!(scenery.pieces[1].matter, Matter::Other);
 
@@ -249,6 +312,305 @@ fn a_package_becomes_a_city_to_play_in() {
 
     let game = Session::at_the_range(Arc::new(city.world), "Piazza", 5).expect("a range");
     assert_eq!(game.body().at(), Vec2::new(0.0, -20.0));
+}
+
+/// A street with two chairs, a lamp, two closed umbrellas, a parapet and a
+/// floor of glass: as a new package tells it, in the city and one by one.
+fn furnished(name: &str) -> PathBuf {
+    let folder = invented(name, 1);
+    let table = |file: &str, value: Value| {
+        std::fs::write(folder.join(file), value.to_string()).expect("the table is written");
+    };
+    write_where_one_walks(&table);
+    write_the_things(&table);
+    draw_the_things(&folder);
+    folder
+}
+
+fn write_where_one_walks(table: &impl Fn(&str, Value)) {
+    let ring = |x: f32, y: f32, half: f32, matter: u32| {
+        let corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+            .map(|(a, b)| (x + half * a as f32, y + half * b as f32));
+        (0..4)
+            .map(|at| {
+                let ((ax, ay), (bx, by)) = (corners[at], corners[(at + 1) % 4]);
+                let long = half * 2.0;
+                json!([
+                    ax,
+                    ay,
+                    bx,
+                    by,
+                    (by - ay) / long,
+                    (ax - bx) / long,
+                    null,
+                    1.0,
+                    1,
+                    matter
+                ])
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut rows = vec![json!([-9, 20, -9, 30, 1, 0, null, 3.0, 1, 0])];
+    rows.extend(ring(5.0, 5.0, 0.2, 1));
+    rows.extend(ring(5.0, 8.0, 0.2, 1));
+    rows.extend(ring(0.0, 12.0, 0.1, 0));
+    rows.extend(ring(-6.0, 0.0, 0.25, 0));
+    rows.extend(ring(-6.0, 6.0, 0.25, 0));
+    // A parapet of six metres along the north, in two rows.
+    rows.push(json!([-20, 15, -17, 15, 0, 1, null, 1.1, 1, 2]));
+    rows.push(json!([-17, 15, -14, 15, 0, 1, null, 1.1, 1, 2]));
+    let seat = |x: f32, y: f32| {
+        json!({"contorno": [x - 0.2, y - 0.2, x + 0.2, y - 0.2, x + 0.2, y + 0.2, x - 0.2, y + 0.2],
+            "quota": 1.45, "sotto": null, "materia": "wood"})
+    };
+    table(
+        "camminabile.json",
+        json!({
+            "terreno": {"x": -60, "y": -60, "lato": 120, "colonne": 2, "righe": 2, "quote": [1, 1, 1, 1]},
+            "materie": ["iron", "wood", "glass"],
+            "ostacoli": {"campi": ["ax","ay","bx","by","nx","ny","piede","cima","bit","materia"],
+                "valori": rows, "soccorso": 0.3},
+            "pavimenti": [seat(5.0, 5.0), seat(5.0, 8.0)],
+            "liberi": {"x": -60, "y": -60, "lato": 2, "celle": vec!["1".repeat(60); 60]},
+        }),
+    );
+    table(
+        "luci.json",
+        json!({"campi": ["tipo","x","y","alto","quota","bussola","alzo","apertura","colore","portata","da"],
+            "valori": [["lanterna", 1, 2, 5, 10, 90, null, null, "#ff0000", 28, "stimato"],
+                ["lampione", 0, 12, 4, 5, null, null, null, "#ffb765", 20, "mappa"]]}),
+    );
+}
+
+fn write_the_things(table: &impl Fn(&str, Value)) {
+    let thing = |id: &str, model: &str, (x, y): (f32, f32), rows: std::ops::Range<u32>| {
+        json!({"id": id, "tipo": id.split('/').next(), "modello": model, "posto": [x, y, 1.0],
+            "giro": 0.5, "massa": 20.0, "posa": "fissato", "stato": null, "luci": [], "legato_a": [],
+            "pavimenti": [], "ostacoli": rows.collect::<Vec<_>>(), "una_novita": 7})
+    };
+    let mut things = vec![
+        thing("sedia/a", "modello0", (5.0, 5.0), 1..5),
+        thing("sedia/b", "modello0", (5.0, 8.0), 5..9),
+        thing("lampione/a", "modello1", (0.0, 12.0), 9..13),
+        // One that is opened, and one that stays closed.
+        thing("ombrellone/b", "modello2", (-6.0, 0.0), 13..17),
+        thing("ombrellone/a", "modello2", (-6.0, 6.0), 17..21),
+        thing("giostra/a", "modello9", (0.0, 0.0), 0..0),
+    ];
+    for (at, one) in things.iter_mut().enumerate() {
+        match at {
+            0 | 1 => (one["posa"], one["pavimenti"]) = (json!("appoggiato"), json!([at])),
+            2 => one["luci"] = json!([1]),
+            3 | 4 => one["stato"] = json!("chiuso"),
+            _ => {}
+        }
+    }
+    let part = |name: &str, mesh: &str, matter: &str, mass: f32| json!({"nome": name, "mesh": mesh, "materia": matter, "massa": mass, "baricentro": [0, 1, 0]});
+    table(
+        "oggetti.json",
+        json!({"formato": 1, "file": "oggetti.glb", "quanti": 6, "oggetti": things, "modelli": [
+            {"nome": "modello0", "tipo": "sedia", "file": "oggetti.glb",
+                "pezzi": [part("", "sedia", "wood", 4.0)],
+                "superfici": [{"pezzo": "", "contorno": [[-0.2, 0.45, 0.2], [0.2, 0.45, 0.2], [0.2, 0.45, -0.2], [-0.2, 0.45, -0.2]]}]},
+            {"nome": "modello1", "tipo": "lampione",
+                "pezzi": [part("palo", "palo", "iron", 160.0), part("lampada", "lampada", "glass", 6.0)]},
+            {"nome": "modello2", "tipo": "ombrellone",
+                "pezzi": [part("base", "base", "iron", 42.0), part("palo", "asta", "iron", 17.0), part("telo", "telo", "foliage", 10.0)]},
+            {"nome": "modello9", "tipo": "giostra", "file": "giostre.glb", "pezzi": []},
+        ]}),
+    );
+}
+
+fn draw_the_things(folder: &Path) {
+    let mut drawn = Drawing::new();
+    let none = json!({});
+    drawn.boxed(
+        "sedia",
+        ("slabs", "wood"),
+        [-0.2, 0.0, -0.2],
+        [0.2, 0.45, 0.2],
+        &none,
+    );
+    drawn.boxed(
+        "palo",
+        ("slabs", "iron"),
+        [-0.1, -0.3, -0.1],
+        [0.1, 4.0, 0.1],
+        &none,
+    );
+    drawn.boxed(
+        "lampada",
+        ("slabs", "glass"),
+        [-0.2, 4.0, -0.2],
+        [0.2, 4.4, 0.2],
+        &none,
+    );
+    drawn.boxed(
+        "base",
+        ("slabs", "iron"),
+        [-0.25, -0.3, -0.25],
+        [0.25, 0.1, 0.25],
+        &none,
+    );
+    drawn.boxed(
+        "asta",
+        ("slabs", "iron"),
+        [-0.03, 0.0, -0.03],
+        [0.03, 2.8, 0.03],
+        &none,
+    );
+    drawn.boxed(
+        "telo",
+        ("fronds", "foliage"),
+        [-0.12, 1.2, -0.12],
+        [0.12, 2.7, 0.12],
+        &none,
+    );
+    drawn.save(&folder.join("oggetti.glb"));
+    let mut city = Drawing::new();
+    city.pane("e00n00_slabs_paving", "paving", (0.0, 0.0), 60.0, 1.0);
+    // The same things in the city, for who does not know them one by one.
+    city.boxed(
+        "e00n00oggetti_slabs_wood",
+        ("slabs", "wood"),
+        [4.8, 1.0, -5.2],
+        [5.2, 1.45, -4.8],
+        &json!({"oggetti": true}),
+    );
+    city.show();
+    city.boxed(
+        "e00n00_pane_glass",
+        ("pane", "glass"),
+        [-20.0, 1.0, -15.01],
+        [-14.0, 2.1, -14.99],
+        &none,
+    );
+    city.show();
+    city.boxed(
+        "e00n01_pane_glass",
+        ("pane", "glass"),
+        [-20.0, 1.3, -20.0],
+        [-14.0, 1.35, -16.0],
+        &none,
+    );
+    city.show();
+    city.save(&folder.join("citta.glb"));
+}
+
+#[test]
+fn the_things_of_the_street_come_one_by_one_and_leave_the_city() {
+    use game_domain::things::manners::Kind;
+    let folder = furnished("furnished");
+    let city = Package(folder.clone()).read(&mut |_| ()).expect("a city");
+    let (world, scenery) = (&city.world, &city.scenery);
+    let things = world.things();
+    let count = |kind: Kind| {
+        let all = (0..things.len() as u32).filter_map(|which| things.thing(which));
+        all.filter(|thing| thing.facts().kind == kind).count()
+    };
+    assert_eq!((count(Kind::Chair), count(Kind::Lamp)), (2, 1));
+    assert_eq!((count(Kind::Umbrella), count(Kind::Pane)), (2, 4));
+    assert_eq!(things.len(), 9, "what has no shape we know is left out");
+    // In the city there are the ground and the floor of glass, and nothing of
+    // what is a thing.
+    let names: Vec<&str> = scenery.pieces.iter().map(|one| one.name.as_str()).collect();
+    assert_eq!(names, ["e00n00_slabs_paving", "e00n01_pane_glass"]);
+    assert_eq!(scenery.things.len(), things.len());
+    for (which, placed) in scenery.things.iter().enumerate() {
+        let home = things.thing(which as u32).expect("a thing").home();
+        assert_eq!(placed.at, home.place);
+        let model = things.model(which as u32).expect("a model");
+        let shape = &scenery.shapes[placed.shape];
+        assert_eq!(shape.pieces.len(), model.pieces().len());
+    }
+    // Its light knows whose it is.
+    assert_eq!(
+        scenery.lamps.iter().map(|lamp| lamp.on).collect::<Vec<_>>(),
+        [None, Some(2)]
+    );
+
+    // Each stops and bears where the map says, and is hit where it is drawn.
+    let body = Stature {
+        radius: 0.3,
+        feet: 1.0,
+        tall: 1.8,
+    };
+    assert!(!world.has_room(Vec2::new(5.0, 4.6), body));
+    assert!(
+        world.walkable().has_room(Vec2::new(5.0, 4.6), body),
+        "not in the city"
+    );
+    assert!((world.footing(Vec2::new(5.05, 5.0), 1.4).height - 1.45).abs() < 1e-3);
+    let down = |x: f32, y: f32| Ray::new(Vec3::new(x, 9.0, -y), -Vec3::Y).expect("a ray");
+    let met = |x, y| world.first_hit(&down(x, y), 20.0).expect("something");
+    let lamp = met(0.0, 12.0);
+    assert!(lamp.matter == Matter::Glass && (lamp.point.y - 5.4).abs() < 1e-3);
+    // A shot at the floor of glass is stopped by the glass.
+    assert_eq!(met(-17.0, 18.0).matter, Matter::Glass);
+
+    // The umbrella that is opened: one passes under it and stands on it.
+    let high = |x: f32, y: f32| world.footing(Vec2::new(x, y), 4.0).height;
+    let (edge, tip) = (high(-6.0, -1.45), high(-6.0, -0.2));
+    assert!(edge > 3.0 && tip > edge + 0.3, "{edge} {tip}");
+    assert!(
+        world.has_room(Vec2::new(-5.5, 0.0), body),
+        "only its pole stops"
+    );
+    assert!(high(-6.0, 4.8) < 1.1, "the other has stayed closed");
+    assert!(!world.has_room(Vec2::new(-5.6, 6.0), body));
+}
+
+#[test]
+fn an_older_package_has_its_things_in_the_city_as_always() {
+    let folder = furnished("older");
+    for file in ["oggetti.glb", "oggetti.json"] {
+        std::fs::remove_file(folder.join(file)).expect("it was there");
+    }
+    let city = Package(folder).read(&mut |_| ()).expect("a city");
+    let names: Vec<&str> = city
+        .scenery
+        .pieces
+        .iter()
+        .map(|one| one.name.as_str())
+        .collect();
+    assert!(names.contains(&"e00n00oggetti_slabs_wood"), "{names:?}");
+    let body = Stature {
+        radius: 0.3,
+        feet: 1.0,
+        tall: 1.8,
+    };
+    assert!(!city.world.walkable().has_room(Vec2::new(5.0, 4.6), body));
+    assert!((city.world.footing(Vec2::new(5.05, 5.0), 1.4).height - 1.45).abs() < 1e-3);
+    // Only the glass one leans on has been made a thing: it is ours to break.
+    assert_eq!(city.world.things().len(), 4);
+}
+
+#[test]
+fn a_parapet_breaks_a_stretch_at_a_time_and_then_stops_nobody() {
+    let city = Package(furnished("glass"))
+        .read(&mut |_| ())
+        .expect("a city");
+    let mut world = city.world.clone();
+    let body = Stature {
+        radius: 0.3,
+        feet: 1.0,
+        tall: 1.8,
+    };
+    let at = |x: f32| Vec2::new(x, 14.9);
+    assert!((0..6).all(|x| !world.has_room(at(-19.5 + x as f32), body)));
+    let ray = Ray::new(Vec3::new(-19.5, 1.8, -10.0), Vec3::NEG_Z).expect("a ray");
+    let mut around = Around::default();
+    let far = Body::standing(&world, Vec2::new(40.0, 0.0), 0.0);
+    for shot in 0..2 {
+        let hit = world.first_hit(&ray, 30.0).expect("the glass");
+        assert_eq!(hit.matter, Matter::Glass);
+        let mut events = Vec::new();
+        around.live(&mut world, &[&far], &[(ray, hit)], &mut events);
+        assert_eq!(events.len(), shot, "the second breaks it: {events:?}");
+    }
+    assert!(world.first_hit(&ray, 30.0).is_none());
+    assert!(world.has_room(at(-19.5), body), "one goes through");
+    assert!(!world.has_room(at(-17.0), body), "the next stretch holds");
 }
 
 #[test]
@@ -567,8 +929,11 @@ fn cars_go_around_the_real_city() {
         .expect("the city")
         .world;
     let (mut begun, mut driven, mut steps) = (0, 0.0, 0u32);
+    let (mut torn, mut bent, mut home, mut most) = (0, 0, 0, 0);
+    let built = world;
     let started = std::time::Instant::now();
-    for place in world.places() {
+    for place in built.places() {
+        let mut world = built.as_built();
         let drive = Drive::from(&world, &place.name, place.seen_from, place.yaw);
         let Ok(mut drive) = drive else {
             println!("{}: no street", place.name);
@@ -577,6 +942,7 @@ fn cars_go_around_the_real_city() {
         begun += 1;
         let from = drive.car().at();
         let (mut events, mut still, mut stuck) = (Vec::new(), 0u32, 0u32);
+        let mut things = Vec::new();
         for _ in 0..60 * 60 {
             let pedals = drive.along_the_street(&world, 12.0);
             still = if drive.car().speed().abs() < 0.3 {
@@ -598,7 +964,17 @@ fn cars_go_around_the_real_city() {
                 );
             }
             drive.step(&world, &pedals, back, &mut events);
+            drive.settle(&mut world, &mut things);
             steps += 1;
+            for (which, away) in world.things().away() {
+                for part in &away.parts {
+                    let place = part.frame.place;
+                    let ground = world.walkable().terrain().height_at(to_plan(place));
+                    let sound =
+                        place.is_finite() && (ground - 8.0..ground + 20.0).contains(&place.y);
+                    assert!(sound, "{which} is at {place}, the ground at {ground}");
+                }
+            }
             let car = drive.car();
             let ground = world.walkable().terrain().height_at(car.at());
             assert!(
@@ -608,6 +984,15 @@ fn cars_go_around_the_real_city() {
             );
         }
         driven += drive.driven();
+        most = most.max(drive.moving().1);
+        for event in &things {
+            match event {
+                ThingEvent::Torn { .. } | ThingEvent::Shattered { .. } => torn += 1,
+                ThingEvent::Bent { .. } => bent += 1,
+                ThingEvent::Back { .. } => home += 1,
+                _ => {}
+            }
+        }
         let hard = |event: &&DriveEvent| matches!(event, DriveEvent::Bump(Bump::Wall(speed)) if *speed > 3.0);
         println!(
             "{}: from {from:.0}, {:.0} m in a minute, {} hits, stuck {stuck} times",
@@ -618,7 +1003,8 @@ fn cars_go_around_the_real_city() {
     }
     let each = started.elapsed().as_secs_f64() * 1000.0 / f64::from(steps);
     println!("{begun} cars, {driven:.0} m, {each:.4} ms a step");
-    assert!(begun * 10 >= world.places().len() * 9);
+    println!("{torn} torn, {bent} bent, {home} gone home, {most} moving at once");
+    assert!(begun * 10 >= built.places().len() * 9);
 }
 
 /// What the body of a car costs in the real city: how much of it is held
@@ -946,10 +1332,7 @@ fn the_eyes_of_who_drives_in_the_real_city() {
             let hands = game_app::chase::Hands::default();
             let shot = eyes.step(&world, car, &pose, &hands, 1.0 / 60.0);
             let roof = to_world(car.at(), car.height() + game_domain::car::TALL + 0.12);
-            let ground = world
-                .walkable()
-                .terrain()
-                .height_at(game_domain::math::to_plan(shot.eyes));
+            let ground = world.walkable().terrain().height_at(to_plan(shot.eyes));
             let far = shot.eyes.distance(roof);
             frames += 1;
             blind += u32::from(!sees(roof, shot.eyes));

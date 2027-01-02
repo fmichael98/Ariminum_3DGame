@@ -58,6 +58,9 @@ struct Extras {
     materia: String,
     #[serde(default)]
     zona: String,
+    /// It is in `oggetti.glb` too, one thing at a time.
+    #[serde(default)]
+    oggetti: bool,
 }
 
 fn extras(of: &gltf::json::Extras) -> Extras {
@@ -85,8 +88,14 @@ impl<'a> Glb<'a> {
     }
 
     fn mesh(&self, mesh: &gltf::Mesh<'_>) -> Result<Mesh, GlbError> {
-        let incomplete = || GlbError::Incomplete(mesh.name().unwrap_or("senza nome").to_owned());
-        let primitive = mesh.primitives().next().ok_or_else(incomplete)?;
+        let name = mesh.name().unwrap_or("senza nome");
+        let primitive = mesh.primitives().next();
+        let primitive = primitive.ok_or_else(|| GlbError::Incomplete(name.to_owned()))?;
+        self.primitive(name, &primitive)
+    }
+
+    fn primitive(&self, name: &str, primitive: &gltf::Primitive<'_>) -> Result<Mesh, GlbError> {
+        let incomplete = || GlbError::Incomplete(name.to_owned());
         let reader = primitive.reader(|buffer| (buffer.index() == 0).then_some(&*self.numbers));
         Ok(Mesh {
             positions: reader.read_positions().ok_or_else(incomplete)?.collect(),
@@ -166,13 +175,52 @@ impl<'a> Glb<'a> {
         pictures.collect::<Result<_, _>>().map(Pictures)
     }
 
-    /// The pieces of the city, crowns apart.
-    pub fn pieces(&self) -> Result<Vec<(String, Piece)>, GlbError> {
+    /// The meshes of the things of the street by name, each with a piece for
+    /// every surface. A surface is the one of the city with the same name;
+    /// what the city does not have is added, without its pictures.
+    pub fn named(
+        &self,
+        surfaces: &mut Vec<Surface>,
+    ) -> Result<BTreeMap<String, Vec<Piece>>, GlbError> {
+        let own = self.surfaces();
+        let mut places = Vec::with_capacity(own.len());
+        for mut surface in own {
+            let known = surfaces.iter().position(|one| one.name == surface.name);
+            places.push(known.unwrap_or_else(|| {
+                (surface.colour, surface.relief) = (None, None);
+                surface.occlusion_roughness = None;
+                surfaces.push(surface);
+                surfaces.len() - 1
+            }));
+        }
+        let mut found = BTreeMap::new();
+        for mesh in self.document.meshes() {
+            let name = mesh.name().unwrap_or_default().to_owned();
+            let mut pieces = Vec::new();
+            for primitive in mesh.primitives() {
+                let surface = primitive.material().index();
+                let surface = surface.and_then(|index| places.get(index)).copied();
+                pieces.push(Piece {
+                    name: name.clone(),
+                    surface: surface.ok_or_else(|| GlbError::Incomplete(name.clone()))?,
+                    matter: Matter::named(&extras(primitive.extras()).materia),
+                    mesh: self.primitive(&name, &primitive)?,
+                });
+            }
+            found.insert(name, pieces);
+        }
+        Ok(found)
+    }
+
+    /// The pieces of the city, crowns apart; and without the things of the
+    /// street, if they come one by one from somewhere else.
+    pub fn pieces(&self, with_things: bool) -> Result<Vec<(String, Piece)>, GlbError> {
         let shown: Vec<gltf::Mesh<'_>> = self
             .document
             .nodes()
             .filter(|node| !is_tree(node))
             .filter_map(|n| n.mesh())
+            .filter(|mesh| with_things || !extras(mesh.extras()).oggetti)
             .collect();
         parallel::each(&shown, |mesh| {
             let said = extras(mesh.extras());
@@ -285,7 +333,8 @@ pub fn crowns(near: &Glb<'_>, far: Option<&Glb<'_>>) -> Result<(Vec<Crown>, Vec<
     Ok((crowns, trees))
 }
 
-/// The triangles that stop a shot, zone by zone; veils of dirt do not.
+/// The triangles that stop a shot, zone by zone. Veils of dirt do not; a pane
+/// one sees through is a veil too, for who draws it, but it is glass.
 pub fn blocks(
     pieces: &[(String, Piece)],
     surfaces: &[Surface],
@@ -304,7 +353,8 @@ pub fn blocks(
     };
     let is_film = |piece: &Piece| {
         let surface = surfaces.get(piece.surface);
-        surface.is_some_and(|surface| surface.cover == Cover::Film)
+        let veil = surface.is_some_and(|surface| surface.cover == Cover::Film);
+        veil && !(piece.matter == Matter::Glass && surface.is_some_and(Surface::is_pane))
     };
     let mut zones: BTreeMap<&str, Vec<&Piece>> = BTreeMap::new();
     for (zone, piece) in pieces {

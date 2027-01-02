@@ -272,8 +272,8 @@ impl Mind {
             if aside > EYES && far > FELT_WITHIN && !expected {
                 continue;
             }
-            let solid = view.world.solid();
-            if !solid.is_clear(eye, other.chest()) && !solid.is_clear(eye, other.body().eye()) {
+            let world = view.world;
+            if !world.is_clear(eye, other.chest()) && !world.is_clear(eye, other.body().eye()) {
                 continue;
             }
             // Who is already in the sights stays there.
@@ -454,11 +454,7 @@ impl Mind {
             let Some(spot) = view.paths.near(at + far) else {
                 continue;
             };
-            if !view
-                .world
-                .solid()
-                .is_clear(from, view.paths.above(spot, 1.2))
-            {
+            if !view.world.is_clear(from, view.paths.above(spot, 1.2)) {
                 self.set_out(view, spot, Mood::Shelter);
                 self.patience = 60 * 5;
                 return;

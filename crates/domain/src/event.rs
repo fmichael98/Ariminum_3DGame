@@ -5,6 +5,7 @@ use glam::Vec3;
 use crate::body::Stirred;
 use crate::drive::DriveEvent;
 use crate::fighter::Zone;
+use crate::matter::Matter;
 use crate::range::RangeEvent;
 use crate::solid::{Hit, Ray};
 use crate::weapon::{Gun, Report};
@@ -37,6 +38,60 @@ pub enum Event {
     Match(MatchEvent),
     /// Something happened to the car.
     Drive(DriveEvent),
+    /// Something happened to a thing of the street.
+    Thing(ThingEvent),
+}
+
+/// What happened to a thing of the street.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ThingEvent {
+    /// It hit something, or something hit it, hard enough to be heard.
+    Knocked {
+        /// Which.
+        thing: u32,
+        /// Where.
+        at: Vec3,
+        /// Of what.
+        matter: Matter,
+        /// In metres per second.
+        hard: f32,
+    },
+    /// It was bent, and stays so.
+    Bent {
+        /// Which.
+        thing: u32,
+        /// Where.
+        at: Vec3,
+        /// Of what.
+        matter: Matter,
+    },
+    /// It was torn from the ground.
+    Torn {
+        /// Which.
+        thing: u32,
+        /// Where.
+        at: Vec3,
+        /// Of what.
+        matter: Matter,
+    },
+    /// Something of it went to pieces.
+    Shattered {
+        /// Which.
+        thing: u32,
+        /// Where.
+        at: Vec3,
+        /// What did.
+        matter: Matter,
+        /// How large it was, in metres.
+        size: f32,
+    },
+    /// A shot went through it.
+    Pierced(Hit),
+    /// It is where the map has put it again.
+    Back {
+        /// Which.
+        thing: u32,
+    },
 }
 
 /// What a shot ended on.

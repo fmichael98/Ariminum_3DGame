@@ -6,12 +6,14 @@
 //! * What happened in a step goes out as [`Happened`] messages.
 //! * Only this module changes the [`Session`].
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_app::domain::car::{Car, Pose};
 use game_app::domain::fighter::Fighter;
 use game_app::domain::math::{lerp, wrap_angle};
+use game_app::domain::things::{Frame, Thing, Things, Which};
 use game_app::domain::units::TICK_RATE;
 use game_app::domain::world::World;
 use game_app::ports::Origin;
@@ -143,9 +145,65 @@ pub struct Seen {
     now: Eyes,
     people: Vec<(Stand, Stand)>,
     car: Option<(Car, Car)>,
+    things: BTreeMap<Which, Moved>,
+}
+
+/// The pieces of a thing that is not in its place, at the last two steps;
+/// `None` for those that are no more.
+#[derive(Debug, Default, Clone)]
+struct Moved {
+    before: Vec<Option<Frame>>,
+    now: Vec<Option<Frame>>,
+}
+
+/// Something that in a step goes farther than this has been put there.
+const JUMPS: f32 = 2.5;
+
+impl Moved {
+    fn of(things: &Things, which: Which) -> Vec<Option<Frame>> {
+        let pieces = things.model(which).map_or(0, |model| model.pieces().len());
+        (0..pieces).map(|at| things.frame(which, at)).collect()
+    }
+
+    fn follow(&mut self, things: &Things, which: Which) {
+        let now = Self::of(things, which);
+        self.before = if self.now.is_empty() {
+            // Until now it was where the map has it.
+            let home = things.thing(which).map(Thing::home);
+            vec![home; now.len()]
+        } else {
+            core::mem::take(&mut self.now)
+        };
+        for (before, now) in self.before.iter_mut().zip(&now) {
+            let jumped = match (&before, now) {
+                (Some(before), Some(now)) => before.place.distance(now.place) > JUMPS,
+                _ => true,
+            };
+            if jumped {
+                *before = *now;
+            }
+        }
+        self.now = now;
+    }
 }
 
 impl Seen {
+    /// The things that are not where the map has them.
+    pub fn moved(&self) -> impl Iterator<Item = Which> + '_ {
+        self.things.keys().copied()
+    }
+
+    /// Where a piece of a thing is drawn, this part of the way: `None` if it
+    /// has not moved, and nowhere if it is no more.
+    pub fn thing(&self, which: Which, piece: usize, part: f32) -> Option<Option<Frame>> {
+        let moved = self.things.get(&which)?;
+        let (before, now) = (moved.before.get(piece)?, moved.now.get(piece)?);
+        Some(match (before, now) {
+            (Some(before), Some(now)) => Some(before.towards(now, part.clamp(0.0, 1.0))),
+            _ => *now,
+        })
+    }
+
     /// The eyes this part of the way from the step before last to the last
     /// (`Time<Fixed>::overstep_fraction()`).
     pub fn between(&self, part: f32) -> Eyes {
@@ -178,6 +236,7 @@ impl Seen {
             now: eyes,
             people: session.fighters().iter().map(here).collect(),
             car: car_of(session).map(|car| (car.clone(), car)),
+            things: BTreeMap::new(),
         }
     }
 
@@ -191,6 +250,9 @@ impl Seen {
         if let Some((before, now)) = &mut self.car {
             before.clone_from(now);
         }
+        for moved in self.things.values_mut() {
+            moved.before.clone_from(&moved.now);
+        }
     }
 
     fn follow(&mut self, session: &session::Session) {
@@ -203,6 +265,15 @@ impl Seen {
             let jumped = car.at().distance_squared(now.at()) > 9.0;
             *before = if jumped { car.clone() } else { now.clone() };
             *now = car;
+        }
+        let things = session.world().things();
+        self.things
+            .retain(|which, _| things.is_away(*which).is_some());
+        for which in things.away().keys() {
+            self.things
+                .entry(*which)
+                .or_default()
+                .follow(things, *which);
         }
         let now = eyes_of(session);
         // Being put somewhere else is not a movement to smooth out.
@@ -242,6 +313,7 @@ impl Plugin for FlowPlugin {
             .add_message::<Happened>()
             .configure_sets(Update, (Step::Input, Step::View, Step::Effects).chain())
             .add_systems(FixedUpdate, tick.run_if(in_state(Screen::Playing)))
+            .add_systems(OnExit(Screen::Playing), forget)
             .add_systems(
                 Update,
                 (
@@ -300,6 +372,11 @@ fn tick(
     happened.write_batch(session.0.events().iter().copied().map(Happened));
 }
 
+/// Nothing is left of a game: the city is drawn whole again.
+fn forget(mut commands: Commands) {
+    commands.insert_resource(Seen::default());
+}
+
 /// Starts a game that has just been prepared.
 pub fn begin(commands: &mut Commands, session: session::Session) {
     commands.insert_resource(Seen::at_rest(&session));
@@ -327,6 +404,31 @@ mod tests {
     }
 
     #[test]
+    fn what_moves_is_drawn_between_two_steps_and_what_goes_home_is_left_alone() {
+        use game_app::domain::fixtures::{furnished, sample, world};
+        let chair = sample("sedia", Vec2::new(0.0, 2.0));
+        let world = Arc::new(furnished(world(), &[chair]));
+        let mode = session::Mode::Range;
+        let mut game = session::Session::begin(world, "Piazza di prova", mode, 1).expect("a game");
+        let mut seen = Seen::at_rest(&game);
+        assert_eq!(seen.moved().count(), 0);
+        game.stand_at(Vec2::ZERO, 0.0, 0.0);
+        let mut input = Input::default();
+        input.moves.forward = game_app::domain::units::Axis::clamped(1.0);
+        for _ in 0..50 {
+            game.step(&input);
+            seen.follow(&game);
+        }
+        assert_eq!(seen.moved().collect::<Vec<_>>(), [0]);
+        let at = |part: f32| seen.thing(0, 0, part).expect("moved").expect("there").place;
+        let (before, now) = (at(0.0), at(1.0));
+        let step = before.distance(now);
+        assert!(step > 1e-3 && step < 0.2, "{step}");
+        assert!(at(0.5).distance(before.midpoint(now)) < 1e-5);
+        assert_eq!(seen.thing(1, 0, 0.5), None);
+    }
+
+    #[test]
     fn nothing_shakes_while_the_game_waits() {
         let stand = |east: f32| Stand {
             feet: Vec3::new(east, 0.0, 0.0),
@@ -340,7 +442,7 @@ mod tests {
             before: eyes(1.0),
             now: eyes(1.1),
             people: vec![(stand(4.0), stand(4.2))],
-            car: None,
+            ..Seen::default()
         };
         seen.rest();
         for part in [0.0, 0.4, 0.99] {
@@ -358,8 +460,7 @@ mod tests {
         let seen = Seen {
             before: eyes(1.0),
             now: eyes(3.0),
-            people: Vec::new(),
-            car: None,
+            ..Seen::default()
         };
         assert_eq!(seen.between(0.5).at.x, 2.0);
         assert_eq!(seen.between(7.0).at.x, 3.0);

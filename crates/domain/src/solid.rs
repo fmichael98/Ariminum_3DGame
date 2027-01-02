@@ -45,6 +45,15 @@ impl Ray {
     }
 }
 
+/// A piece of a thing of the street that a ray met.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Touched {
+    /// Which thing: see [`things`](crate::things).
+    pub thing: u32,
+    /// Which piece of it.
+    pub piece: u8,
+}
+
 /// Where a ray met something.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Hit {
@@ -56,6 +65,15 @@ pub struct Hit {
     pub normal: Vec3,
     /// What it is made of.
     pub matter: Matter,
+    /// The thing of the street it is of, when it is not of the city.
+    pub of: Option<Touched>,
+}
+
+impl Hit {
+    /// Whether it is on this thing.
+    pub fn is_of(&self, thing: u32) -> bool {
+        self.of.is_some_and(|of| of.thing == thing)
+    }
 }
 
 /// Why some triangles are not a block.
@@ -299,6 +317,7 @@ impl Block {
             point: ray.at(distance),
             normal: ab.cross(ac).normalize_or(-ray.towards),
             matter,
+            of: None,
         })
     }
 }

@@ -6,14 +6,15 @@
 use glam::{Vec2, Vec3};
 use thiserror::Error;
 
-use crate::body::{Moves, RADIUS, TALL};
-use crate::event::{Event, MatchEvent, PLAYER, Struck, Who};
+use crate::around::Around;
+use crate::body::{Body, Moves, RADIUS, TALL};
+use crate::event::{Event, MatchEvent, PLAYER, Struck, ThingEvent, Who};
 use crate::fighter::{Fighter, Zone};
 use crate::math::{TAU, facing, sin_cos, to_world, yaw_towards};
 use crate::mind::{self, Level, Mind, View};
 use crate::nav::{Footpaths, Spot};
 use crate::rng::DetRng;
-use crate::solid::Ray;
+use crate::solid::{Hit, Ray};
 use crate::units::Ticks;
 use crate::weapon::{Gun, Hands, Report};
 use crate::world::{Place, World};
@@ -154,6 +155,10 @@ pub struct Skirmish {
     leave: Ticks,
     now: u64,
     rng: DetRng,
+    /// What the fighters touch of the street.
+    around: Around,
+    /// What the shots of the last step met of it.
+    met: Vec<(Ray, Hit)>,
 }
 
 impl Skirmish {
@@ -237,6 +242,8 @@ impl Skirmish {
             leave: PATIENCE,
             now: 0,
             rng,
+            around: Around::default(),
+            met: Vec::new(),
         };
         game.line_up(world);
         game
@@ -389,7 +396,7 @@ impl Skirmish {
                 }
                 nearest = nearest.min(far);
                 let eye = fighter.body().eye();
-                if far < 60.0 && world.solid().is_clear(eye, self.paths.above(spot, 1.5)) {
+                if far < 60.0 && world.is_clear(eye, self.paths.above(spot, 1.5)) {
                     worth -= 25.0;
                 }
                 if far < TOO_NEAR {
@@ -423,7 +430,7 @@ impl Skirmish {
         let worth = |yaw: f32| {
             let ahead = facing(yaw);
             let open = Ray::new(eye, Vec3::new(ahead.x, 0.0, -ahead.y))
-                .and_then(|ray| world.solid().first_hit(&ray, OUTLOOK))
+                .and_then(|ray| world.first_hit(&ray, OUTLOOK))
                 .map_or(OUTLOOK, |hit| hit.distance);
             open + 12.0 * ahead.dot(facing(towards))
         };
@@ -452,7 +459,10 @@ impl Skirmish {
         self.now += 1;
         let player = self.fighters[PLAYER].body();
         if !player.is_ghost() {
-            self.paths.follow(world, player.at(), player.feet());
+            // The ways of the city are those of the map: a tile does not
+            // depend on what was knocked over before somebody came.
+            self.paths
+                .follow(&world.as_built(), player.at(), player.feet());
         }
         let running = matches!(self.phase, Phase::Running(_));
         let asked = self.asked(world, moves, hands, running);
@@ -487,6 +497,20 @@ impl Skirmish {
             }
         }
         self.keep_time(events);
+    }
+
+    /// What the last step has done to the things of the street is written in
+    /// the world: to be called after every [`step`](Self::step).
+    pub fn settle(&mut self, world: &mut World, events: &mut Vec<ThingEvent>) {
+        let walkers: Vec<&Body> = self
+            .fighters
+            .iter()
+            .enumerate()
+            .filter(|(who, one)| *who == PLAYER || one.is_up())
+            .map(|(_, one)| one.body())
+            .collect();
+        let met = core::mem::take(&mut self.met);
+        self.around.live(world, &walkers, &met, events);
     }
 
     /// What everybody wants to do in this step.
@@ -542,7 +566,7 @@ impl Skirmish {
     }
 
     fn shoot(&mut self, world: &World, who: Who, ray: Ray, events: &mut Vec<Event>) {
-        let wall = world.solid().first_hit(&ray, REACH);
+        let wall = world.first_hit(&ray, REACH);
         let reach = wall.map_or(REACH, |hit| hit.distance);
         let met = self
             .fighters
@@ -554,6 +578,16 @@ impl Skirmish {
                 (far < reach).then_some((other, far, zone))
             })
             .min_by(|one, other| one.1.total_cmp(&other.1));
+        let gone = met.map_or(reach, |(_, far, _)| far);
+        for hit in world.things().pierced(&ray, gone) {
+            events.push(Event::Thing(ThingEvent::Pierced(hit)));
+            self.met.push((ray, hit));
+        }
+        if met.is_none()
+            && let Some(hit) = wall.filter(|hit| hit.of.is_some())
+        {
+            self.met.push((ray, hit));
+        }
         let end = met.map_or(wall.map(Struck::City), |(hit, far, zone)| {
             Some(Struck::Fighter {
                 who: hit,

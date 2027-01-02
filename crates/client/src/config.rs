@@ -86,6 +86,10 @@ pub enum Script {
     Behind,
     /// Thrown over at the start: how it rolls and lies there.
     Over,
+    /// On foot straight ahead, whatever there is.
+    Walk,
+    /// A long jump ahead, on what is there, and a few steps on it.
+    Climb,
 }
 
 /// What the player chose, while the game runs.

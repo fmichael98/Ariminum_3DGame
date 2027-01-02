@@ -7,16 +7,17 @@
 
 use std::sync::Arc;
 
+use game_domain::around::Around;
 use game_domain::body::{Body, Moves};
 use game_domain::car::{Pedals, Tyres};
 use game_domain::drive::{Drive, DriveError};
 use game_domain::event::PLAYER;
-pub use game_domain::event::{Event, MatchEvent, Struck, Who};
+pub use game_domain::event::{Event, MatchEvent, Struck, ThingEvent, Who};
 use game_domain::fighter::Fighter;
 use game_domain::math::to_plan;
 use game_domain::range::{Phase, Range, RangeError, RangeEvent};
 use game_domain::skirmish::{self, Field, REACH, Rules, Skirmish, SkirmishError};
-use game_domain::solid::Ray;
+use game_domain::solid::{Hit, Ray};
 use game_domain::weapon::{Arms, Gun, Hands, Report};
 use game_domain::world::{Place, PlaceKind, World};
 use glam::Vec2;
@@ -90,6 +91,8 @@ enum Game {
     Range {
         me: Fighter,
         range: Range,
+        /// What one touches of the street.
+        around: Box<Around>,
     },
     Skirmish(Box<Skirmish>),
     /// Who drives is where the car is.
@@ -102,7 +105,10 @@ enum Game {
 /// See the [module docs](self).
 #[derive(Debug, Clone)]
 pub struct Session {
-    world: Arc<World>,
+    /// The city as the map has it, for the next game.
+    town: Arc<World>,
+    /// The same, with its things as this game has left them.
+    world: World,
     game: Game,
     /// Steps since the beginning.
     now: u64,
@@ -150,7 +156,8 @@ impl Session {
             game,
             now: 0,
             events: Vec::new(),
-            world,
+            world: world.as_built(),
+            town: world,
         })
     }
 
@@ -165,6 +172,7 @@ impl Session {
         Ok(Game::Range {
             me: Fighter::new(world, stand, yaw, seed),
             range,
+            around: Box::default(),
         })
     }
 
@@ -182,9 +190,9 @@ impl Session {
         &self.world
     }
 
-    /// The same city, to begin another game in.
+    /// The same city, whole again, to begin another game in.
     pub fn share_world(&self) -> Arc<World> {
-        Arc::clone(&self.world)
+        Arc::clone(&self.town)
     }
 
     /// Everybody in the game; the first is the player.
@@ -253,9 +261,12 @@ impl Session {
         &self.events
     }
 
-    /// Puts the player at the range somewhere else: for looking around and
-    /// for pictures. Nobody moves in a match but on their legs.
+    /// Puts the player at the range, or the car, somewhere else: for looking
+    /// around and for pictures. Nobody moves in a match but on their legs.
     pub fn stand_at(&mut self, at: Vec2, yaw: f32, pitch: f32) {
+        if let Game::Drive { drive, .. } = &mut self.game {
+            drive.stand_at(&self.world, at, yaw);
+        }
         if let Game::Range { me, .. } = &mut self.game {
             me.stand_at(&self.world, at, yaw);
             let look = Moves {
@@ -285,23 +296,29 @@ impl Session {
     pub fn step(&mut self, input: &Input) {
         self.events.clear();
         self.now += 1;
+        let mut happened: Vec<ThingEvent> = Vec::new();
         match &mut self.game {
-            Game::Range { me, range } => {
-                shoot_at_targets(&self.world, me, range, input, self.now, &mut self.events);
+            Game::Range { me, range, around } => {
+                let events = &mut self.events;
+                let met = shoot_at_targets(&self.world, me, range, input, self.now, events);
+                around.live(&mut self.world, &[me.body()], &met, &mut happened);
             }
             Game::Skirmish(game) => {
                 if input.start && game.phase() == skirmish::Phase::Over {
                     game.again(&self.world);
                 }
                 game.step(&self.world, &input.moves, input.hands, &mut self.events);
+                game.settle(&mut self.world, &mut happened);
             }
             Game::Drive { me, drive } => {
                 let mut said = Vec::new();
                 drive.step(&self.world, &input.pedals, input.back, &mut said);
+                drive.settle(&mut self.world, &mut happened);
                 me.stand_at(&self.world, drive.car().at(), drive.car().yaw());
                 self.events.extend(said.into_iter().map(Event::Drive));
             }
         }
+        self.events.extend(happened.into_iter().map(Event::Thing));
     }
 
     /// The named place nearest to the player.
@@ -324,7 +341,7 @@ impl Session {
     }
 }
 
-/// A step at the range.
+/// A step at the range; says what of the street the shots met.
 fn shoot_at_targets(
     world: &World,
     me: &mut Fighter,
@@ -332,7 +349,8 @@ fn shoot_at_targets(
     input: &Input,
     now: u64,
     events: &mut Vec<Event>,
-) {
+) -> Vec<(Ray, Hit)> {
+    let mut met = Vec::new();
     let mut said = Vec::new();
     if input.start {
         range.toggle(&mut said);
@@ -351,11 +369,37 @@ fn shoot_at_targets(
     events.extend(heard.into_iter().map(|one| Event::Body(PLAYER, one)));
     for report in reports {
         events.push(match report {
-            Report::Fired(ray) => shoot(world, me, range, ray, now, &mut said),
+            Report::Fired(ray) => {
+                let shot = shoot(world, me, range, ray, now, &mut said);
+                let end = match shot {
+                    Event::Shot { end, .. } => end,
+                    _ => None,
+                };
+                let gone = match end {
+                    Some(Struck::Target(at)) => at.distance(ray.from()),
+                    Some(Struck::City(hit)) => hit.distance,
+                    _ => REACH,
+                };
+                for hit in world.things().pierced(&ray, gone) {
+                    met.push((ray, hit));
+                }
+                if let Some(Struck::City(hit)) = end
+                    && hit.of.is_some()
+                {
+                    met.push((ray, hit));
+                }
+                shot
+            }
             other => Event::Gun(PLAYER, other),
         });
     }
+    let through = met.iter().filter(|(_, hit)| {
+        let thing = hit.of.and_then(|of| world.things().thing(of.thing));
+        thing.is_some_and(|thing| !thing.manner().stops_shots)
+    });
+    events.extend(through.map(|(_, hit)| Event::Thing(ThingEvent::Pierced(*hit))));
     events.extend(said.into_iter().map(Event::Range));
+    met
 }
 
 fn shoot(
@@ -367,7 +411,7 @@ fn shoot(
     said: &mut Vec<RangeEvent>,
 ) -> Event {
     range.count_shot();
-    let wall = world.solid().first_hit(&ray, REACH);
+    let wall = world.first_hit(&ray, REACH);
     let reach = wall.map_or(REACH, |hit| hit.distance);
     let end = if let Some(met) = range.first_met(&ray, reach, now) {
         range.strike(met, &me.arms().held().spec(), said);
@@ -602,6 +646,54 @@ mod tests {
         assert!(car.at().distance(from) > 3.0);
         assert_eq!(session.body().at(), car.at(), "who drives is in it");
         assert!(session.range().is_none() && session.skirmish().is_none());
+    }
+
+    /// `cargo test --release -p game-app -- --ignored --nocapture wreck`.
+    #[test]
+    #[ignore = "it measures, it does not check"]
+    fn what_a_wreck_costs() {
+        let world = |bar: usize| {
+            let corner = Vec2::new(-26.0, -24.0);
+            let all = fixtures::bar(corner, bar, 3);
+            Arc::new(fixtures::furnished(fixtures::world(), &all))
+        };
+        for bar in [0, 3, 6, 12] {
+            let world = world(bar);
+            let place = world.places()[0].name.clone();
+            let mut game = Session::begin(world, &place, Mode::Drive, 1).expect("a street");
+            let mut times = Vec::new();
+            let (mut most, mut sum) = (0, 0);
+            let mut fifty = Vec::new();
+            for _ in 0..240 {
+                let input = Input {
+                    pedals: Pedals::foot(1.0),
+                    ..Input::default()
+                };
+                let from = std::time::Instant::now();
+                game.step(&input);
+                times.push(from.elapsed().as_secs_f32() * 1000.0);
+                let (now, _) = game.drive().expect("a car").moving();
+                (most, sum) = (most.max(now), sum + now);
+                if (45..=60).contains(&now) {
+                    fifty.push(times[times.len() - 1]);
+                }
+            }
+            times.sort_by(f32::total_cmp);
+            let mean = times.iter().sum::<f32>() / times.len() as f32;
+            println!(
+                "{} things, {most} moving at most and {} in the mean: a step {mean:.2} ms, 1 in 100 {:.2}, the worst {:.2}",
+                game.world().things().len(),
+                sum / times.len(),
+                times[times.len() * 99 / 100],
+                times[times.len() - 1],
+            );
+            let some = fifty.len().max(1) as f32;
+            println!(
+                "  with about fifty: {:.2} ms in {} steps",
+                fifty.iter().sum::<f32>() / some,
+                fifty.len(),
+            );
+        }
     }
 
     #[test]

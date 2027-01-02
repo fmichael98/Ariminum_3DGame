@@ -24,11 +24,12 @@ use game_app::errands::{Batch, Errand};
 use game_app::kept::CityLifts;
 use game_app::layers::{self, Layers, Lifts};
 use game_app::ports::{Gallery, SourceError};
-use game_app::scenery::{self, Content, Cover, Lamp, Picture, Scenery, Surface, Tree};
+use game_app::scenery::{self, Content, Cover, Lamp, Picture, Placed, Scenery, Surface, Tree};
 use game_app::{parallel, tangents};
 
 use crate::config::Hour;
 use crate::night::{self, HourlyLooks, Lamps, PaintedSky};
+use crate::street::{Leaves, PieceOf};
 
 /// From how far a tree is a dot and is not drawn, in metres.
 const NO_CROWNS: f32 = 1500.0;
@@ -42,6 +43,8 @@ pub enum CityPiece {
     Large,
     /// Railings, shutters, beams: dots from afar.
     Fine,
+    /// Chairs, cones: sooner still.
+    Small,
 }
 
 impl CityPiece {
@@ -52,6 +55,8 @@ impl CityPiece {
             (Self::Large, Hour::Day) => 30_000.0,
             (Self::Fine, Hour::Night) => 230.0,
             (Self::Fine, Hour::Day) => 420.0,
+            (Self::Small, Hour::Night) => 110.0,
+            (Self::Small, Hour::Day) => 190.0,
         };
         VisibilityRange {
             use_aabb: true,
@@ -97,10 +102,25 @@ pub struct Cloth {
     /// For each surface with panes, the picture of what shines of it.
     rooms: Vec<(usize, Option<usize>)>,
     crowns: Vec<[Mesh; 2]>,
+    /// For each shape of the things of the street, its meshes.
+    shapes: Vec<Vec<Worn>>,
+    /// The hedges as they are, to be parted by who goes through them.
+    hedges: Leaves,
     leaves: Option<usize>,
     far_from: f32,
     towards_sun: Vec3,
     lamps: Vec<Lamp>,
+}
+
+/// A mesh of a thing of the street.
+#[derive(Debug)]
+struct Worn<M = Mesh> {
+    /// Of which of its pieces.
+    piece: u8,
+    surface: usize,
+    mesh: M,
+    size: CityPiece,
+    casts_shadow: bool,
 }
 
 /// Something ready to be handed to the renderer.
@@ -109,7 +129,7 @@ pub enum Parcel {
     /// A picture, by its place; of a window, also what shines of it.
     Picture(usize, Box<Image>, Option<Box<Image>>),
     /// A batch of the city.
-    Batch(usize, Vec<Dressed>, Vec<Tree>),
+    Batch(usize, Vec<Dressed>, Vec<Tree>, Vec<(u32, Placed)>),
 }
 
 /// Which way the sun is, as the map suggests.
@@ -131,7 +151,7 @@ fn extent<const N: usize>(points: &[[f32; N]]) -> f32 {
 }
 
 /// A mesh with tangents and packed vertices.
-fn dress(from: scenery::Mesh) -> Mesh {
+pub(crate) fn dress(from: scenery::Mesh) -> Mesh {
     let along = tangents::of(&from);
     let mut packing = MeshCompressionArgs::regular();
     // Packed positions make the pieces vanish in Bevy 0.20.1 (seen on this
@@ -367,10 +387,14 @@ impl<'a> Wardrobe<'a> {
                 Ok((Parcel::Picture(index, picture, room), Vec::new()))
             }
             Errand::Batch(index) => {
-                let (pieces, trees) = self
-                    .batches
-                    .get(index)
-                    .map_or((&[][..], &[][..]), |batch| (&batch.pieces, &batch.trees));
+                let Some(batch) = self.batches.get(index) else {
+                    let nothing = (Vec::new(), Vec::new(), Vec::new());
+                    return Ok((
+                        Parcel::Batch(index, nothing.0, nothing.1, nothing.2),
+                        Vec::new(),
+                    ));
+                };
+                let (pieces, trees) = (&batch.pieces, &batch.trees);
                 let lifts = match &self.lifts {
                     Known::Kept(kept) => {
                         let of = |piece: &usize| kept.0.get(*piece).cloned().unwrap_or_default();
@@ -386,7 +410,12 @@ impl<'a> Wardrobe<'a> {
                     .iter()
                     .filter_map(|tree| self.scenery.trees.get(*tree));
                 let trees = trees.copied().collect();
-                Ok((Parcel::Batch(index, pieces, trees), lifts))
+                let things = batch.things.iter().filter_map(|thing| {
+                    let placed = self.scenery.things.get(*thing)?;
+                    Some((*thing as u32, *placed))
+                });
+                let things = things.collect();
+                Ok((Parcel::Batch(index, pieces, trees, things), lifts))
             }
         }
     }
@@ -465,12 +494,41 @@ impl Cloth {
             crowns: parallel::each(&scenery.crowns, |crown| {
                 [dress(crown.near.clone()), dress(crown.far.clone())]
             }),
+            shapes: parallel::each(&scenery.shapes, |shape| wear(shape, &scenery.surfaces)),
+            hedges: Leaves::of(scenery),
             leaves: scenery.leaves,
             far_from: scenery.far_from,
             towards_sun: scenery.towards_sun,
             lamps: scenery.lamps.clone(),
         }
     }
+}
+
+/// The meshes of a shape, ready for the renderer.
+fn wear(shape: &scenery::Shape, surfaces: &[Surface]) -> Vec<Worn> {
+    let drawn = || shape.pieces.iter().flatten();
+    let tall = drawn()
+        .flat_map(|one| &one.mesh.positions)
+        .map(|corner| corner[1])
+        .fold(0.0, f32::max);
+    let size = match tall {
+        ..1.25 => CityPiece::Small,
+        ..3.9 => CityPiece::Fine,
+        _ => CityPiece::Large,
+    };
+    let pieces = shape.pieces.iter().enumerate();
+    pieces
+        .flat_map(|(at, all)| all.iter().map(move |one| (at as u8, one)))
+        .map(|(piece, one)| Worn {
+            piece,
+            surface: one.surface,
+            mesh: dress(one.mesh.clone()),
+            size,
+            casts_shadow: surfaces
+                .get(one.surface)
+                .is_none_or(|surface| surface.cover != Cover::Film),
+        })
+        .collect()
 }
 
 /// Who is seen when two flat things of the map lie at the very same height:
@@ -512,6 +570,8 @@ fn material_of(surface: &Surface, pictures: &[Handle<Image>]) -> StandardMateria
     if surface.cover == Cover::Film {
         return StandardMaterial {
             alpha_mode: AlphaMode::Blend,
+            // Seen askew a pane mirrors the sky.
+            reflectance: if surface.is_pane() { 0.6 } else { 0.5 },
             ..base
         };
     }
@@ -551,6 +611,7 @@ pub struct Fitting {
     /// For each surface with panes, a look for each way a room shines.
     rooms: Vec<(usize, [Handle<StandardMaterial>; SHINES.len()])>,
     crowns: Vec<[Handle<Mesh>; 2]>,
+    shapes: Vec<Vec<Worn<Handle<Mesh>>>>,
     leaves: Option<Handle<StandardMaterial>>,
     far_from: f32,
     waiting: VecDeque<Parcel>,
@@ -613,6 +674,7 @@ impl Fitting {
             }
         }
         commands.insert_resource(hourly);
+        commands.insert_resource(cloth.hedges);
         commands.insert_resource(TowardsSun(cloth.towards_sun));
         commands.insert_resource(Lamps(cloth.lamps));
         night::hang_sky(commands, sky, images);
@@ -621,6 +683,20 @@ impl Fitting {
             leaves: cloth.leaves.and_then(|index| looks.get(index)).cloned(),
             crowns: crowns
                 .map(|pair| pair.map(|mesh| meshes.add(mesh)))
+                .collect(),
+            shapes: cloth
+                .shapes
+                .into_iter()
+                .map(|shape| {
+                    let worn = |one: Worn| Worn {
+                        piece: one.piece,
+                        surface: one.surface,
+                        mesh: meshes.add(one.mesh),
+                        size: one.size,
+                        casts_shadow: one.casts_shadow,
+                    };
+                    shape.into_iter().map(worn).collect()
+                })
                 .collect(),
             pictures,
             shining,
@@ -664,7 +740,7 @@ impl Fitting {
                     }
                     done.push(Errand::Picture(index));
                 }
-                Parcel::Batch(index, mut pieces, mut trees) => {
+                Parcel::Batch(index, mut pieces, mut trees, mut things) => {
                     while given < most
                         && let Some(piece) = pieces.pop()
                     {
@@ -677,10 +753,16 @@ impl Fitting {
                         given += TREE;
                         self.plant(&tree, commands);
                     }
-                    if pieces.is_empty() && trees.is_empty() {
+                    while given < most
+                        && let Some((which, placed)) = things.pop()
+                    {
+                        given += TREE;
+                        self.set_down(which, &placed, hour, commands);
+                    }
+                    if pieces.is_empty() && trees.is_empty() && things.is_empty() {
                         done.push(Errand::Batch(index));
                     } else {
-                        let rest = Parcel::Batch(index, pieces, trees);
+                        let rest = Parcel::Batch(index, pieces, trees, things);
                         self.waiting.push_front(rest);
                     }
                 }
@@ -706,6 +788,35 @@ impl Fitting {
         ));
         if !piece.casts_shadow {
             spawned.insert(NotShadowCaster);
+        }
+    }
+
+    /// A thing of the street, piece by piece: things that are the same show
+    /// the same meshes, and the engine draws them together.
+    fn set_down(&self, which: u32, placed: &Placed, hour: Hour, commands: &mut Commands) {
+        for one in self.shapes.get(placed.shape).into_iter().flatten() {
+            let Some(look) = self.looks.get(one.surface) else {
+                continue;
+            };
+            let mut spawned = commands.spawn((
+                Mesh3d(one.mesh.clone()),
+                MeshMaterial3d(look.clone()),
+                Transform {
+                    translation: placed.at,
+                    rotation: placed.turn,
+                    scale: Vec3::ONE,
+                },
+                Visibility::Inherited,
+                one.size,
+                one.size.seen(hour),
+                PieceOf {
+                    thing: which,
+                    piece: one.piece,
+                },
+            ));
+            if !one.casts_shadow {
+                spawned.insert(NotShadowCaster);
+            }
         }
     }
 

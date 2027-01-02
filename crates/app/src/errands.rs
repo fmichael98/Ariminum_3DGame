@@ -22,6 +22,8 @@ pub struct Batch {
     pub pieces: Vec<usize>,
     /// Places in [`Scenery::trees`].
     pub trees: Vec<usize>,
+    /// Places in [`Scenery::things`].
+    pub things: Vec<usize>,
     /// The pictures one needs to see them.
     pub pictures: Vec<usize>,
     low: Vec2,
@@ -33,6 +35,7 @@ impl Batch {
         Self {
             pieces: Vec::new(),
             trees: Vec::new(),
+            things: Vec::new(),
             pictures: Vec::new(),
             low: Vec2::MAX,
             high: Vec2::MIN,
@@ -55,7 +58,7 @@ impl Batch {
     }
 }
 
-/// Divides a city. Every piece and every tree is in one batch and only one.
+/// Divides a city. Every piece, tree and thing is in one batch and only one.
 pub fn batches(scenery: &Scenery) -> Vec<Batch> {
     let mut squares = Squares(BTreeMap::new());
     for (index, piece) in scenery.pieces.iter().enumerate() {
@@ -80,6 +83,18 @@ pub fn batches(scenery: &Scenery) -> Vec<Batch> {
                 .leaves
                 .and_then(|leaves| scenery.surfaces.get(leaves)),
         );
+    }
+    for (index, thing) in scenery.things.iter().enumerate() {
+        let at = to_plan(thing.at);
+        let batch = squares.of(at, at);
+        batch.things.push(index);
+        let shape = scenery.shapes.get(thing.shape);
+        for piece in shape
+            .into_iter()
+            .flat_map(|one| one.pieces.iter().flatten())
+        {
+            batch.note(scenery.surfaces.get(piece.surface));
+        }
     }
     squares.0.into_values().collect()
 }

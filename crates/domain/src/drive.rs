@@ -6,7 +6,8 @@ use thiserror::Error;
 
 use crate::around::Around;
 use crate::car::{Bump, Car, PUT_BACK_AFTER, Pedals, Tyres};
-use crate::math::{TAU, facing, to_world, wrap_angle, yaw_towards};
+use crate::event::ThingEvent;
+use crate::math::{TAU, facing, right_of, to_world, wrap_angle, yaw_towards};
 use crate::matter::Matter;
 use crate::solid::Ray;
 use crate::streets::Spot;
@@ -24,6 +25,9 @@ const SKY: f32 = 25.0;
 const AFLOAT: Ticks = Ticks::from_centis(130);
 /// Deeper than this under the ground it has fallen out of the city.
 const DEEPEST: f32 = 25.0;
+/// Who looks at a car from behind may be anywhere on this ring around it, this
+/// far and this high, or in it.
+const SEEN_FROM: (f32, f32) = (5.5, 2.4);
 
 /// Why nobody drives there.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -140,6 +144,12 @@ impl Drive {
         &self.car
     }
 
+    /// Puts the car somewhere else, in the street or not: for pictures.
+    pub fn stand_at(&mut self, world: &World, at: Vec2, yaw: f32) {
+        self.car = Car::parked(world, at, yaw);
+        self.car.fit(self.tyres);
+    }
+
     /// Throws the car over, as after a bad jump: for pictures, and to try how
     /// one gets out of it.
     pub fn throw_over(&mut self) {
@@ -251,6 +261,22 @@ impl Drive {
         self.car.step(world, &mut self.around, &pedals, &mut bumps);
         self.driven += self.car.at().distance(before);
         events.extend(bumps.into_iter().map(DriveEvent::Bump));
+    }
+
+    /// What the last step has done to the things of the street is written in
+    /// the world: to be called after every [`step`](Self::step).
+    pub fn settle(&mut self, world: &mut World, events: &mut Vec<ThingEvent>) {
+        let (at, high) = (self.car.at(), self.car.height());
+        let ahead = facing(self.car.yaw());
+        let ways = [ahead, -ahead, right_of(ahead), -right_of(ahead)];
+        let mut eyes = vec![to_world(at, high + 1.3)];
+        eyes.extend(ways.map(|way| to_world(at + way * SEEN_FROM.0, high + SEEN_FROM.1)));
+        self.around.settle(world, &[at], &eyes, events);
+    }
+
+    /// How many loose things are moving around the car, and the most so far.
+    pub fn moving(&self) -> (usize, usize) {
+        self.around.moving()
     }
 }
 

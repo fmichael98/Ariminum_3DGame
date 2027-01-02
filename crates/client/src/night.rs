@@ -27,8 +27,9 @@ use game_app::scenery::{Beam, Lamp};
 
 use crate::city::{CityPiece, TowardsSun};
 use crate::config::{Choices, Hour, Quality};
-use crate::flow::{Step, Town};
+use crate::flow::{Session, Step, Town};
 use crate::scene::{self, Sun};
+use crate::street::HangsOn;
 
 /// The exposure of a street at night.
 const NIGHT_EXPOSURE: f32 = 3.7;
@@ -536,7 +537,7 @@ fn hang_lamps(
                 } else {
                     Vec3::ZERO
                 };
-                commands.spawn((
+                let mut spawned = commands.spawn((
                     light,
                     PointLight {
                         color: colour,
@@ -548,6 +549,10 @@ fn hang_lamps(
                     Transform::from_translation(lamp.at + off),
                     Visibility::Hidden,
                 ));
+                if let Some(thing) = lamp.on {
+                    let home = lamp.at + off;
+                    spawned.insert(HangsOn { thing, home });
+                }
             }
         }
         if !lamp.shown {
@@ -575,7 +580,7 @@ fn hang_lamps(
             } else {
                 Vec3::ZERO
             };
-        commands.spawn((
+        let mut spawned = commands.spawn((
             Bulb,
             Mesh3d(bulb.clone()),
             MeshMaterial3d(glow),
@@ -583,6 +588,9 @@ fn hang_lamps(
             NotShadowCaster,
             shown,
         ));
+        if let Some(thing) = lamp.on {
+            spawned.insert(HangsOn { thing, home: at });
+        }
         if matches!(lamp.beam, Beam::FromAWall(_)) {
             commands.spawn((
                 Mesh3d(cage.clone()),
@@ -715,18 +723,23 @@ fn tend_lamps(
         &mut Visibility,
         Option<&mut PointLight>,
         Option<&mut SpotLight>,
+        Option<&HangsOn>,
     )>,
+    session: Option<Res<Session>>,
     mut turn: Local<u32>,
 ) {
+    let things = session.as_ref().map(|session| session.0.world().things());
     // A fifteenth of a second is soon enough for a lamp far away.
     *turn += 1;
     if *turn % 4 != 1 && !choices.is_changed() {
         return;
     }
-    for (NightLight(power), place, mut visibility, point, spot) in &mut lamps {
+    for (NightLight(power), place, mut visibility, point, spot, on) in &mut lamps {
         let far = place.translation.distance(camera.translation);
         let part = ((LAMPS_WITHIN - far) / 30.0).clamp(0.0, 1.0);
-        let part = if choices.0.hour == Hour::Night {
+        // One that has fallen with its pole is dark.
+        let lit = on.is_none_or(|on| things.is_none_or(|things| things.is_lit(on.thing)));
+        let part = if lit && choices.0.hour == Hour::Night {
             part
         } else {
             0.0

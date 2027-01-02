@@ -732,7 +732,7 @@ fn has_room(world: &World, at: Vec2, feet: f32) -> bool {
         feet,
         tall: TALL,
     };
-    world.walkable().has_room(at, body)
+    world.has_room(at, body)
 }
 
 /// Walks from a point to one near by: how high the feet arrive, or `None`

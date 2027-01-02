@@ -42,7 +42,8 @@ impl Turn {
         [self.axis.x, self.axis.y, self.axis.z, self.w]
     }
 
-    fn about(axis: Vec3, angle: f32) -> Self {
+    /// Turned around a way (unit length), as a screw that goes along it.
+    pub fn about(axis: Vec3, angle: f32) -> Self {
         let (sin, cos) = sin_cos(angle / 2.0);
         Self {
             axis: axis * sin,
@@ -59,14 +60,16 @@ impl Turn {
 
     /// This one, with `inner` done first.
     #[must_use]
-    fn then(self, inner: Self) -> Self {
+    pub fn then(self, inner: Self) -> Self {
         Self {
             axis: inner.axis * self.w + self.axis * inner.w + self.axis.cross(inner.axis),
             w: self.w * inner.w - self.axis.dot(inner.axis),
         }
     }
 
-    fn sound(self) -> Self {
+    /// The same, and a whole turn again after many sums.
+    #[must_use]
+    pub(crate) fn sound(self) -> Self {
         let long = (self.axis.length_squared() + self.w * self.w).sqrt();
         if long.is_finite() && long > 1e-6 {
             Self {

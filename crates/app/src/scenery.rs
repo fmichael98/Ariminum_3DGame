@@ -91,6 +91,36 @@ pub struct Surface {
     pub cover: Cover,
 }
 
+impl Surface {
+    /// Whether it is a sheet of glass one sees through, and not a shop front
+    /// or a window, that are drawn on a wall.
+    pub fn is_pane(&self) -> bool {
+        self.name == "pane"
+    }
+}
+
+/// How the things of the street that are all the same look: for each of their
+/// pieces, a mesh for every surface. Positions are as the thing sees them: it
+/// stands on the origin and looks north.
+#[derive(Debug, Clone, Default)]
+pub struct Shape {
+    /// In the same order as the pieces of the
+    /// [`Model`](game_domain::things::Model).
+    pub pieces: Vec<Vec<Piece>>,
+}
+
+/// A thing of the street, where the map has put it. In the same order as the
+/// [`Things`](game_domain::things::Things) of the world.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Placed {
+    /// The place of its shape in [`Scenery::shapes`].
+    pub shape: usize,
+    /// Its foot.
+    pub at: Vec3,
+    /// How it is turned.
+    pub turn: Quat,
+}
+
 /// The crown of a kind of tree, for who is near and for who is far.
 #[derive(Debug, Clone)]
 pub struct Crown {
@@ -144,6 +174,8 @@ pub struct Lamp {
     /// Whether something that shines is to be seen there. Some lights are
     /// only guessed by the map, on poles that nobody has drawn.
     pub shown: bool,
+    /// The thing of the street it is on: when that falls it goes dark.
+    pub on: Option<u32>,
 }
 
 /// See the [module docs](self).
@@ -157,6 +189,10 @@ pub struct Scenery {
     pub crowns: Vec<Crown>,
     /// Every tree.
     pub trees: Vec<Tree>,
+    /// How the things of the street look.
+    pub shapes: Vec<Shape>,
+    /// Every thing of the street.
+    pub things: Vec<Placed>,
     /// The surface of the crowns, as a place in `surfaces`.
     pub leaves: Option<usize>,
     /// From how far the far crown takes over, in metres.

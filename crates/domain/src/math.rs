@@ -23,6 +23,12 @@ pub fn atan2(y: f32, x: f32) -> f32 {
     libm::atan2f(y, x)
 }
 
+/// The angle with this cosine, from 0 to π.
+#[inline]
+pub fn acos(cosine: f32) -> f32 {
+    libm::acosf(cosine)
+}
+
 /// Wraps an angle to `(-PI, PI]`; angles already in range come back untouched.
 #[inline]
 pub fn wrap_angle(angle: f32) -> f32 {
