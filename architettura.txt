@@ -1,0 +1,1 @@
+architecture: ok (10 crates, dependencies point inwards)
