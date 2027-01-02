@@ -1,0 +1,3 @@
+# Ariminum: i tuoi luoghi di partenza e la destinazione.
+# luogo = est, nord, quota, gradi | nome
+destinazione = 84.4, 539.4

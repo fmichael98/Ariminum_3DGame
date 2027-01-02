@@ -1,0 +1,25 @@
+[2m2027-01-02T15:26:56.799761Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "Linux (Ubuntu 24.04)", kernel: "7.0.0-1020-azure", cpu: "INTEL(R) XEON(R) PLATINUM 8573C", core_count: "2", memory: "15.6 GiB" }
+[2m2027-01-02T15:26:56.800250Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2027-01-02T15:26:56.802353Z[0m [33m WARN[0m [2mwinit::platform_impl::linux::x11::xdisplay[0m[2m:[0m error setting XSETTINGS; Xft options won't reload automatically
+[2m2027-01-02T15:27:00.111469Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "llvmpipe (LLVM 20.1.2, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, device_pci_bus_id: "", driver: "llvmpipe", driver_info: "Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)", backend: Vulkan, subgroup_min_size: 8, subgroup_max_size: 8, transient_saves_memory: Some(false), limit_bucket: None }
+[2m2027-01-02T15:27:00.111496Z[0m [33m WARN[0m [2mbevy_render::renderer[0m[2m:[0m The selected adapter is using a driver that only supports software rendering. This is likely to be very slow. See https://bevy.org/learn/errors/b0006/
+ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
+ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
+[2m2027-01-02T15:27:01.656167Z[0m [33m WARN[0m [2mbevy_audio::audio_output[0m[2m:[0m No audio device found.
+[2m2027-01-02T15:27:01.661210Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2027-01-02T15:27:01.661244Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2027-01-02T15:27:01.661795Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window ARIMINUM (67v0)
+[2m2027-01-02T15:27:01.662021Z[0m [33m WARN[0m [2mwinit::platform_impl::linux::x11::util::randr[0m[2m:[0m XRandR reported that the display's 0mm in size, which is certifiably insane
+[2m2027-01-02T15:27:01.662068Z[0m [32m INFO[0m [2mwinit::platform_impl::linux::x11::window[0m[2m:[0m Guessed window scale factor: 1
+[2m2027-01-02T15:27:01.688758Z[0m [32m INFO[0m [2mgame_client::loading[0m[2m:[0m map 857032a of 2027-01-02
+[2m2027-01-02T15:27:03.823712Z[0m [32m INFO[0m [2mgame_client::loading[0m[2m:[0m 5701382 triangles in 178 batches, 143 pictures
+[2m2027-01-02T15:27:08.849133Z[0m [32m INFO[0m [2mgame_client::loading[0m[2m:[0m the city is whole
+[2m2027-01-02T15:27:56.679056Z[0m [32m INFO[0m [2mgame_client::start[0m[2m:[0m one plays
+[2m2027-01-02T15:29:40.166589Z[0m [32m INFO[0m [2mgame_client::start[0m[2m:[0m one plays
+ancora vivo
