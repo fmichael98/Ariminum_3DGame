@@ -74,7 +74,11 @@ try {
   check(ready.phase.at === "playing", `si gioca ${ready.phase.words ?? ""}`)
   numbers.menu_dalla_pagina = ready.menu
   numbers.pronti_secondi = ready.ready
-  numbers.pronti_megabyte = bytes / 1e6
+  // ciò che era arrivato quando si è cominciato: il resto sta già venendo
+  numbers.pronti_megabyte = await page.evaluate((ready) => {
+    const files = [...performance.getEntriesByType("navigation"), ...performance.getEntriesByType("resource")]
+    return files.filter((file) => file.responseEnd <= ready * 1000).reduce((sum, file) => sum + file.encodedBodySize, 0) / 1e6
+  }, ready.ready)
   await page.evaluate(() => window.ariminum.choose({ numbers: true }))
   // tutto ciò che serve intorno: zone, immagini, la città da lontano
   const settled = () => {
@@ -200,21 +204,22 @@ try {
     window.stick = (axis, value) => (pad.axes[axis] = value)
     navigator.getGamepads = () => [pad, null, null, null]
   })
-  const press = async (button) => {
+  // in gioco i tasti si guardano a ogni fotogramma, e qui ne passa uno al secondo: si tengono premuti a lungo
+  const press = async (button, long = 700) => {
     await page.evaluate((button) => window.pad(button, 1), button)
-    await page.waitForTimeout(700)
+    await page.waitForTimeout(long)
     await page.evaluate((button) => window.pad(button, 0), button)
     await page.waitForTimeout(700)
   }
   await press(1)
   check((await report()).phase.at === "playing", "B sul controller riprende dalla pausa")
-  await press(1) // in gioco, B rimette in strada
+  await press(1, 2500) // in gioco, B rimette in strada
   const before_pad = (await driving()).car.at
   await page.evaluate(() => (window.pad(7, 1), window.stick(0, 0.6)))
   await until(() => window.ariminum.report.shown.car.speed > 5).catch(() => troubles.push("il grilletto non dà gas"))
   await page.evaluate(() => (window.pad(7, 0), window.stick(0, 0)))
   check(far(before_pad, (await driving()).car.at) > 1, "col controller si guida")
-  await press(9)
+  await press(9, 2500)
   check((await report()).phase.at === "paused", "Menu sul controller mette in pausa")
   const focused = () => page.evaluate(() => document.activeElement?.textContent)
   const first = await focused()
