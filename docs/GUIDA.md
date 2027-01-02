@@ -5,13 +5,119 @@ finché si guida piano e spettacolare quando si esagera. Qui c'è che cosa
 abbiamo ripreso, con quali numeri, e da dove viene la descrizione. Il modello,
 i numeri e il codice sono nostri: dalle fonti viene solo **come si comporta**.
 
-I numeri stanno in `crates/domain/src/car.rs` e in `car/` (`springs`, `tyres`);
-il corpo che cade e rotola è in `around.rs` ([ADR 0007](adr/0007-il-corpo-dell-auto.md));
-la camera è in `crates/app/src/chase.rs`, e `client/src/chase.rs` la mette dove dice.
+I numeri che cambiano come si sente stanno in un posto solo, `car/tuning.rs`:
+33 manopole con nome, limiti e tre preimpostazioni. Le misure dell'auto sono in
+`car.rs`, il resto del modello in `car/` (`springs`, `tyres`); il corpo che cade e
+rotola è in `around.rs` ([ADR 0007](adr/0007-il-corpo-dell-auto.md)); la camera è
+in `crates/app/src/chase.rs`, e `client/src/chase.rs` la mette dove dice.
 
 GTA V è il riferimento per **come si sente** la guida e per la camera; le misure
 dell'auto vera sono la base dei **numeri**. Dove si contraddicono, qui c'è scritto
 che cosa si è scelto.
+
+## Il terzo giro: come deve sentirsi
+
+Dopo il secondo giro l'autore ha detto che guida e camera avevano ancora molti
+problemi, e che le prove non se ne accorgevano. Aveva ragione: controllavano
+numeri scelti da noi. Questa è la scheda da cui si è ripartiti.
+
+### Come fanno gli altri
+
+| | Che cosa dicono le fonti | Da noi prima |
+|---|---|---|
+| Sterzo con i tasti | In [BeamNG](https://gist.github.com/ikt32/207027cc29f1869a43f6ccef054e3845) un tasto muove il volante di 1,6 corse al secondo e il ritorno ne fa 2,2 (fino a 2,7 e 3,7 volte tanto con altri volanti); contro una sbandata va fino al 70% più svelto. [Chi gioca](https://www.beamng.com/threads/aided-keyboard-steering.4988/) chiede la stessa cosa: meno nervoso, e che si raddrizzi di più quanto più si va forte | Da zero a tutto in 0,10–0,25 s: un interruttore |
+| Quanto girano le ruote | [Molto meno in velocità](https://gamedeveloper.com/design/implementing-racing-games-an-intro-to-different-approaches-and-their-game-design-trade-offs), in quasi tutti i giochi di guida | Così, ma ogni tocco arrivava al limite |
+| Gomme | In un'[auto d'esempio di GTA V](https://github-wiki-see.page/m/5mods/tutorials/wiki/Handling-%E2%80%90-Understanding-and-editing-GTAV's-Handling) il meglio è a 22,5° e oltre resta l'81% della presa: il limite si sente arrivare | Il meglio a 8°, poi il 76% |
+| Peso | Nella [stessa descrizione](https://eddlm.github.io/Handling-Tools/guide) più il peso è alto sopra il centro di rollio, più se ne sposta sulle ruote esterne; se non se ne sposta, l'auto non si piega mai. Dove non c'è una sospensione vera [si piega solo il disegno](https://gamedeveloper.com/design/implementing-racing-games-an-intro-to-different-approaches-and-their-game-design-trade-offs) | 2,5° in curva: sotto la città in movimento non si vede |
+| Freno a mano | [Le guide per chi gioca](https://sportskeeda.com/gta/how-drift-gta-5): si lancia, si sterza, freno a mano fino a metà curva, poi controsterzo; frenare con il pedale è un errore perché toglie lo slancio | Era il freno a mano stesso a togliere lo slancio |
+| Camera | Un [braccio elastico](https://www.unrealengine.com/tech-blog/six-ingredients-for-a-dynamic-third-person-camera), che aspetta un istante quando si parte e ci mette un momento a fermarsi; sente gli ostacoli prima che coprano la vista. [Troppo svelta o troppo mossa](https://www.gamedeveloper.com/design/third-person-camera-view-in-games---a-record-of-the-most-common-problems-in-modern-games-solutions-taken-from-new-and-retro-games) dà la nausea | Distanza quasi costante, e avanti e indietro fra i muri |
+| Camera in retromarcia | **Nessuna fonte chiara** su GTA V. Resta dietro, e si guarda indietro con il tasto | Girava di 180° da sola e poi tornava |
+
+I 22,5° non si sono copiati: il nostro modello ha due assi e un aiuto che tiene la
+linea, e con 13° fa la stessa cosa (gli ultimi gradi si sentono, e non c'è uno
+scalino). Chi ne vuole di più ha la manopola.
+
+### Che cosa ne segue, in numeri
+
+Con le mani di `crates/app/src/trial.rs`, che non sono perfette: chi ha i tasti
+preme tutto o niente, vede le correzioni da fare con 250 ms di ritardo e non
+preme per meno di 80 ms; chi ha la leva trema un poco. I primi quattro sono
+prove che girano a ogni controllo (`trial/tests.rs`).
+
+| Criterio | Limite | Com'era | Adesso |
+|---|---|---|---|
+| Con i tasti si resta in una strada di 6 m a 60 km/h, curve comprese | 2,1 m dalla linea | sì, ma vedi sotto | sì |
+| Un tocco di un decimo di secondo è una correzione | fra 0,3° e 5° | 6,1° a 60, 4,0° a 100 | 2,1° · 1,4° |
+| Dopo il freno a mano la coda è fuori e si va ancora | più di 20°, più di 42 km/h partendo da 60 | 46°, 29 km/h | 47°, 47 km/h |
+| La derapata dura finché si dà gas e si sterza | più di 2 s, e non si gira | 0,6 s | 3,7 s, intorno a 45° |
+| Tasti premuti in 10 s, piazza Tre Martiri a 60 | — | 53 | 7 |
+| Volte in cui l'auto cambia lato in 10 s, lì | — | 39 | 4 |
+| Lo stesso in piazza Mazzini | — | 53 · 45 | 17 · 13 |
+| Girando forte si perde meno velocità (`gomme.rallenta`) | — | tutta quella vera | il 45% |
+
+### Che cosa è cambiato nel modello
+
+- **Sterzo.** I tasti e la leva sono due cose (`car::By`). Con i tasti il volante
+  sale di 4,4 corse al secondo da fermi e meno della metà a 140 km/h, e la prima
+  parte della corsa fa poco. La leva lo muove due volte e mezzo più in fretta, mai
+  oltre dieci. Dall'altra parte, e contro una sbandata, va 1,8 volte più svelto.
+- **Gomme.** La curva nasce da due manopole (`tyres::Curve`): dove tengono di più
+  e quanto resta oltre. Presa 1,5 invece di 1,7.
+- **Derapata voluta** (`skid`). La comincia il freno a mano, la tiene il gas
+  sterzando dentro la curva. Intanto la coda tiene meno, il controllo di stabilità
+  lascia fare, e un aiuto tiene l'angolo: 38° sterzando dentro, 14° a mani ferme,
+  zero controsterzando. Non passa mai da un lato all'altro da sola.
+- **Carrozzeria.** Rollio e beccheggio in più sono **solo disegno** (`lean`): le
+  ruote restano a terra, la fisica e i ribaltamenti non cambiano. In tutto 5,1° in
+  curva e 4,5° in frenata.
+- **Peso.** Per quanto lo si alzi, in piano le gomme cedono sempre prima che
+  l'auto si ribalti (`SPARE`).
+- **Urti.** Contro la città torna indietro di un sesto, il muso affonda e la
+  camera trema per mezzo secondo.
+- **Camera.** Ci mette 0,34 s a girare dietro all'auto invece di 0,18; in
+  accelerazione resta indietro fino a 80 cm, in frenata si avvicina di 30; rimasta
+  molto di lato si affretta. Fra i muri aspetta 1,2 s prima di riallontanarsi.
+
+### Le prove cambiate
+
+Fissavano il comportamento che l'autore non vuole. Le altre sono com'erano.
+
+| Prova | Prima | Adesso | Perché |
+|---|---|---|---|
+| `a_key_is_not_a_jerk…` | dopo un decimo meno del 60% della svolta | meno del 40%, con i tasti | un tasto non è un interruttore |
+| `a_street_corner…` | 1,55 rad in 1,15 s | 1,4 | non perde più metà della velocità, e il raggio è più largo |
+| `fast_it_goes_round…` | coda sotto 0,14 rad | sotto il punto di massima presa, per le tre preimpostazioni | la curva delle gomme è più larga |
+| `a_ramp_taken_askew…` | si ribalta 2 volte su 4 | almeno 1 | ribaltarsi deve essere raro |
+| `backwards_for_a_while…` | la camera gira | la camera **non** gira | difetto 6 |
+| camera: dritti, in curva, contro un muro | quasi ferma | si ammette il ritardo, l'avvicinarsi, la scossa | difetti 7 e 8 |
+
+## Regolare mentre si guida
+
+**F4**, o «Regola la guida» dalla pausa. Le lettere e il controller continuano a
+guidare; frecce, croce del controller e mouse sono del pannello. «Parti da»
+sceglie fra **GTA**, **Realistica** e **Com'era**. I file sono righe
+`nome = valore`, e si possono anche scrivere a mano.
+
+**F8** (o LB tenuto e View) tiene gli ultimi 20 secondi e altri 3: da dove partiva
+l'auto, tasti e leve a ogni passo, regolazioni, commit del gioco e della mappa,
+durata vera di ogni fotogramma, e che cosa vedeva la camera. Nient'altro: né nome,
+né data, né computer.
+
+Su Windows stanno in `C:\Users\NOME\Ariminum\`, in `regolazioni` e
+`registrazioni`; altrove in `~/Ariminum`.
+
+La registrazione si riguida **identica**, bit per bit: lo prova
+`what_is_written_is_driven_again_bit_for_bit`, con urti e oggetti spostati. Per
+riuscirci comincia sempre da un istante in cui l'auto non tocca niente e niente è
+fuori posto: se per trovarlo bisogna andare più indietro, il file è più lungo.
+
+```sh
+cargo run --release -p game-map --example guida -- misure [FILE…]      # le tre preimpostazioni, e altri file
+cargo run --release -p game-map --example guida -- strade PACCHETTO 70,-164,120,400
+cargo run --release -p game-map --example guida -- rileggi FILE PACCHETTO fuori.csv
+scripts/grafici_guida.py fuori.csv grafici.png
+cargo run --release -- --replay FILE --capture cartella --capture-all 20   # un fotogramma dopo l'altro
+```
 
 ## Che cosa si è ripreso
 
@@ -19,10 +125,10 @@ che cosa si è scelto.
 |---|---|
 | Le molle frenano in modo **diverso** quando entrano e quando escono: chi atterra affonda e non rimbalza | `GOES_IN` 11, `COMES_OUT` 24 (critico: 26); in fondo c'è un fermo che restituisce poco |
 | La corsa delle molle ha un limite sopra e uno sotto, e una barra lega le due ruote dello stesso asse | `TRAVEL`, `STOP`, `BAR` |
-| La presa ha un **picco** a pochi gradi e cala quando si scivola | `STIFF`, `SHAPE`: picco a 8°, poi quattro quinti |
-| La velocità massima è dove la spinta pareggia l'aria | `TORQUE`, `GEARS`, `DRAG` |
-| Il freno a mano prende solo le ruote dietro, che strisciano e non tengono più la linea | `LOCKED`, `SWINGS` |
-| Lo sterzo gira meno quanto più si va forte, e nelle sbandate controsterza da solo | `roundest`, `INTO_SLIDE` |
+| La presa ha un **picco** e cala quando si scivola | `gomme.gradualita`, `gomme.scivolando` |
+| La velocità massima è dove la spinta pareggia l'aria | `TORQUE`, `GEARS`, `DRAG`, `motore.massima` |
+| Il freno a mano prende solo le ruote dietro, che strisciano e non tengono più la linea | `freno-a-mano.*` |
+| Lo sterzo gira meno quanto più si va forte, e nelle sbandate controsterza da solo | `roundest`, `sterzo.aiuto` |
 | **Freno e gas insieme**: le ruote davanti ferme, quelle dietro girano a vuoto e fumano; con lo sterzo il muso fa da perno | `BURNS_*`, `PIVOTS` 2,9 rad/s, `HELD` |
 | Lo stesso pedale frena e poi fa retromarcia; lasciando il gas il motore trattiene | `feet`, `HOLDS` |
 | In volo le mani fanno ancora qualcosa | `FLIES`: muso con la levetta avanti e indietro (Maiusc e Ctrl), fianchi con lo sterzo |
@@ -99,12 +205,14 @@ m/s² dal primo all'ultimo istante.
 
 ## Girare
 
-A volante tutto girato le ruote davanti arrivano poco oltre il punto in cui la
-gomma tiene di più (`PEAK`, `BEYOND`): si gira stretto quanto le gomme
-permettono, mai meno, e al limite è il muso ad allargare. Lasciato, il volante
-torna da solo, prima se le gomme lavorano (`HANDS_BACK`).
+A volante tutto girato le ruote davanti arrivano dove la gomma tiene di più
+(`gomme.gradualita`, `sterzo.forte`): si gira stretto quanto le gomme permettono,
+e al limite è il muso ad allargare. Lasciato, il volante torna da solo, prima se
+le gomme lavorano.
 
-Quanto tengono di lato si sceglie in Impostazioni, **Tenuta in curva**:
+I numeri qui sotto sono del secondo giro: «Generosa» è la preimpostazione
+**Com'era**, «Vera» è la presa della **Realistica**. Con **GTA** il raggio a tutto
+volante è 8 m partendo da 60 km/h, 31 da 100, 68 da 140, con 1,9 g veri.
 
 | raggio a volante tutto girato, poco gas | prima | Generosa (di partenza) | Vera | v²/(µ·g), Generosa e Vera |
 |---|---|---|---|---|
@@ -182,15 +290,14 @@ l'auto sempre più decisa; mossa a mano torna dopo un momento. Così è adesso.
 | Girava da sola | una levetta consumata o un tavolo che trema contavano come una mano | una mano si riconosce da quanto si è mossa (`TOUCHED`, `MOVED`) |
 | Restava spostata | tornava solo sopra 11 km/h, misurati lungo l'auto | torna appena si guida o si dà gas, prima se si va forte (`come`); da fermi resta dove la si mette |
 | Decentrata | in curva l'auto è vista di sbieco, e a mano la camera non tornava | dritti e da fermi lo scarto è zero, e lo era; in curva, dove si vede soprattutto la coda, si guarda un poco dietro il centro: al massimo il 4% di mezzo schermo, poi zero. A mano adesso torna |
-| Troppo lontana | 6,6 m, e in velocità 22% di campo in più | 5,5 m e 10%: da fermo l'auto occupa il 25% della larghezza invece del 19%, a 50 km/h il 24 invece del 18, a 130 il 21 invece del 14 |
+| Troppo lontana | 6,6 m, e in velocità 22% di campo in più | 5,5 m e 10% (adesso 12): da fermo l'auto occupa il 25% della larghezza invece del 19%, a 50 km/h il 24 invece del 18, a 130 il 21 invece del 14 |
 | Il campo «respirava» | seguiva la velocità istante per istante | la segue con calma (`FEELS`) |
 | Scatti fra i muri | entrava in fretta a ogni sporgenza, e per qualche istante dentro il muro | sente prima ciò che sta per mettersi in mezzo, lascia passare pali e tronchi, aspetta prima di riallontanarsi, e nel muro non entra mai |
 | Nelle inversioni girava per la via lunga | l'angolo saltava passando per 180° | continua dalla parte da cui stava girando |
 | Rimessa in strada, attraversava la città | non sapeva di essere stata spostata | ci si trova subito dietro |
 
-**Retromarcia.** Una manovra breve non muove la camera. Dopo un secondo e mezzo
-all'indietro guarda dove si va, e appena si riparte torna avanti. Le fonti su GTA
-non dicono come fa: è quello che serve per non guidare alla cieca.
+**Retromarcia.** Resta dietro l'auto. Nel secondo giro dopo un secondo e mezzo
+guardava da sola dove si va, e all'autore sono sembrate due giravolte.
 
 **In derapata** guarda più dove va l'auto che dove punta. Nel testacoda no: lì
 guarda di nuovo il muso.
@@ -218,6 +325,8 @@ Le curve intere, per rifare i grafici:
 `cargo test --release -p game-domain -- --ignored --nocapture the_curves`.
 
 ## Le fonti
+
+Per il terzo giro, lette il 2/1/2027, sono nella scheda in cima.
 
 Descrizioni pubbliche fatte da chi gioca e da chi modifica, lette il 1/1/2027:
 

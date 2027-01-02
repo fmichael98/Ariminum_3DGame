@@ -29,6 +29,12 @@ un ombrellone). `--mode`,
 `--place`, `--hour` e `--level` scelgono la partita; senza `--now` si vede il
 menu. `--start EST,NORD,DIREZIONE,SU` sceglie il punto, a piedi e in auto.
 
+`--capture-all SECONDI` salva ogni fotogramma, per farne un filmato, e
+`--replay FILE` riguida una registrazione fatta con F8. Le registrazioni si fanno
+anche senza nessuno, su strade vere:
+`cargo run --release -p game-map --example guida -- nastro PACCHETTO EST,NORD,GRADI,METRI gta 60 tasti FILE`.
+Misure e grafici della guida: [`GUIDA.md`](GUIDA.md).
+
 **Senza scheda video** (le sessioni cloud) serve un Vulkan software e uno
 schermo finto:
 

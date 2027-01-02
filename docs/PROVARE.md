@@ -57,7 +57,21 @@ Il controller Xbox basta collegarlo, anche a gioco aperto; muove anche i menu. P
 | N | croce in su | un altro suono del motore: rombo leggero, registrato, boxer, sei cilindri |
 | R | B | torna in strada: se ci si incastra o ci si ribalta. Ribaltata e ferma da tre secondi, torna sulle ruote da sola |
 | M | View | la mappa grande, finché si tiene |
+| F4 | dalla pausa | **regola la guida** mentre si guida |
+| F8 | LB tenuto e View | **qui c'è un problema**: tiene gli ultimi 20 secondi |
 | Esc | Menu | pausa |
+
+### Regolare la guida
+
+**F4** apre un pannello a destra; intanto si continua a guidare con W A S D o con il controller. Tab cambia gruppo, le frecce (o la croce del controller, o il mouse sulle barre) scelgono e cambiano: l'auto cambia subito. In fondo:
+
+- **Parti da**: «GTA» (quella di partenza), «Realistica», «Com'era»;
+- **Salva con nome** e **Le mie**: le regolazioni che ti tieni;
+- **Salva il file da mandare**: scrive `C:\Users\IL TUO NOME\Ariminum\regolazioni\da-mandare.txt`. È un file di testo di poche righe: mandaci quello.
+
+### «Qui c'è un problema»
+
+Appena succede qualcosa che non va, **F8**. Il gioco tiene gli ultimi 20 secondi e altri 3, e scrive sullo schermo dove: `C:\Users\IL TUO NOME\Ariminum\registrazioni\problema-001.txt`, poi 002 e così via. Mandaci il file: noi rifacciamo la stessa guida, identica. Dentro ci sono solo l'auto, i tasti, la camera e quanto andava veloce il gioco: niente di te né del tuo computer.
 
 ### La città che risponde
 
@@ -71,7 +85,7 @@ ombrelloni si spostano, si piegano o si rompono, in auto, a piedi e con i colpi.
 - **Sincronia schermo** accesa è più regolare; spenta risponde un attimo prima.
 - **F3** dice fotogrammi, il più lento degli ultimi tre secondi, quanto lavorano scheda video e processore e quali passaggi costano di più: per una segnalazione, copia tutto.
 
-In Impostazioni, **Tenuta in curva** cambia quanto tengono le gomme: «Generosa» gira quasi il doppio di un'auto vera, «Vera» come una buona auto sull'asfalto asciutto. Si può cambiare anche in pausa, mentre si guida.
+In Impostazioni, **Guida dell'auto** sceglie fra le tre guide già pronte; il resto si regola con F4.
 
 Le impostazioni (mouse, campo visivo, volume, grafica) restano salvate in `%APPDATA%\Ariminum\impostazioni.txt`.
 

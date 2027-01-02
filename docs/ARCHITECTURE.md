@@ -19,7 +19,7 @@ controlla a ogni CI con la tabella in `xtask/src/main.rs`.
 | Crate | Che cosa fa | Che cosa NON sa |
 |---|---|---|
 | `game-domain` | movimento, colpi, armi, poligono, scontro, avversari, auto, strade, materie | file, motore, rete, orologio |
-| `game-app` | `Session` (la partita), `settings` (le scelte di chi gioca), le porte `CitySource` (da dove viene la città), `Gallery` (le sue immagini, una alla volta), `Drawer` (dove restano le scelte) e `Larder` (dove resta ciò che si è calcolato), `scenery` (ciò che si disegna, in numeri) | glTF, Bevy |
+| `game-app` | `Session` (la partita), `settings` (le scelte di chi gioca), le porte `CitySource` (da dove viene la città), `Gallery` (le sue immagini, una alla volta), `Drawer` (dove restano le scelte), `Folder` (i file che chi gioca trova e manda) e `Larder` (dove resta ciò che si è calcolato), `scenery` (ciò che si disegna, in numeri) | glTF, Bevy |
 | `game-map` | legge il pacchetto della mappa e dà `World` + `Scenery` | Bevy |
 | `game-client` | finestra, luce, arma in mano, effetti, suoni, scritte | il formato della mappa |
 | `game` (radice) | riga di comando, mette insieme `game-map` e `game-client` | tutto il resto |
@@ -77,6 +77,7 @@ ciò che servirà al server. C'è un test che lo controlla.
 | `scenery::Cover` | una superficie insieme forata e a velo |
 | `fighter::Vitals` | essere a terra con della vita, o in piedi senza |
 | `settings::Dial` | un'impostazione fuori scala |
+| `car::tuning::Tuning` | una manopola della guida mancante o fuori scala |
 | `things::manners::Gives` | un oggetto che si stacca senza una velocità a cui lo fa |
 
 ## Chi gioca e chi no
@@ -104,7 +105,11 @@ sta in un file solo, `around/solids.rs` ([ADR 0007](adr/0007-il-corpo-dell-auto.
 Con quali numeri, e perché: [`GUIDA.md`](GUIDA.md). `drive::Drive` ci mette intorno
 la città: da quale strada si parte (`streets`), chi finisce nel fiume, chi
 chiede di tornare in strada. Tastiera e controller diventano gli stessi
-`Pedals`; la guida automatica pure, e serve per le prove.
+`Pedals`; la guida automatica pure, e serve per le prove. Come si sente è un
+`car::tuning::Tuning`: fa parte della partita, e il pannello lo cambia in corsa.
+
+`reel::Reel` scrive gli ultimi secondi di chi guida, `reel::Tape` li riguida
+identici; `trial` sono i guidatori con mani umane e ciò che si misura di loro.
 
 ## Le schermate del client
 
