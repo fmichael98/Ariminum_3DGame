@@ -367,8 +367,8 @@ pub mod tuner {
     /// What the keys do there.
     pub const KEYS: [(&str, &str); 5] = [
         ("Tab", "gruppo"),
-        ("↑ ↓", "voce"),
-        ("← →", "cambia"),
+        ("Su Giù", "voce"),
+        ("Sin. Des.", "cambia"),
         ("Invio", "fai"),
         ("F4", "chiudi"),
     ];
