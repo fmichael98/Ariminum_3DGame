@@ -1,0 +1,79 @@
+name: Prove 41 (provvisorio)
+
+# Provvisorio, solo nel ramo 41-prove-lavoro: controlla e compila; i risultati
+# vanno nei rami `41-prove-*`.
+on:
+  push:
+    branches: [41-prove-lavoro]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: never
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  firme:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    if: contains(github.event.head_commit.message, '[firme]')
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - run: |
+          mkdir -p uscita; cargo fetch --locked > /dev/null 2>&1
+          R=$(ls -d ~/.cargo/registry/src/*/ | head -1); export R
+          bash .prove/firme.sh > uscita/firme.txt 2>&1 || true
+          cp .prove/commit.txt uscita/esito.txt
+          bash .prove/consegna.sh uscita 41-prove-firme
+
+  nucleo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    if: contains(github.event.head_commit.message, '[nucleo]')
+    concurrency: { group: prove-41-nucleo, cancel-in-progress: true }
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: prove-41-nucleo, cache-on-failure: true }
+      - run: |
+          mkdir -p uscita; set +e; male=0
+          cargo fmt --all --check > uscita/fmt.txt 2>&1 || male=1
+          cargo clippy -p game-domain -p game-app -p game-map -p xtask --all-targets --all-features --keep-going -- -D warnings > uscita/clippy.txt 2>&1 || male=1
+          cargo xtask arch > uscita/arch.txt 2>&1 || male=1
+          cargo test --release -p game-app -p game-map --all-features --no-fail-fast > uscita/test.txt 2>&1 || male=1
+          echo "esito $male $(cat .prove/commit.txt)" > uscita/esito.txt
+          bash .prove/consegna.sh uscita 41-prove-nucleo
+          exit $male
+
+  client:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    if: contains(github.event.head_commit.message, '[client]')
+    concurrency: { group: prove-41-client, cancel-in-progress: true }
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev mesa-vulkan-drivers
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: prove-41-client, cache-on-failure: true }
+      - run: |
+          mkdir -p uscita prog; set +e; male=0
+          cargo fmt --all --check > uscita/fmt.txt 2>&1 || male=1
+          cargo clippy -p game-client -p game --all-targets --keep-going -- -D warnings > uscita/clippy.txt 2>&1 || male=1
+          echo "esito-clippy $male $(cat .prove/commit.txt)" > uscita/esito.txt
+          bash .prove/consegna.sh uscita 41-prove-client
+          export ARIMINUM_RAMO=41-niente-ripetizioni ARIMINUM_COMMIT=$(git rev-parse --short=7 HEAD) ARIMINUM_DATA=$(date -u +%F)
+          cargo build --release --locked > uscita/compila.txt 2>&1 || male=1
+          if [ -f target/release/game ]; then
+            strip -o prog/game target/release/game; gzip -9 prog/game
+            T=$(cargo test --release -p game --test ripetizione --no-run 2>&1 | grep -oE 'target/release/[^ )]*ripetizione-[0-9a-f]+' | tail -1); [ -n "$T" ] && strip -o prog/ripetizione $T && gzip -9 prog/ripetizione; cp .prove/commit.txt prog/
+            bash .prove/consegna.sh prog 41-prove-prog-client
+          fi
+          export ARIMINUM_SCHEDA=si ARIMINUM_CAMPIONI=$PWD/uscita
+          cargo test --release -p game-client -p game --no-fail-fast -- --nocapture > uscita/test.txt 2>&1 || male=1
+          echo "esito $male $(cat .prove/commit.txt)" > uscita/esito.txt; rm -rf uscita/.git
+          bash .prove/consegna.sh uscita 41-prove-client
+          exit $male
