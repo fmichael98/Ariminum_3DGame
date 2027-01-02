@@ -122,6 +122,7 @@ try {
   await page.getByText("Il gioco completo").waitFor()
   await page.getByText(/Scarica, \d+ MB/).waitFor()
   check(await page.getByText("carica di nuovo la mappa dal pannello").isVisible(), "di una mappa senza originale si dice che cosa fare")
+  await page.waitForTimeout(700)
   await shot("13-scarica-senza-mappa")
   await page.keyboard.press("Escape")
 
@@ -158,7 +159,7 @@ try {
   await until(() => window.ariminum.report.shown.car.speed > 9).catch(() => troubles.push("l'auto non arriva a 30 all'ora"))
   await shot("10-auto-va")
   await page.keyboard.down("KeyD")
-  await page.waitForTimeout(1200)
+  await page.waitForTimeout(2200)
   await shot("10-auto-in-curva")
   await page.keyboard.up("KeyD")
   await page.keyboard.up("KeyW")

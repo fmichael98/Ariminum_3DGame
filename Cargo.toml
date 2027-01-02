@@ -146,6 +146,14 @@ lto = true
 codegen-units = 1
 panic = "abort"
 
+# The contacts of the car are four fifths of the program, and a small part of
+# its work: there, small before quick.
+[profile.wasm.package.rapier3d]
+opt-level = "s"
+
+[profile.wasm.package.parry3d]
+opt-level = "s"
+
 # What the release workflow ships: `cargo build --profile dist`.
 [profile.dist]
 inherits = "release"

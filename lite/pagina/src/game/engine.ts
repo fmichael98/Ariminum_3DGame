@@ -59,6 +59,8 @@ export interface State {
 /** Before the game begins there is city this far around, in metres; the rest comes while one plays, the nearest first. */
 const AROUND = { guida: 60, esplora: 50, bersagli: 90 } as const
 const FORMAT = 1
+/** In the menu, after the place one is about to begin from, this long before all the rest, in milliseconds. */
+const IDLE = 1500
 
 export class Engine {
   state: State = {
@@ -145,10 +147,9 @@ export class Engine {
   private async prepare(index: Index) {
     const progress = new Progress((part) => this.coming?.(part))
     progress.expect(index.walk.bytes + index.places.bytes)
-    const [walk, places, car] = await Promise.all([
+    const [walk, places] = await Promise.all([
       readFile(index.walk, progress),
       readFile(index.places, progress),
-      CarModel.load(),
       loadProgram(),
     ])
     const { quality, tyres } = this.state.settings
@@ -158,9 +159,19 @@ export class Engine {
     this.stage = new Stage(this.canvas, index.sun, detail)
     const sharp = Math.min(detail.sharp, this.stage.renderer.capabilities.getMaxAnisotropy())
     this.city = new City(index, this.core, detail.reach, sharp)
-    this.car = car
-    this.stage.scene.add(this.city.group, car.group, this.range.group, this.smoke.points)
+    this.stage.scene.add(this.city.group, this.range.group, this.smoke.points)
     requestAnimationFrame((now) => this.frame(now))
+  }
+
+  private carComing: Promise<void> | null = null
+
+  /** Only who drives needs it at once. */
+  private readonly bringTheCar = () => {
+    this.carComing ??= CarModel.load().then((car) => {
+      this.car = car
+      this.stage?.scene.add(car.group)
+    })
+    return this.carComing
   }
 
   /** Where one is proposed to begin. */
@@ -174,8 +185,11 @@ export class Engine {
     try {
       await this.ready
       if (this.state.phase.at !== "menu") return
-      await this.city?.prepare(spot.from[0], -spot.from[1], AROUND[play])
-      this.addTheRest()
+      const zones = this.city?.prepare(spot.from[0], -spot.from[1], AROUND[play])
+      await Promise.all([zones, play === "guida" ? this.bringTheCar() : null])
+      // who presses «Gioca» at once does not wait behind what is not needed yet
+      await new Promise((later) => setTimeout(later, IDLE))
+      if (this.state.phase.at === "menu") this.addTheRest()
     } catch {
       // who plays there asks again, and is told
     }
@@ -189,6 +203,7 @@ export class Engine {
       this.set({ play, phase: { at: "arriving", part: 0 }, shown: null, said: null })
       // the two waits are one bar: what is needed anywhere, and what is needed here
       this.coming = (part) => say(part * 0.3)
+      const car = this.ready.then(play === "guida" ? this.bringTheCar : undefined)
       await this.ready
       this.coming = null
       const { city, core } = this
@@ -204,6 +219,7 @@ export class Engine {
         const [x, , z] = first?.car?.at ?? first?.eyes.at ?? [spot.from[0], 0, -spot.from[1]]
         if (!(await city.prepare(x, z, AROUND[play], progress))) break
       }
+      await car
       this.range.clear()
       this.smoke.clear()
       this.eyes.settle()
@@ -225,7 +241,8 @@ export class Engine {
     const { city } = this
     if (this.more || !city) return
     this.more = true
-    city.addTheRest().then(
+    const rest = city.addTheRest().then(this.bringTheCar)
+    rest.then(
       () => this.stage?.shadeAgain(),
       // the city near is there all the same: one plays, and says it
       (problem: unknown) => this.say(problem instanceof Error ? problem.message : String(problem)),
@@ -271,8 +288,10 @@ export class Engine {
 
   /** A pad in the pages: B goes back to the game from a pause, as Start does. */
   private padInPages(button: "back" | "start") {
-    if (this.state.phase.at !== "paused") return
-    if (button === "start" || !document.querySelector("[role=dialog], [role=listbox]")) this.resume()
+    const open = document.querySelector("[role=dialog], [role=listbox]") !== null
+    const resumes = this.state.phase.at === "paused" && (button === "start" || !open)
+    if (resumes) this.resume()
+    return resumes
   }
 
   private say(said: string) {

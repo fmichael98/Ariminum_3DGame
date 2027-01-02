@@ -109,8 +109,8 @@ jobs:
         run: |
           giro=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/windows.yml/runs?branch=$RAMO_WINDOWS&status=success&per_page=1" --jq '.workflow_runs[0].id')
           gh run download "$giro" --repo "$GITHUB_REPOSITORY" --name Ariminum-windows --dir "$RUNNER_TEMP/windows"
-          commit=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$giro" --jq '.head_sha')
-          lite/windows.sh "$RUNNER_TEMP/windows" "$commit" Ariminum-windows.zip
+          read -r commit quando < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$giro" --jq '[.head_sha, .created_at] | join(" ")')
+          lite/windows.sh "$RUNNER_TEMP/windows" "$commit" "$quando" Ariminum-windows.zip
       - name: Prova
         env:
           LARGA: ${{ contains(github.event.head_commit.message, '[larga]') && '1' || '' }}

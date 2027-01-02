@@ -85,7 +85,7 @@ export class Smoke {
       puff.at.addScaledVector(puff.speed, seconds)
       const left = 1 - puff.age / puff.life
       this.places.setXYZ(index, puff.at.x, puff.at.y, puff.at.z)
-      this.sizes.setXY(index, 0.35 + (1.55 + puff.much) * (1 - left * left), 0.55 * puff.much * left * left)
+      this.sizes.setXY(index, 0.35 + (1.55 + puff.much) * (1 - left * left), 0.8 * puff.much * left * left)
       const [red, green, blue] = puff.dust ? EARTH : RUBBER
       this.colours.setXYZ(index, red, green, blue)
     })

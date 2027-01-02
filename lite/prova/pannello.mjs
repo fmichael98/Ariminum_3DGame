@@ -163,6 +163,7 @@ try {
   }
   const print = async (file) => createHash("sha256").update(await readFile(file)).digest("hex")
   await admin.getByRole("link", { name: /Scarica, \d+ MB/ }).nth(1).waitFor()
+  await admin.waitForTimeout(700)
   await shot(admin, "41-scarica-per-windows")
   const game = await saved("gioco")
   check(game.print === (await print("Ariminum-windows.zip")), `il gioco si scarica intero: ${game.name}`)
@@ -184,6 +185,7 @@ try {
   await admin.getByRole("button", { name: "Scarica per Windows" }).click()
   await admin.getByText("Questo gioco non apre questa mappa").waitFor()
   check(true, "se gioco e mappa non vanno d'accordo, si dice")
+  await admin.waitForTimeout(700)
   await shot(admin, "44-non-vanno-d-accordo")
 
   // ---- e si torna indietro, poi di nuovo avanti

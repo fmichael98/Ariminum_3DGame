@@ -127,8 +127,10 @@ impl<'a> Counted<'a> {
     /// Nothing, if there are already so many.
     fn below(count: &'a AtomicUsize, most: usize) -> Option<Self> {
         let more = |now| (now < most).then(|| now + 1);
-        let counted = count.try_update(Ordering::AcqRel, Ordering::Acquire, more);
-        counted.is_ok().then_some(Self(count))
+        match count.try_update(Ordering::AcqRel, Ordering::Acquire, more) {
+            Ok(_) => Some(Self(count)),
+            Err(_) => None,
+        }
     }
 }
 

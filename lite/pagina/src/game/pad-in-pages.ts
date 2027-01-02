@@ -32,7 +32,8 @@ export class PadInPages {
   /** the page was there a moment ago: the button that opened it is not pressed in it */
   private there = false
 
-  constructor(private readonly says: (button: "back" | "start") => void) {
+  /** `says` tells whether that button has already done something. */
+  constructor(private readonly says: (button: "back" | "start") => boolean) {
     setInterval(() => this.look(), 50)
   }
 
@@ -62,10 +63,7 @@ export class PadInPages {
     const active = document.activeElement
     const inList = active?.closest("[role=listbox]")
     if (one === "a") return inList ? press("Enter") : active instanceof HTMLElement && active.click()
-    if (one === "b") {
-      this.says("back")
-      return press("Escape")
-    }
+    if (one === "b") return this.says("back") || press("Escape")
     if (one === "start") return this.says("start")
     const by = one === "up" || one === "left" ? -1 : 1
     if (inList) return press(by < 0 ? "ArrowUp" : "ArrowDown")
