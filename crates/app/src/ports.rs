@@ -81,6 +81,17 @@ pub trait Drawer: Send + Sync {
     fn write(&self, text: &str) -> Result<(), SourceError>;
 }
 
+/// A folder one can find, with small files to look at, change and send.
+pub trait Folder: Send + Sync {
+    /// Keeps a file on one of its shelves; says where it is, as one would
+    /// write it.
+    fn keep(&self, shelf: &str, name: &str, text: &str) -> Result<String, SourceError>;
+    /// The names of what is on a shelf, in order.
+    fn names(&self, shelf: &str) -> Vec<String>;
+    /// What a file says.
+    fn take(&self, shelf: &str, name: &str) -> Option<String>;
+}
+
 /// Shelves for what has been worked out and can be again. Nothing here is
 /// precious: what cannot be read is not there.
 pub trait Larder: Send + Sync {

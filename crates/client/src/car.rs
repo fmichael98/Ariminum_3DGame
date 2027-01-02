@@ -82,9 +82,14 @@ pub fn is_driving(session: Option<Res<Session>>) -> bool {
 pub fn place_of(pose: &Pose) -> Transform {
     Transform {
         translation: to_world(pose.at, pose.height),
-        rotation: Quat::from_array(pose.turn.xyzw()),
+        rotation: Quat::from_array(pose.turn.xyzw()) * lean_of(pose),
         scale: Vec3::ONE,
     }
+}
+
+/// How much more the body leans than its springs make it.
+fn lean_of(pose: &Pose) -> Quat {
+    Quat::from_rotation_x(pose.lean.y) * Quat::from_rotation_z(-pose.lean.x)
 }
 
 fn bring(
@@ -268,9 +273,12 @@ fn roll(
     shade.translation += back;
     for (Turning(index), mut place) in &mut wheels {
         let (wheel, rest) = (pose.wheels[*index], WHEELS[*index]);
-        place.translation = Vec3::new(rest.y, WHEEL_RADIUS + wheel.pressed, -rest.x);
+        // The body leans over the wheels, and they stay on the ground.
+        let back = lean_of(&pose).inverse();
+        let middle = Vec3::new(rest.y, WHEEL_RADIUS + wheel.pressed, -rest.x);
+        place.translation = back * middle;
         let steer = if *index < 2 { pose.steer } else { 0.0 };
-        place.rotation = Quat::from_rotation_y(-steer) * Quat::from_rotation_x(-wheel.turn);
+        place.rotation = back * Quat::from_rotation_y(-steer) * Quat::from_rotation_x(-wheel.turn);
     }
 }
 

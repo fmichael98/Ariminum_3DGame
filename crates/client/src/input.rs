@@ -3,7 +3,7 @@
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
-use game_app::domain::car::Pedals;
+use game_app::domain::car::{By, Pedals};
 use game_app::domain::math::lerp;
 use game_app::domain::units::Axis;
 use game_app::domain::weapon::Gun;
@@ -15,6 +15,7 @@ use crate::menu;
 use crate::night::Torch;
 use crate::pad;
 use crate::spyglass::Spyglass;
+use crate::tuner::Panel;
 
 /// Radians turned per pixel the mouse moves.
 const MOUSE_TURN: f32 = 0.0019;
@@ -38,7 +39,8 @@ impl Plugin for InputPlugin {
                 Update,
                 (
                     play.run_if(|config: Res<ClientConfig>| config.capture.is_none()),
-                    hold_mouse.run_if(resource_changed::<Paused>),
+                    hold_mouse
+                        .run_if(resource_changed::<Paused>.or_else(resource_changed::<Panel>)),
                 )
                     .chain()
                     .in_set(Step::Input)
@@ -60,7 +62,7 @@ fn play(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
-    paused: Res<Paused>,
+    (paused, panel): (Res<Paused>, Res<Panel>),
     session: Res<Session>,
     choices: Res<Choices>,
     spyglass: Res<Spyglass>,
@@ -74,7 +76,7 @@ fn play(
         return;
     }
     if session.0.drive().is_some() {
-        drive(&keys, &pads, &mut asked);
+        drive(&keys, &pads, &panel, &mut asked);
         return;
     }
     let push = |more: KeyCode, less: KeyCode| {
@@ -115,9 +117,27 @@ fn play(
 }
 
 /// Hands and feet of who drives: keys, or a pad, or both.
-fn drive(keys: &ButtonInput<KeyCode>, pads: &Query<&Gamepad>, asked: &mut Asked) {
-    let either = |keys_of: [KeyCode; 2]| f32::from(u8::from(keys.any_pressed(keys_of)));
-    let pad = pad::driving(pads);
+fn drive(keys: &ButtonInput<KeyCode>, pads: &Query<&Gamepad>, panel: &Panel, asked: &mut Asked) {
+    if panel.is_typing() {
+        // The keys write a name.
+        *asked = Asked::default();
+        return;
+    }
+    let one = |key: KeyCode| f32::from(u8::from(keys.pressed(key)));
+    let either = |[letter, other]: [KeyCode; 2]| {
+        // With the panel open the arrows are for that.
+        let arrow = matches!(
+            other,
+            KeyCode::ArrowRight | KeyCode::ArrowLeft | KeyCode::ArrowUp | KeyCode::ArrowDown
+        );
+        let other = if arrow && panel.is_open() {
+            0.0
+        } else {
+            one(other)
+        };
+        one(letter).max(other)
+    };
+    let pad = pad::driving(pads, panel.is_open());
     let right = either([KeyCode::KeyD, KeyCode::ArrowRight]);
     let left = either([KeyCode::KeyA, KeyCode::ArrowLeft]);
     let ahead = either([KeyCode::KeyW, KeyCode::ArrowUp]);
@@ -127,6 +147,11 @@ fn drive(keys: &ButtonInput<KeyCode>, pads: &Query<&Gamepad>, asked: &mut Asked)
     asked.held = Input {
         pedals: Pedals {
             steer: Axis::clamped(right - left + pad.steer),
+            by: if right != left || pad.by_cross {
+                By::Keys
+            } else {
+                By::Stick
+            },
             gas: Axis::clamped(ahead + pad.gas),
             brake: Axis::clamped(back + pad.brake),
             hand_brake: keys.pressed(KeyCode::Space) || pad.hand_brake,
@@ -140,11 +165,11 @@ fn drive(keys: &ButtonInput<KeyCode>, pads: &Query<&Gamepad>, asked: &mut Asked)
 
 /// Keeps the mouse in the window while playing, frees it while waiting.
 fn hold_mouse(
-    paused: Res<Paused>,
+    (paused, panel): (Res<Paused>, Res<Panel>),
     config: Res<ClientConfig>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
 ) {
-    let hold = !paused.0 && config.capture.is_none();
+    let hold = !paused.0 && !panel.is_open() && config.capture.is_none();
     cursor.grab_mode = if hold {
         CursorGrabMode::Locked
     } else {

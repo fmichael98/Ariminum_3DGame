@@ -6,7 +6,7 @@
 //! * What happened in a step goes out as [`Happened`] messages.
 //! * Only this module changes the [`Session`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
 use bevy::prelude::*;
@@ -17,9 +17,10 @@ use game_app::domain::things::{Frame, Thing, Things, Which};
 use game_app::domain::units::TICK_RATE;
 use game_app::domain::world::World;
 use game_app::ports::Origin;
+use game_app::reel::Act;
 use game_app::session::{self, Event, Input};
 
-use crate::config::Choices;
+use crate::config::{Choices, ClientConfig};
 
 /// What the game is showing.
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -295,6 +296,10 @@ fn eyes_of(session: &session::Session) -> Eyes {
     }
 }
 
+/// What a tape still has to tell: then it is the tape that drives.
+#[derive(Resource, Debug)]
+struct Replay(VecDeque<Act>);
+
 /// Whether the game waits.
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Paused(pub bool);
@@ -305,6 +310,11 @@ pub struct FlowPlugin;
 
 impl Plugin for FlowPlugin {
     fn build(&self, app: &mut App) {
+        let config = app.world().get_resource::<ClientConfig>();
+        let tape = config.and_then(|config| config.replay.as_ref());
+        if let Some(acts) = tape.map(|tape| tape.acts().collect()) {
+            app.insert_resource(Replay(acts));
+        }
         app.insert_resource(Time::<Fixed>::from_hz(f64::from(TICK_RATE)))
             .init_state::<Screen>()
             .init_resource::<Asked>()
@@ -318,7 +328,7 @@ impl Plugin for FlowPlugin {
                 Update,
                 (
                     hold_the_time,
-                    fit_the_tyres.run_if(
+                    fit_the_car.run_if(
                         resource_exists::<Session>.and_then(
                             resource_added::<Session>.or_else(resource_changed::<Choices>),
                         ),
@@ -350,14 +360,19 @@ fn hold_the_time(
     }
 }
 
-/// The car has the tyres one chose, and changes them while one plays.
-fn fit_the_tyres(choices: Res<Choices>, mut session: ResMut<Session>) {
-    session.0.fit(choices.0.tyres);
+/// The car drives as one chose, and changes while one plays. A tape says
+/// by itself how it drove.
+fn fit_the_car(choices: Res<Choices>, replay: Option<Res<Replay>>, mut session: ResMut<Session>) {
+    if replay.is_some() {
+        return;
+    }
+    session.0.fit(choices.0.tuning);
 }
 
 fn tick(
     mut session: ResMut<Session>,
     paused: Res<Paused>,
+    mut replay: Option<ResMut<Replay>>,
     mut asked: ResMut<Asked>,
     mut seen: ResMut<Seen>,
     mut happened: MessageWriter<Happened>,
@@ -367,7 +382,21 @@ fn tick(
         seen.rest();
         return;
     }
-    session.0.step(&asked.take());
+    match &mut replay {
+        None => session.0.step(&asked.take()),
+        Some(replay) => {
+            *asked = Asked::default();
+            let mut moved = false;
+            while !moved && let Some(act) = replay.0.pop_front() {
+                moved = session.0.act(act);
+            }
+            if !moved {
+                // The tape is over: everything stays as it was.
+                seen.rest();
+                return;
+            }
+        }
+    }
     seen.follow(&session.0);
     happened.write_batch(session.0.events().iter().copied().map(Happened));
 }

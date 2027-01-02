@@ -364,6 +364,7 @@ impl Solids {
         self.get_unstuck(mass, push, loose, seconds);
         Met {
             touches: city,
+            walls: city,
             speed,
         }
     }

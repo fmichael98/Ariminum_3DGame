@@ -5,7 +5,9 @@ use glam::{Vec2, Vec3};
 use thiserror::Error;
 
 use crate::around::Around;
-use crate::car::{Bump, Car, PUT_BACK_AFTER, Pedals, Tyres};
+use crate::car::state::Words;
+use crate::car::tuning::Tuning;
+use crate::car::{Bump, Car, PUT_BACK_AFTER, Pedals};
 use crate::event::ThingEvent;
 use crate::math::{TAU, facing, right_of, to_world, wrap_angle, yaw_towards};
 use crate::matter::Matter;
@@ -60,8 +62,8 @@ pub struct Drive {
     afloat: Option<Ticks>,
     /// Metres driven.
     driven: f32,
-    /// What it stands on, whichever way it is put back on the road.
-    tyres: Tyres,
+    /// How it drives, whichever way it is put back on the road.
+    tuning: Tuning,
 }
 
 impl Drive {
@@ -75,14 +77,52 @@ impl Drive {
             around: Around::default(),
             afloat: None,
             driven: 0.0,
-            tyres: Tyres::default(),
+            tuning: Tuning::default(),
         })
     }
 
-    /// Puts other tyres on, for good.
-    pub fn fit(&mut self, tyres: Tyres) {
-        self.tyres = tyres;
-        self.car.fit(tyres);
+    /// Makes the car drive in another way, for good.
+    pub fn fit(&mut self, tuning: Tuning) {
+        self.tuning = tuning;
+        self.car.fit(tuning);
+    }
+
+    /// Whether what happens next depends on the car alone, and not on what it
+    /// leans on or has thrown about: then it can be written down.
+    pub fn is_calm(&self, world: &World) -> bool {
+        self.afloat.is_none()
+            && !self.car.scrapes()
+            && !self.car.is_over()
+            && world.things().away().is_empty()
+            && self.around.moving().0 == 0
+    }
+
+    /// Forgets what is around and finds it again, as who reads
+    /// [`words`](Self::words) does: from here on both go the same road.
+    pub fn anew(&mut self) {
+        self.around = Around::default();
+    }
+
+    /// The car and how far it has gone, written down; only while
+    /// [`is_calm`](Self::is_calm).
+    pub fn words(&self) -> Vec<u32> {
+        let mut words = vec![self.driven.to_bits()];
+        self.car.words(&mut words);
+        words
+    }
+
+    /// What [`words`](Self::words) told; `None` for what is no car.
+    pub fn from_words(words: &[u32]) -> Option<Self> {
+        let mut words = Words::of(words);
+        let driven = words.number()?;
+        let car = Car::from_words(&mut words)?;
+        words.is_over().then(|| Self {
+            tuning: *car.tuning(),
+            car,
+            around: Around::default(),
+            afloat: None,
+            driven,
+        })
     }
 
     /// The nearest place in a street where a car stands on flat ground under
@@ -147,7 +187,7 @@ impl Drive {
     /// Puts the car somewhere else, in the street or not: for pictures.
     pub fn stand_at(&mut self, world: &World, at: Vec2, yaw: f32) {
         self.car = Car::parked(world, at, yaw);
-        self.car.fit(self.tyres);
+        self.car.fit(self.tuning);
     }
 
     /// Throws the car over, as after a bad jump: for pictures, and to try how
@@ -172,7 +212,7 @@ impl Drive {
             .map(|at| Car::parked(world, at, yaw))
             .find(|car| level(car) && car.has_room(world));
         found.is_some_and(|mut car| {
-            car.fit(self.tyres);
+            car.fit(self.tuning);
             self.car = car;
             true
         })
@@ -244,7 +284,7 @@ impl Drive {
             }
         }
         if lost && let Some(mut car) = Self::on_the_road(world, self.car.at(), self.car.yaw()) {
-            car.fit(self.tyres);
+            car.fit(self.tuning);
             self.car = car;
             self.afloat = None;
             events.push(DriveEvent::Back);

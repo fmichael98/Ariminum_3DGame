@@ -4,12 +4,16 @@
 //! They hang behind the **car as it goes**: slowly they come after it
 //! lazily, fast they are always there; where the car only turns on itself
 //! they stay, and it is the car that is seen turning. Hands move them aside,
-//! and left alone they come back as soon as one drives on. A wall in between
-//! brings them nearer, never through it. `docs/GUIDA.md` says why.
+//! and left alone they come back as soon as one drives on. Pushed the car
+//! leaves them a little behind, braked it comes nearer. Backwards they stay
+//! where they are. A wall in between brings them nearer, never through it.
+//! How much of each is in the [`Tuning`] of the car; `docs/GUIDA.md` says why.
 
+use game_domain::car::tuning::{Knob, Tuning};
 use game_domain::car::{Car, NOSE, Pose, TAIL, TALL, WEIGHT_AT, WHEELBASE};
 use game_domain::math::{PI, atan2, lerp, sin_cos, to_plan, to_world, wrap_angle, yaw_towards};
 use game_domain::solid::Ray;
+use game_domain::turn::Turn;
 use game_domain::world::World;
 use glam::{Vec2, Vec3};
 
@@ -41,11 +45,14 @@ const COMES_BACK_AT: f32 = 4.0;
 /// And never faster than this, in radians per second.
 const COMES_BACK_BY: f32 = 2.6;
 
-/// How quickly the eyes come round behind the car at the most, per second;
-/// from about which speed on; and never faster than this, in radians per
-/// second.
-const TRAILS: f32 = 5.5;
+/// The eyes come round behind the car as quickly as one chose
+/// ([`Knob::Soft`]), from about this speed on; and never faster than this, in
+/// radians per second.
 const TRAILS_AT: f32 = 3.2;
+/// Farther round than this, in radians, they come the quicker, by so much for
+/// every radian more.
+const FAR_BEHIND: f32 = 0.35;
+const HURRIES: f32 = 1.5;
 const SWINGS: f32 = 3.2;
 /// How quickly their turning changes, per second: nothing starts at once.
 const GIVES: f32 = 16.0;
@@ -55,27 +62,28 @@ const GOING: [f32; 2] = [0.3, 0.7];
 /// In a slide as wide as this the car is turning round: then it is again
 /// where it points that counts.
 const TURNS_ROUND: (f32, f32) = (1.6, 2.6);
-/// Driven backwards faster than this for so long, one looks where the car
-/// goes; the eyes go round and back this quickly, per second. A short
-/// manoeuvre leaves them where they are.
-const BACKS: f32 = 2.5;
-const BACKS_FOR: f32 = 1.5;
-const COMES_ROUND: f32 = 3.0;
-/// Stopped again for this long, one looks ahead.
-const STOPS_FOR: f32 = 0.35;
-
 /// How quickly one feels the speed: slowly, or the picture would breathe with
 /// the pedals.
 const FEELS: f32 = 1.5;
-/// At this speed one sees the widest, in metres per second, and how much
-/// wider; and how much farther behind the eyes are, for every metre per second.
+/// At this speed one sees the widest, in metres per second; and how much
+/// farther behind the eyes are, for every metre per second.
 const FAST: f32 = 45.0;
-const WIDER: f32 = 0.10;
 const FARTHER: f32 = 0.012;
+/// What pushes the car is felt as the speed now over what it was a moment
+/// ago: how quickly the first is felt, per second; and how far the eyes are
+/// left behind, and come nearer, for it at the most, in metres.
+const FEELS_AT_ONCE: f32 = 4.0;
+const LEFT_BEHIND: f32 = 0.8;
+const COME_NEARER: f32 = 0.3;
+/// A blow shakes the eyes: how many radians for every metre per second of it,
+/// up to so many, and how quickly to and fro.
+const SHAKEN: f32 = 0.0021;
+const SHAKEN_UP_TO: f32 = 12.0;
+const TREMBLES: (f32, f32) = (21.0, 27.0);
 /// Out of a narrow place the eyes wait a moment, in seconds, and then go back
 /// at this pace, per second: gaps between two walls do not pull them.
-const WAITS: f32 = 0.45;
-const COMES_OUT: f32 = 1.6;
+const WAITS: f32 = 1.2;
+const COMES_OUT: f32 = 1.1;
 /// What is about to be in the way is felt this soon, per second.
 const FORESEES: f32 = 9.0;
 /// How far to the sides of the way to the eyes it is felt, in metres: what is
@@ -119,15 +127,15 @@ impl View {
 
     /// Metres behind the middle of the car and over the ground, for the first
     /// two.
-    fn perch(self) -> Option<Perch> {
+    fn perch(self, tuning: &Tuning) -> Option<Perch> {
+        let (far, high) = (tuning.get(Knob::Far), tuning.get(Knob::Over));
+        let tilt = tuning.get(Knob::Down).to_radians();
         match self {
-            Self::Behind => Some(Perch {
-                far: 5.5,
-                high: 2.8,
-            }),
+            Self::Behind => Some(Perch { far, high, tilt }),
             Self::Far => Some(Perch {
-                far: 8.4,
-                high: 3.9,
+                far: far + 2.9,
+                high: high + 1.1,
+                tilt,
             }),
             Self::Bonnet | Self::Wheel => None,
         }
@@ -162,6 +170,8 @@ pub struct Shot {
 struct Perch {
     far: f32,
     high: f32,
+    /// How much more the eyes look down, in radians.
+    tilt: f32,
 }
 
 impl Perch {
@@ -178,7 +188,9 @@ impl Perch {
         let out = Vec2::new(far, high).length() * near;
         let eyes = roof + (Vec3::Y * up - ahead * back) * out;
         // Towards the road ahead, the farther the faster.
-        let there = car + ahead * (4.2 + pace * 0.12) + Vec3::Y * 0.7;
+        let (sinks, _) = sin_cos(self.tilt);
+        let low = 0.7 - sinks * (self.far + 4.2);
+        let there = car + ahead * (4.2 + pace * 0.12) + Vec3::Y * low;
         (eyes, there)
     }
 }
@@ -196,18 +208,6 @@ fn soft(pace: f32, seconds: f32) -> f32 {
 /// From 0 at rest to 1, most of it already at `at`.
 fn rising(speed: f32, at: f32) -> f32 {
     1.0 - (-speed.max(0.0) / at).exp()
-}
-
-/// Something that goes from where it is, as fast as it goes, to somewhere
-/// else, without going past it and without a jerk; exact for any frame.
-fn glide((at, pace): (f32, f32), to: f32, quick: f32, seconds: f32) -> (f32, f32) {
-    let off = at - to;
-    let push = pace + quick * off;
-    let fades = (-quick * seconds).exp();
-    (
-        to + (off + push * seconds) * fades,
-        (pace - quick * push * seconds) * fades,
-    )
 }
 
 /// From 0 to 1 without a corner.
@@ -290,18 +290,15 @@ struct Trail {
     /// How steep the road is, and how fast one goes, as they feel it.
     slope: f32,
     pace: f32,
+    /// How fast one goes now, as it is felt at once.
+    quick: f32,
+    /// How hard the last blow was, and how long ago, in seconds.
+    blow: (f32, f32),
     /// How high the car is: they do not shake with its springs.
     height: f32,
     /// How much the car turns round its front wheels: then those are the
     /// middle of the picture.
     pivot: f32,
-    /// How long it has been going backwards, or has stopped doing it.
-    backs: f32,
-    stopped: f32,
-    /// How far they have come round to look backwards, how fast, and by which
-    /// side.
-    round: (f32, f32),
-    by: f32,
     /// Which part of their way from the car is free, and how long nothing has
     /// been in it.
     near: f32,
@@ -374,20 +371,28 @@ impl Chase {
         trail.come_after(car, pose, driven, seconds);
         let cut = cut || trail.behind != hands.behind;
         trail.behind = hands.behind;
-        let shot = match self.view.perch() {
+        let tuning = car.tuning();
+        let shot = match self.view.perch(tuning) {
             Some(perch) => {
                 let aside = if hands.behind {
                     Vec2::ZERO
                 } else {
                     self.aside.now
                 };
+                let lags = tuning.get(Knob::Lags) / 100.0;
+                let perch = Perch {
+                    far: perch.far + trail.left_behind(lags),
+                    ..perch
+                };
                 trail.hang(perch, world, pose, aside, cut, seconds)
             }
             None => self.sit(pose, hands.behind),
         };
         self.trail = Some(trail);
+        let widens = tuning.get(Knob::Widens) / 100.0;
         Shot {
-            wide: 1.0 + WIDER * eased(trail.pace / FAST),
+            ahead: trail.shaken(shot.ahead, car.shock() * tuning.get(Knob::Shakes)),
+            wide: tuning.get(Knob::Lens) * (1.0 + widens * eased(trail.pace / FAST)),
             ..shot
         }
     }
@@ -407,10 +412,13 @@ impl Chase {
             let (down, level) = sin_cos(self.aside.now.y);
             Vec3::new(-left * level, -down, -along * level)
         };
+        // Who sits in it leans with its body.
+        let leans = Turn::looking(0.0, pose.lean.y, pose.lean.x);
+        let turn = pose.turn.then(leans);
         Shot {
-            eyes: foot + pose.turn.out(Vec3::new(aside, up, -ahead)),
-            ahead: pose.turn.out(look),
-            up: pose.turn.up(),
+            eyes: foot + turn.out(Vec3::new(aside, up, -ahead)),
+            ahead: turn.out(look),
+            up: turn.up(),
             wide: 1.0,
         }
     }
@@ -434,12 +442,10 @@ impl Trail {
             side: 1.0,
             slope: 0.0,
             pace: car.velocity().length(),
+            quick: car.velocity().length(),
+            blow: (0.0, 0.0),
             height: middle_of(pose, 0.0).y,
             pivot: 0.0,
-            backs: 0.0,
-            stopped: 0.0,
-            round: (0.0, 0.0),
-            by: 1.0,
             near: 1.0,
             free: 0.0,
             behind: false,
@@ -451,6 +457,10 @@ impl Trail {
         let speed = car.velocity().length();
         self.at = pose.at;
         self.pace += (speed - self.pace) * soft(FEELS, seconds);
+        self.quick += (speed - self.quick) * soft(FEELS_AT_ONCE, seconds);
+        // A new blow is harder than what is left of the last one.
+        let new = car.shock() > self.blow.0 + 0.5;
+        self.blow = (car.shock(), if new { 0.0 } else { self.blow.1 + seconds });
         self.pivot += (car.burning() - self.pivot) * soft(5.0, seconds);
 
         let wanted = heading(car, pose).unwrap_or(self.yaw);
@@ -462,7 +472,10 @@ impl Trail {
         if left.abs() > 0.2 {
             self.side = left.signum();
         }
-        let eager = TRAILS * rising(driven, TRAILS_AT);
+        // Left far behind they hurry: the road ahead has to be seen.
+        let hurry = 1.0 + (left.abs() - FAR_BEHIND).clamp(0.0, 1.0) * HURRIES;
+        let soft_by = 100.0 / car.tuning().get(Knob::Soft);
+        let eager = soft_by * hurry * rising(driven, TRAILS_AT);
         // A long frame is many short ones: fast turns would go too far.
         let parts = (seconds * 120.0).ceil().max(1.0);
         for _ in 0..parts as u32 {
@@ -483,27 +496,27 @@ impl Trail {
         let height = middle_of(pose, self.pivot).y;
         self.height += (height - self.height) * soft(14.0, seconds);
         self.height = self.height.clamp(height - 0.6, height + 0.6);
-
-        self.look_backwards(car, upright, seconds);
     }
 
-    /// Who goes backwards for a while looks there; who only makes room does
-    /// not.
-    fn look_backwards(&mut self, car: &Car, upright: bool, seconds: f32) {
-        if upright && car.speed() < -BACKS {
-            self.stopped = 0.0;
-            self.backs += if car.gas() > 0.0 { seconds } else { 0.0 };
-        } else {
-            self.stopped += seconds;
-            if self.stopped > STOPS_FOR || car.speed() > 0.5 {
-                self.backs = 0.0;
-            }
+    /// How far the eyes are left behind while it pushes, and nearer (−) while
+    /// it brakes, this many metres for every m/s².
+    fn left_behind(&self, lags: f32) -> f32 {
+        // Of a steady push, this is how much faster it goes than it seems.
+        let felt = 1.0 / FEELS - 1.0 / FEELS_AT_ONCE;
+        let pushed = (self.quick - self.pace) / felt;
+        (pushed * lags).clamp(-COME_NEARER, LEFT_BEHIND)
+    }
+
+    /// Where one looks when a blow shakes the eyes.
+    fn shaken(&self, ahead: Vec3, blow: f32) -> Vec3 {
+        let far = blow.min(SHAKEN_UP_TO) * SHAKEN;
+        if far < 1e-4 {
+            return ahead;
         }
-        if self.round.0 < 0.01 {
-            self.by = self.side;
-        }
-        let wanted = f32::from(u8::from(self.backs > BACKS_FOR));
-        self.round = glide(self.round, wanted, COMES_ROUND, seconds);
+        let (aside, _) = sin_cos(self.blow.1 * TREMBLES.0);
+        let (up, _) = sin_cos(self.blow.1 * TREMBLES.1);
+        let right = ahead.cross(Vec3::Y).normalize_or_zero();
+        (ahead + (right * aside + Vec3::Y * up) * far).normalize_or(ahead)
     }
 
     /// The eyes behind the car, as near as walls let them.
@@ -517,7 +530,7 @@ impl Trail {
         seconds: f32,
     ) -> Shot {
         let over = if self.behind { PI } else { 0.0 };
-        let round = self.yaw + aside.x + over + self.by * PI * self.round.0;
+        let round = self.yaw + aside.x + over;
         let down = aside.y - self.slope * 0.8;
         // From behind it is mostly its tail that one sees: in a bend, seen
         // askew, the car would be at a side of the picture.
@@ -528,6 +541,7 @@ impl Trail {
         let perch = Perch {
             far: perch.far - tail + STANDS_BACK.0 * self.pivot,
             high: perch.high + STANDS_BACK.1 * self.pivot,
+            tilt: perch.tilt,
         };
         let seat = |near: f32| perch.seat(middle, round, down, self.pace, near);
         let (whole, there) = seat(1.0);

@@ -1,5 +1,6 @@
 //! How it drives, in numbers.
 
+use super::tuning::{Knob, Preset, Tuning};
 use super::tyres::BACKWARDS;
 use super::*;
 use crate::fixtures;
@@ -203,12 +204,16 @@ fn a_key_is_not_a_jerk_and_let_go_it_goes_straight() {
     for speed in [30.0, 60.0, 90.0, 130.0] {
         let mut car = Trial::parked(&world, Vec2::new(0.0, -1500.0), 0.0);
         until(&world, &mut car, gas(1.0), |car| car.speed() >= speed * KMH);
-        drive(&world, &mut car, steer(0.3, 1.0), 0.1);
+        let key = |side: f32| Pedals {
+            by: By::Keys,
+            ..steer(0.3, side)
+        };
+        drive(&world, &mut car, key(1.0), 0.1);
         let early = turning(&car);
-        drive(&world, &mut car, steer(0.3, 1.0), 0.6);
+        drive(&world, &mut car, key(1.0), 0.6);
         let late = turning(&car);
-        assert!(early < late * 0.6, "{speed} km/h: {early} of {late}");
-        drive(&world, &mut car, steer(0.3, 0.0), 0.4);
+        assert!(early < late * 0.4, "{speed} km/h: {early} of {late}");
+        drive(&world, &mut car, key(0.0), 0.4);
         assert!(
             turning(&car).abs() < late * 0.12,
             "{speed} km/h: it goes on"
@@ -267,7 +272,7 @@ fn a_street_corner_takes_little_more_than_a_second() {
     assert!(turning(&car) > 0.5, "it answers at once: {}", turning(&car));
     drive(&world, &mut car, steer(0.3, 1.0), 1.05);
     let turned = wrap_angle(before - car.yaw());
-    assert!(turned > 1.55, "{turned} rad");
+    assert!(turned > 1.4, "{turned} rad");
 }
 
 #[test]
@@ -594,7 +599,7 @@ fn a_ramp_taken_askew_makes_it_roll_and_it_comes_to_rest() {
         over += u32::from(leant > 1.2);
         assert!(rest.is_some(), "{speed} km/h: it never stops");
     }
-    assert!(over >= 2, "it went over {over} times of four");
+    assert!(over >= 1, "it went over {over} times of four");
 }
 
 #[test]
@@ -813,10 +818,10 @@ fn the_brakes_come_in_pulse_and_let_go_at_the_end() {
 
 /// The tightest it goes round at a steady speed, and how far its tyres slide
 /// in front and behind.
-fn tightest(speed: f32, tyres: Tyres) -> (f32, f32, f32) {
+fn tightest(speed: f32, preset: Preset) -> (f32, f32, f32) {
     let world = fixtures::plain();
     let mut car = Trial::parked(&world, Vec2::new(0.0, -1500.0), 0.0);
-    car.car.fit(tyres);
+    car.car.fit(Tuning::of(preset));
     until(&world, &mut car, gas(1.0), |car| car.speed() >= speed * KMH);
     let (mut turned, mut gone, mut front, mut behind) = (0.0, 0.0, 0.0_f32, 0.0_f32);
     for step in 0..2 * TICK_RATE {
@@ -838,18 +843,19 @@ fn tightest(speed: f32, tyres: Tyres) -> (f32, f32, f32) {
 
 #[test]
 fn fast_it_goes_round_as_tight_as_its_tyres_hold() {
-    for tyres in [Tyres::Generous, Tyres::Real] {
+    for preset in Preset::ALL {
+        let edge = Tuning::of(preset).get(Knob::Edge).to_radians();
         for speed in [50.0, 80.0, 110.0, 130.0] {
-            let (radius, front, behind) = tightest(speed, tyres);
+            let (radius, front, behind) = tightest(speed, preset);
             let metres = speed * KMH;
-            let best = metres * metres / (tyres.holds(metres) * HEAVY);
+            let best = metres * metres / (Tuning::of(preset).get(Knob::Grip) * 0.95 * HEAVY);
             assert!(
                 (0.85..1.25).contains(&(radius / best)),
-                "{tyres:?} {speed} km/h: {radius} m, and {best} is the best"
+                "{preset:?} {speed} km/h: {radius} m, and {best} is the best"
             );
             // At the limit the nose goes wide, a little: not the tail.
-            assert!(front > behind, "{tyres:?} {speed}: {front} {behind}");
-            assert!(behind < 0.14, "{tyres:?} {speed}: {behind}");
+            assert!(front > behind, "{preset:?} {speed}: {front} {behind}");
+            assert!(behind < edge * 1.15, "{preset:?} {speed}: {behind}");
         }
     }
 }

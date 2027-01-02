@@ -23,11 +23,17 @@ quanto sia lenta la macchina, salva le schermate nei momenti chiesti ed esce.
 intorno al primo avversario: per guardare figure e animazioni), `drive` (con
 `--mode guida`: l'auto segue le strade da sola). Sempre in auto: `burn`
 (sgommata), `crash` (a tutto gas), `bend` (in curva), `behind` (guarda dietro),
-`over` (ribaltata in partenza). A piedi, con `--mode poligono`: `walk` (sempre
+`over` (ribaltata in partenza), `tune` (con il pannello di F4 aperto, e poi salva come F8). A piedi, con `--mode poligono`: `walk` (sempre
 avanti, contro ciò che c'è) e `climb` (un balzo lungo in avanti, per salire su
 un ombrellone). `--mode`,
 `--place`, `--hour` e `--level` scelgono la partita; senza `--now` si vede il
 menu. `--start EST,NORD,DIREZIONE,SU` sceglie il punto, a piedi e in auto.
+
+`--capture-all SECONDI` salva ogni fotogramma, per farne un filmato, e
+`--replay FILE` riguida una registrazione fatta con F8. Le registrazioni si fanno
+anche senza nessuno, su strade vere:
+`cargo run --release -p game-map --example guida -- nastro PACCHETTO EST,NORD,GRADI,METRI gta 60 tasti FILE`.
+Misure e grafici della guida: [`GUIDA.md`](GUIDA.md).
 
 **Senza scheda video** (le sessioni cloud) serve un Vulkan software e uno
 schermo finto:

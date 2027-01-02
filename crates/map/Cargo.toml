@@ -19,6 +19,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+game-domain = { workspace = true, features = ["fixtures"] }
 serde_json.workspace = true
 
 [lints]

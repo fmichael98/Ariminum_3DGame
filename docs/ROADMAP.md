@@ -72,6 +72,8 @@ La memoria del lavoro. **Ciò che resta sta nelle
 - [x] Camera dell'auto morbida con levetta e mouse; R3, o X, guarda dietro
 - [x] Secondo giro sulla guida: freni a pressione, motore con coppia e marce vere, curve legate alla presa, peso basso; «Tenuta in curva» nelle impostazioni (`docs/GUIDA.md`)
 - [x] Camera dell'auto rifatta e provata fotogramma per fotogramma (`app::chase`); auto alle misure vere, 185 km/h al massimo
+- [x] Terzo giro: la guida si regola mentre si guida (F4), un problema si registra e si riguida identico (F8), sterzo, gomme, derapata, carrozzeria e camera rifatti, guidatori finti con mani umane (`docs/GUIDA.md`)
+- [ ] Valori di partenza scelti con le regolazioni e le registrazioni dell'autore
 
 ## 7. La città che risponde
 

@@ -16,6 +16,7 @@ use crate::config::Choices;
 use crate::flow::{Paused, Screen, Session, Step};
 use crate::pad;
 use crate::sound::{RATE, Wave};
+use crate::tuner::Panel;
 
 /// The revs of an engine that nobody asks anything, and the most one hears.
 const IDLE: f32 = 800.0;
@@ -180,10 +181,12 @@ fn silent(of: Loop, sound: Handle<AudioSource>) -> impl Bundle {
 fn choose(
     keys: Res<ButtonInput<KeyCode>>,
     pads: Query<&Gamepad>,
-    paused: Res<Paused>,
+    (paused, panel): (Res<Paused>, Res<Panel>),
     mut choices: ResMut<Choices>,
 ) {
-    let asked = keys.just_pressed(KeyCode::KeyN) || pad::pressed(&pads, GamepadButton::DPadUp);
+    // With the panel open the cross is for that, and the letters may be a name.
+    let cross = !panel.is_open() && pad::pressed(&pads, GamepadButton::DPadUp);
+    let asked = keys.just_pressed(KeyCode::KeyN) && !panel.is_typing() || cross;
     if asked && !paused.0 {
         choices.0.motor = next_of(&Motor::ALL, choices.0.motor, 1);
     }

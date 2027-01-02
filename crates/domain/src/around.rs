@@ -134,6 +134,8 @@ impl Push {
 pub struct Met {
     /// Whether it touches something.
     pub touches: bool,
+    /// Whether that is the city itself, and nothing that gives way.
+    pub walls: bool,
     /// How much of its speed the blow took, in metres per second.
     pub speed: f32,
 }

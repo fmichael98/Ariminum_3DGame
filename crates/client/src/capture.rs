@@ -17,6 +17,8 @@ use crate::config::{Capture, ClientConfig, Script};
 use crate::costs;
 use crate::flow::{Asked, Screen, Seen, Session, Step};
 use crate::start::Coming;
+use crate::tape::Keep;
+use crate::tuner::Panel;
 
 /// Frames to wait after the last picture so that it is written.
 const FRAMES_AFTER_LAST: u32 = 30;
@@ -75,7 +77,7 @@ fn act(
     config: Res<ClientConfig>,
     session: Res<Session>,
     frame: Res<Time>,
-    mut asked: ResMut<Asked>,
+    (mut asked, mut panel, mut keep): (ResMut<Asked>, ResMut<Panel>, ResMut<Keep>),
     mut phases: Local<Phases>,
 ) {
     let Some(plan) = &config.capture else { return };
@@ -103,6 +105,14 @@ fn act(
         }
         Script::Bot => play_alone(&session, &mut asked),
         Script::Drive | Script::Behind => drive_along(&session, &mut asked),
+        Script::Tune => {
+            drive_along(&session, &mut asked);
+            if phases.time == 0.0 {
+                panel.open();
+                keep.ask();
+            }
+            phases.time += frame.delta_secs();
+        }
         Script::Burn => {
             asked.held.pedals = Pedals {
                 brake: Axis::clamped(1.0),
@@ -260,7 +270,7 @@ fn capture(
     }
     let path = plan
         .folder
-        .join(format!("{:02}-{at:05.2}s.png", progress.taken + 1));
+        .join(format!("{:04}-{at:05.2}s.png", progress.taken + 1));
     info!("picture {}", path.display());
     commands
         .spawn(Screenshot::primary_window())

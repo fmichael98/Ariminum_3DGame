@@ -1,6 +1,6 @@
 //! Every word the player reads.
 
-use game_app::domain::car::Tyres;
+use game_app::domain::car::tuning::{Group, Knob, Preset};
 use game_app::domain::event::{PLAYER, Who};
 use game_app::domain::mind::Level;
 use game_app::domain::range::{Phase, Score};
@@ -49,7 +49,7 @@ pub const KEYS: [(&str, &str); 14] = [
     ("Esc", "pausa"),
 ];
 /// Those of the car, on the keyboard and on an Xbox pad.
-pub const DRIVE_KEYS: [(&str, &str); 15] = [
+pub const DRIVE_KEYS: [(&str, &str); 17] = [
     ("W  ·  RT", "gas"),
     ("S  ·  LT", "freno, retromarcia"),
     ("W + S  ·  RT + LT", "sgommata"),
@@ -63,9 +63,13 @@ pub const DRIVE_KEYS: [(&str, &str); 15] = [
     ("N  ·  croce su", "suono del motore"),
     ("R  ·  B", "rimetti in strada"),
     ("M  ·  View", "mappa (tieni premuto)"),
+    ("F4", "regola la guida"),
+    ("F8  ·  LB + View", "qui c'è un problema"),
     ("F3", "numeri"),
     ("Esc  ·  Menu", "pausa"),
 ];
+/// A tape that cannot be driven.
+pub const NO_CAR: &str = "la registrazione non ha un'auto da guidare";
 /// The car lies on a side or on its roof.
 pub const OVER: &str = "R  ·  B  rimetti in strada, o dondola con lo sterzo";
 /// Those of the range.
@@ -117,7 +121,9 @@ pub mod menu {
     /// The voice of the engine.
     pub const MOTOR: &str = "Suono del motore";
     /// How the tyres of the car hold in a bend.
-    pub const TYRES: &str = "Tenuta in curva";
+    pub const TYRES: &str = "Guida dell'auto";
+    /// See [`super::TITLE`].
+    pub const TUNE: &str = "Regola la guida";
     /// Rendering quality.
     pub const QUALITY: &str = "Grafica";
     /// How many pixels are drawn.
@@ -193,14 +199,6 @@ pub fn pixels(pixels: Pixels) -> String {
     match pixels {
         Pixels::Auto => "Automatica".to_owned(),
         Pixels::Part(part) => format!("{part}%"),
-    }
-}
-
-/// How the tyres hold.
-pub fn tyres(tyres: Tyres) -> &'static str {
-    match tyres {
-        Tyres::Generous => "Generosa",
-        Tyres::Real => "Vera",
     }
 }
 
@@ -358,6 +356,163 @@ pub fn deaths(count: u32) -> String {
 
 fn counted(count: u32, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
+}
+
+/// Words of the panel the driving is tuned with.
+pub mod tuner {
+    use super::{Group, Knob, Preset};
+
+    /// Its title.
+    pub const TITLE: &str = "REGOLA LA GUIDA";
+    /// What the keys do there.
+    pub const KEYS: [(&str, &str); 5] = [
+        ("Tab", "gruppo"),
+        ("Su Giù", "voce"),
+        ("Sin. Des.", "cambia"),
+        ("Invio", "fai"),
+        ("F4", "chiudi"),
+    ];
+    /// How one goes on driving meanwhile.
+    pub const MEANWHILE: &str = "Intanto si guida con W A S D, o col controller.";
+    /// A line to start from one of the usual tunings.
+    pub const FROM: &str = "Parti da";
+    /// A line with the tunings one has kept.
+    pub const MINE: &str = "Le mie";
+    /// When there is none.
+    pub const NONE: &str = "nessuna";
+    /// A line to keep this one with a name.
+    pub const KEEP: &str = "Salva con nome";
+    /// While the name is written.
+    pub const NAME: &str = "Nome, poi Invio";
+    /// Put at the end of what is being written.
+    pub const CARET: &str = "_";
+    /// A line to put a group as it was.
+    pub const RESET: &str = "Ripristina questo gruppo";
+    /// The name of the file to send.
+    pub const TO_SEND: &str = "da-mandare";
+    /// A line to write the file to send.
+    pub const SEND: &str = "Salva il file da mandare";
+
+    /// What is said when a file is kept.
+    pub fn kept(path: &str) -> String {
+        format!("Salvato: {path}")
+    }
+
+    /// What is said when it is not.
+    pub fn not_kept(problem: &str) -> String {
+        format!("Non si può salvare: {problem}")
+    }
+
+    /// A tuning by its name; one that is changed is one's own.
+    pub fn preset(preset: Option<Preset>) -> &'static str {
+        match preset {
+            Some(Preset::City) => "GTA",
+            Some(Preset::Real) => "Realistica",
+            Some(Preset::Before) => "Com'era",
+            None => "La mia",
+        }
+    }
+
+    /// A group of knobs.
+    pub fn group(group: Group) -> &'static str {
+        match group {
+            Group::Steering => "Sterzo",
+            Group::Tyres => "Gomme",
+            Group::HandBrake => "Freno a mano",
+            Group::Brakes => "Freni",
+            Group::Engine => "Motore",
+            Group::Weight => "Peso",
+            Group::Camera => "Camera",
+        }
+    }
+
+    /// A knob, and what it does.
+    pub fn knob(knob: Knob) -> (&'static str, &'static str) {
+        match knob {
+            Knob::Ready => (
+                "Prontezza con i tasti",
+                "quanto in fretta gira il volante tenendo premuto",
+            ),
+            Knob::Returns => (
+                "Ritorno al centro",
+                "quanto in fretta torna dritto lasciando",
+            ),
+            Knob::Counters => (
+                "Controsterzo",
+                "quanto è più svelto dall'altra parte, in una sbandata",
+            ),
+            Knob::Touches => ("Tocchi brevi", "più alto: un tocco corto sterza meno"),
+            Knob::Lock => ("Quanto gira piano", "angolo massimo delle ruote da fermi"),
+            Knob::Reach => ("Quanto gira forte", "quanto chiede alle gomme in velocità"),
+            Knob::Helps => ("Aiuto nelle sbandate", "quanto controsterza da sola"),
+            Knob::Grip => ("Presa", "quanto tengono in curva"),
+            Knob::Edge => (
+                "Gradualità del limite",
+                "più alto: il limite si sente arrivare prima",
+            ),
+            Knob::Keeps => ("Presa scivolando", "quanto resta oltre il limite"),
+            Knob::Drifts => (
+                "Tenuta in derapata",
+                "quanto la sbandata continua dando gas",
+            ),
+            Knob::Scrubs => (
+                "Velocità persa in curva",
+                "più basso: le curve fanno rallentare meno",
+            ),
+            Knob::Drags => ("Quanto frena", "più basso: la derapata conserva velocità"),
+            Knob::Tail => ("Presa della coda", "più bassa: la coda parte prima"),
+            Knob::Swings => (
+                "Velocità di rotazione",
+                "quanto in fretta la coda può girare",
+            ),
+            Knob::Stops => ("Forza", "quanto frena"),
+            Knob::Front => ("Freni davanti", "la parte che frena davanti"),
+            Knob::Turning => ("Sterzo in frenata", "quanto gira ancora frenando forte"),
+            Knob::Push => ("Spinta", "quanto spinge il motore"),
+            Knob::Top => ("Velocità massima", "in km/h"),
+            Knob::Holds => ("Freno motore", "quanto rallenta lasciando il gas"),
+            Knob::Leans => ("Rollio", "quanto si piega in curva"),
+            Knob::Nods => (
+                "Beccheggio",
+                "quanto il muso scende frenando e sale partendo",
+            ),
+            Knob::High => (
+                "Altezza del peso",
+                "più alto: si corica di più, e si ribalta prima",
+            ),
+            Knob::Bounces => (
+                "Rimbalzo negli urti",
+                "quanto torna indietro contro un muro",
+            ),
+            Knob::Far => ("Distanza", "metri dietro l'auto"),
+            Knob::Over => ("Altezza", "metri da terra"),
+            Knob::Down => ("Inclinazione", "più alto: guarda più in basso"),
+            Knob::Soft => ("Morbidezza", "quanto tardi gira dietro all'auto"),
+            Knob::Lags => (
+                "Ritardo in accelerazione",
+                "quanto resta indietro quando si spinge",
+            ),
+            Knob::Lens => ("Campo visivo", "quanto si vede ai lati"),
+            Knob::Widens => ("Campo in velocità", "quanto si allarga andando forte"),
+            Knob::Shakes => ("Scossa negli urti", "quanto trema"),
+        }
+    }
+}
+
+/// Words of who keeps the last moments of a drive.
+pub mod tape {
+    /// It has been asked, and a few seconds more are kept.
+    pub const MARKED: &str = "Segnato. Ancora 3 secondi…";
+
+    /// It is there.
+    pub fn kept(path: &str) -> String {
+        format!("Gli ultimi 20 secondi sono qui: {path}")
+    }
+
+    /// It is not.
+    pub fn not_kept(problem: &str) -> String {
+        format!("La registrazione non si può salvare: {problem}")
+    }
 }
 
 #[cfg(test)]

@@ -7,20 +7,29 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod drawer;
+mod folder;
 mod larder;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, ValueEnum};
 use drawer::FileDrawer;
+use folder::HomeFolder;
 use game_app::domain::mind::Level;
 use game_app::ports::Drawer;
+use game_app::reel::Tape;
 use game_app::settings::EVERYWHERE;
 use game_client::config::{Hour, Play, Quality, Script, Settings};
 use game_client::{Capture, ClientConfig, Viewpoint, WindowChoice};
 use game_map::Package;
 use larder::FolderLarder;
+
+/// The commit this program was built from, when GitHub builds it.
+const COMMIT: &str = match option_env!("GITHUB_SHA") {
+    Some(commit) => commit,
+    None => "in casa",
+};
 
 /// The folder of the package of the map, beside the program.
 const MAP_FOLDER: &str = "rimini-mappa";
@@ -80,12 +89,19 @@ struct Cli {
     /// 90 = est), sguardo in su, in gradi.
     #[arg(long, value_name = "EST,NORD,DIREZIONE,SU", value_parser = parse_view, allow_hyphen_values = true)]
     start: Option<Viewpoint>,
+    /// Riguida una registrazione fatta con F8.
+    #[arg(long, value_name = "FILE")]
+    replay: Option<PathBuf>,
     /// Salva delle schermate in questa cartella ed esce.
     #[arg(long, value_name = "CARTELLA")]
     capture: Option<PathBuf>,
     /// Momenti delle schermate, in secondi da quando appare la città.
     #[arg(long, value_delimiter = ',', default_value = "1")]
     capture_at: Vec<f32>,
+    /// Invece dei momenti: una schermata per ogni fotogramma, per tanti
+    /// secondi. Ne esce un filmato.
+    #[arg(long, value_name = "SECONDI")]
+    capture_all: Option<f32>,
     /// Fotogrammi disegnati per ogni secondo di gioco durante le schermate.
     #[arg(long, value_name = "FPS", default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..=60))]
     capture_fps: u32,
@@ -141,6 +157,7 @@ enum ScriptArg {
     Over,
     Slide,
     Back,
+    Tune,
     Walk,
     Climb,
 }
@@ -244,10 +261,29 @@ fn settings(cli: &Cli, drawer: &FileDrawer) -> Settings {
     chosen
 }
 
+/// Reads what a player has sent.
+fn tape(file: &Path) -> Result<Tape, String> {
+    let text = std::fs::read_to_string(file).map_err(|problem| problem.to_string())?;
+    let (tape, _) = Tape::read(&text).map_err(|problem| problem.to_string())?;
+    Ok(tape)
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let drawer = FileDrawer::usual();
-    let settings = settings(&cli, &drawer);
+    let mut settings = settings(&cli, &drawer);
+    let replay = match cli.replay.as_deref().map(tape) {
+        None => None,
+        Some(Ok(tape)) => Some(tape),
+        Some(Err(problem)) => {
+            eprintln!("{problem}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if let Some(drive) = replay.as_ref().and_then(Tape::start) {
+        settings.play = Play::Drive;
+        settings.tuning = *drive.car().tuning();
+    }
     let package = Package(folder(cli.map, MAP_FOLDER));
     let window = match (cli.size, !settings.fullscreen || cli.capture.is_some()) {
         (Some((width, height)), _) => WindowChoice::Windowed { width, height },
@@ -261,13 +297,20 @@ fn main() -> ExitCode {
         assets_dir: folder(cli.assets, "assets"),
         window,
         settings,
-        straight_in: cli.now,
+        straight_in: cli.now || replay.is_some(),
+        replay,
+        commit: COMMIT.to_owned(),
         skip_hidden: cli.skip_hidden,
         seed: cli.seed,
         viewpoint: cli.start,
         capture: cli.capture.map(|folder| Capture {
             folder,
-            at_seconds: cli.capture_at,
+            at_seconds: match cli.capture_all {
+                None => cli.capture_at,
+                Some(seconds) => (0..(seconds * cli.capture_fps as f32) as u32)
+                    .map(|frame| frame as f32 / cli.capture_fps as f32)
+                    .collect(),
+            },
             frames_per_second: cli.capture_fps,
             script: match cli.script {
                 ScriptArg::Look => Script::Look,
@@ -287,6 +330,7 @@ fn main() -> ExitCode {
                 ScriptArg::Over => Script::Over,
                 ScriptArg::Slide => Script::Slide,
                 ScriptArg::Back => Script::Back,
+                ScriptArg::Tune => Script::Tune,
                 ScriptArg::Walk => Script::Walk,
                 ScriptArg::Climb => Script::Climb,
             },
@@ -296,6 +340,7 @@ fn main() -> ExitCode {
         Box::new(package),
         Box::new(drawer),
         Box::new(FolderLarder::usual()),
+        Box::new(HomeFolder::usual()),
         config,
     )
     .is_success()

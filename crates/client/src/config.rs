@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use bevy::prelude::Resource;
+use game_app::reel::Tape;
 pub use game_app::settings::{Hour, Play, Quality, Settings};
 
 /// Where the game is shown.
@@ -86,6 +87,9 @@ pub enum Script {
     Behind,
     /// Thrown over at the start: how it rolls and lies there.
     Over,
+    /// Drives along the streets with the panel of the tuning open, and then
+    /// keeps the last moments.
+    Tune,
     /// On foot straight ahead, whatever there is.
     Walk,
     /// A long jump ahead, on what is there, and a few steps on it.
@@ -115,4 +119,8 @@ pub struct ClientConfig {
     pub viewpoint: Option<Viewpoint>,
     /// Automated pictures.
     pub capture: Option<Capture>,
+    /// A drive to be made again, instead of playing.
+    pub replay: Option<Tape>,
+    /// The commit of this program, for who reads what a player sends.
+    pub commit: String,
 }
