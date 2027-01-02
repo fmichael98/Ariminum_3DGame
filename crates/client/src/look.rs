@@ -78,6 +78,8 @@ pub fn diamond(size: f32) -> impl Bundle {
             width: px(size),
             height: px(size),
             border: UiRect::all(px((size * 0.14).max(2.0))),
+            // It may hang from a point, where there is no room at all.
+            flex_shrink: 0.0,
             ..default()
         },
         BackgroundColor(palette::GOAL),

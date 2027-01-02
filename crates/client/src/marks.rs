@@ -106,9 +106,19 @@ fn lay(mut commands: Commands, fonts: Res<Fonts>) {
             GlobalZIndex(1),
         ))
         .with_children(|sign| {
-            sign.spawn(diamond(18.0));
+            sign.spawn(diamond(20.0));
+            // On something dark: behind there may be a white wall.
             sign.spawn((
-                written(&fonts.bold, 21.0, palette::CHALK, ""),
+                Node {
+                    flex_shrink: 0.0,
+                    padding: UiRect::axes(px(9), px(1)),
+                    border_radius: BorderRadius::all(px(6)),
+                    ..default()
+                },
+                BackgroundColor(palette::DARK),
+            ))
+            .with_child((
+                written(&fonts.bold, 22.0, palette::CHALK, ""),
                 TextLayout::no_wrap(),
                 HowFar,
             ));

@@ -233,7 +233,17 @@ fn spawn(
         },
         children![
             (written(&fonts.bold, 22.0, palette::CHALK, ""), Where),
-            (written(&fonts.bold, 20.0, palette::GOAL, ""), HowFar),
+            (
+                written(&fonts.bold, 21.0, palette::GOAL, ""),
+                HowFar,
+                Node {
+                    padding: UiRect::axes(px(8), px(0)),
+                    border_radius: BorderRadius::all(px(6)),
+                    ..default()
+                },
+                BackgroundColor(palette::DARK),
+                Visibility::Hidden,
+            ),
         ],
     ));
 }
@@ -284,7 +294,7 @@ fn draw(
     time: Res<Time<Fixed>>,
     map: Single<&MaterialNode<Paper>, With<Map>>,
     mut words: Single<&mut Text, With<Where>>,
-    mut left: Single<&mut Text, (With<HowFar>, Without<Where>)>,
+    left: Single<(&mut Text, &mut Visibility), (With<HowFar>, Without<Where>)>,
     mut papers: ResMut<Assets<Paper>>,
 ) {
     let game = &session.0;
@@ -318,6 +328,12 @@ fn draw(
     }
     let far = goal.map(|goal| text::metres(goal.distance(middle)));
     let far = far.unwrap_or_default();
+    let (mut left, mut shown) = left.into_inner();
+    shown.set_if_neq(if goal.is_some() {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    });
     if left.0 != far {
         left.0 = far;
     }
